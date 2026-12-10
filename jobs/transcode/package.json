@@ -1,0 +1,15 @@
+{
+  "name": "@mimii/transcode",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "tone": "tsx src/cli.ts tone",
+    "process": "tsx src/cli.ts process"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

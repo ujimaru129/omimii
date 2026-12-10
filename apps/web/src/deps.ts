@@ -1,0 +1,56 @@
+import "server-only";
+import { base64Decode, billingEnvironmentFor, parseAppEnv } from "@mimii/domain";
+import {
+  type ApiDeps,
+  createDb,
+  createJwtVerifier,
+  createRevenueCatRestVerifier,
+  createStripeGateway,
+} from "@mimii/server";
+
+function required(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`missing env ${name}`);
+  return v;
+}
+
+let cached: ApiDeps | null = null;
+
+/** Server-only dependency graph. Every secret is read here and never leaves the server. */
+export function deps(): ApiDeps {
+  if (cached) return cached;
+  const appEnv = parseAppEnv(process.env.APP_ENV);
+  const supabaseUrl = required("SUPABASE_URL");
+  const serviceKey = required("SUPABASE_SERVICE_ROLE_KEY");
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  cached = {
+    db: createDb(required("DATABASE_URL")),
+    revenueCat: createRevenueCatRestVerifier({ secretApiKey: required("REVENUECAT_SECRET_API_KEY") }),
+    stripe: createStripeGateway({ secretKey: required("STRIPE_SECRET_KEY"), webhookSecret: required("STRIPE_WEBHOOK_SECRET") }),
+    allowedRevenueCatAppIds: (process.env.REVENUECAT_APP_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    verifyJwt: createJwtVerifier({
+      issuer: required("SUPABASE_JWT_ISSUER"),
+      audience: process.env.SUPABASE_JWT_AUDIENCE ?? "authenticated",
+      jwksUrl: required("SUPABASE_JWKS_URL"),
+    }),
+    environment: billingEnvironmentFor(appEnv),
+    mediaBaseUrl: required("MEDIA_BASE_URL"),
+    previewBaseUrl: required("PREVIEW_BASE_URL"),
+    mediaTicketSecret: base64Decode(required("MEDIA_TICKET_SECRET")),
+    mediaTicketTtlSeconds: Number(process.env.MEDIA_TICKET_TTL_SECONDS ?? 300),
+    licenseSigningKey: base64Decode(required("LICENSE_SIGNING_KEY")),
+    licenseTtlDays: Number(process.env.LICENSE_TTL_DAYS ?? 7),
+    revenueCatWebhookAuth: required("REVENUECAT_WEBHOOK_AUTH"),
+    webBaseUrl: required("WEB_BASE_URL"),
+    processInline: true,
+    log,
+    async deleteAuthUser(userId) {
+      const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
+        method: "DELETE",
+        headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}` },
+      });
+      if (!res.ok && res.status !== 404) throw new Error(`auth admin delete failed: ${res.status}`);
+    },
+  };
+  return cached;
+}

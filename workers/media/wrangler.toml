@@ -1,0 +1,22 @@
+# Media delivery Worker. No secrets here: set MEDIA_TICKET_SECRET with `wrangler secret put`.
+name = "mimii-media-dev"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+ALLOWED_ORIGINS = "http://localhost:3000"
+
+[[r2_buckets]]
+binding = "PRIVATE"
+bucket_name = "mimii-dev-private"
+
+[env.staging]
+name = "mimii-media-staging"
+vars = { ALLOWED_ORIGINS = "" }
+r2_buckets = [{ binding = "PRIVATE", bucket_name = "mimii-staging-private" }]
+
+[env.prod]
+name = "mimii-media-prod"
+vars = { ALLOWED_ORIGINS = "" }
+r2_buckets = [{ binding = "PRIVATE", bucket_name = "mimii-prod-private" }]

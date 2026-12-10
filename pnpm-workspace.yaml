@@ -3,3 +3,9 @@ packages:
   - apps/*
   - workers/*
   - jobs/*
+
+# Native/postinstall builds explicitly allowed (pnpm 10 blocks them by default).
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+
