@@ -1,0 +1,47 @@
+# 運営者設定手順（Phase0）
+
+開発者が代行できない／承認が必要な作業。**本番課金・本番デプロイ・実データアップロードは運営者承認まで行わない**（CLAUDE.md）。
+秘密値はパスワード管理ツール等で管理し、チャット・Git・アプリバンドルに入れないこと。
+
+## 1. 名称・法務（Phase0 ゲート）
+- [ ] 名称候補（mimii. / yoin. / mimi to kimi. / nemui note.）の商標調査（J-PlatPat）、ドメイン、ストア名重複
+- [ ] 運営法人名・特商法表示・プライバシーポリシー・利用規約の起案
+- [ ] 出演者契約ひな形：販売/配信/宣伝許諾期間、取り下げ時の既購入者提供（`continuing_access`）、写真・音声許諾、**AI 学習・音声複製の禁止**、成人確認方法
+- [ ] 退会時の法定保存年限（会計帳簿）を確認 → ADR-0008 を確定
+
+## 2. ストアアカウント（sandbox 用）
+- [ ] Apple Developer Program（法人）／App Store Connect：アプリ作成（Bundle ID）、有料アプリ契約、**非消費型**アプリ内課金を PoC 用に 2 件（単品・セット）作成、Sandbox テスター作成
+- [ ] Google Play Console：アプリ作成、**一回限りの購入（非消費）** を 2 件、ライセンステスター登録、内部テストトラック
+- [ ] 価格点確認：480 円・1,650 円が両ストアに存在するか（open-questions B3）
+- [ ] SKU 命名：`<SKU_PREFIX>.<product_slug>`（例 `jp.example.audio.short_1_1`）。ブランド名は入れない
+
+## 3. RevenueCat
+- [ ] プロジェクト作成、iOS / Android アプリ追加、ストア接続（App Store Connect API キー、Play サービスアカウント）
+- [ ] 公開 SDK キー → `EXPO_PUBLIC_REVENUECAT_IOS_KEY` / `..._ANDROID_KEY`
+- [ ] シークレット API キー → サーバーの `REVENUECAT_SECRET_API_KEY`
+- [ ] Webhook：URL `https://<api>/api/v1/webhooks/revenuecat`、Authorization ヘッダー値をランダム生成し `REVENUECAT_WEBHOOK_AUTH` と同値に、sandbox イベントも送信
+- [ ] app id を `REVENUECAT_APP_IDS` に設定
+- [ ] **購入の復元時の挙動を「移管しない（元のユーザーに保持）」系の設定に**（正式名称は管理画面で確認、open-questions C3）
+
+## 4. Stripe（Web 併売、テストモード）
+- [ ] テストモードで Product / Price（JPY・税込）作成 → `skus.external_id`（provider=stripe, environment=sandbox）
+- [ ] Webhook エンドポイント `https://<api>/api/v1/webhooks/stripe`：`checkout.session.completed`、`checkout.session.async_payment_succeeded`、`checkout.session.async_payment_failed`、`checkout.session.expired`、`charge.refunded`、`charge.dispute.closed`
+- [ ] シークレット → `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
+
+## 5. Supabase（dev / staging / prod を別プロジェクト）
+- [ ] プロジェクト作成（リージョン：東京）、Auth：メール OTP 有効、OTP 期限・再送間隔、JWT 署名鍵は非対称（JWKS）
+- [ ] スタッフ用 MFA（TOTP）有効化
+- [ ] `supabase db push` で migrations 適用（dev から。**seed は dev のみ**）
+- [ ] 接続文字列（サーバー用）→ `DATABASE_URL`、service role キー → `SUPABASE_SERVICE_ROLE_KEY`
+- [ ] バックアップ（PITR）と復元演習の計画
+
+## 6. Cloudflare
+- [ ] R2 バケット：`<env>-private`（非公開）、`<env>-public`（試聴・アートワークのみ、カスタムドメイン）
+- [ ] Worker：`wrangler secret put MEDIA_TICKET_SECRET --env staging`（API と同じ値）
+- [ ] R2 API トークン（管理アップロード用、最小権限）
+
+## 7. 秘密値の生成例
+```bash
+head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_KEY, CRON_SECRET
+# LICENSE_PUBLIC_KEY は packages/domain の publicKeyFromSecret() で導出
+```

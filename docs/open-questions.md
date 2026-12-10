@@ -1,0 +1,48 @@
+# 開発キット v0.1 の矛盾・未確定事項（2026-12-10 レビュー）
+
+CLAUDE.md の「最初に矛盾・未確定項目を列挙」に対応。**決定** は本リポジトリで暫定採用した内容（ADR 参照）、**要判断** は運営者の判断・契約・法務確認が必要な項目。
+
+## A. 仕様間の矛盾・あいまいさ
+
+| # | 箇所 | 内容 | 暫定対応 |
+|---|---|---|---|
+| A1 | QA.md Phase0 ↔ CLAUDE.md 手順5 | QA は「Phase0 失敗時は Phase1 に進まない」、CLAUDE.md は Phase1 のコミット分割まで求める | Phase0 の実機検証が未実施のため **Phase1 の機能実装は開始していない**。Phase0 PoC に必要な土台（DB・API・Worker・変換）だけ実装 |
+| A2 | schema.sql `freeze_product_tracks` | SKU が1件でもあれば凍結 ⇔ SKU を削除すれば凍結解除できてしまう。SPEC「セット購入時は構成スナップショット固定」も満たさない | `order_items` に注文時スナップショット、`composition_frozen_at`（解除不可）、SKU 削除禁止トリガー（ADR-0003） |
+| A3 | API.md 権利判定 SQL | `o.environment='production'` 固定だと staging で sandbox 購入を検証できない | 判定関数に環境を引数で渡し、デプロイ環境から決定（prod→production、他→sandbox）。T25 を担保 |
+| A4 | PAYMENT.md「部分返金は担当確認」↔ API.md 判定 SQL が `partially_refunded` を有効扱い | 整合しているが明文化が必要 | 部分返金は権利を残し `needs_review` を立てる。自動失効しない |
+| A5 | orders.state `revoked` と `refunded` の違いが未定義 | — | `refunded`=返金、`revoked`=チャージバック敗訴・ストア側取消など。どちらも当該注文由来 grant を失効 |
+| A6 | SPEC「販売停止と既購入者の再生禁止は別操作」↔ schema に再生禁止の根拠記録なし | — | `tracks.playback_blocked_reason` 必須化、admin のみ、監査ログ |
+| A7 | SPEC 商品表 SHORT「5–15分」↔ 試聴 30–90 秒 | SHORT が短い場合も試聴は独立ファイル | assets に preview 長 30–90 秒の制約 |
+| A8 | `products.price_jpy` の意味 | ストア価格は SDK から取得とあり、DB 価格の用途が不明 | Web(Stripe) 表示価格かつ注文金額の基準。ネイティブでは表示しない |
+| A9 | Web 購入の Webhook 先 | RevenueCat は Web Stripe も扱えるが PAYMENT は Stripe 直結 | Stripe 直結。RevenueCat の Web Billing は使わない |
+| A10 | webhook「永続化してから 2xx、非同期処理」↔ サーバーレス実行 | 非同期ワーカーの置き場所が未定 | 受信時に inbox 保存→同リクエスト内でベストエフォート処理→定期 drain（`/api/internal/billing-drain`）で再試行（ADR-0004） |
+| A11 | README の日付 2026-12-11、作業日 2026-12-10 | SOURCES の確認日も未来日付 | 実害なし。資料の再確認日を各 ADR に記録 |
+| A12 | SPEC 「音声を勝手にノーマライズしない」↔ 品質目標 -20〜-24 LUFS | 目標値を自動補正に使うと矛盾 | 変換ジョブは**測定のみ**、目標外は警告（手動判断） |
+
+## B. 未確定（要判断）
+
+| # | 項目 | 必要な判断 / 情報 | 影響 |
+|---|---|---|---|
+| B1 | 名称（mimii. ほか候補） | 商標調査（J-PlatPat）、ドメイン、ストア名 | `BRAND_NAME` 設定のみで変更可能。DB/SKU には未使用 |
+| B2 | 運営法人・ストア開発者アカウント名義 | 契約 | バンドルID、特商法表示、Stripe アカウント |
+| B3 | ストア価格点 | 480/1,650円が Apple/Google の価格点に存在するか | 価格の最終決定 |
+| B4 | SKU 数と命名 | 1作品×(Apple, Google)＝単品25＋セット5で60 SKU。登録工数・審査 | SKU 接頭辞は `SKU_PREFIX`（中立値）で設定 |
+| B5 | Web 購入作品のアプリ内表示 | Apple 3.1.3(b) 等の審査見解 | 現状はサーバー上は共通権利。アプリ内表示可否は審査前に確認 |
+| B6 | 退会時の保持期間 | 会計帳簿の法定保存年限、個人情報の削除範囲 | 現実装：注文は匿名化して保持、プロフィール・推し・再生位置・DL ライセンスは削除（ADR-0008） |
+| B7 | オフラインライセンス期間・端末数 | 7日（仮）、同時5端末（仮） | 設定値・DB 関数の定数 |
+| B8 | 契約終了後の既購入者再生 | `continuing_access` を作品単位で反映するか | 現状は契約終了で再生は止めない（明示の playback_blocked のみ停止） |
+| B9 | 二者承認 | 「推奨」を必須にするか | 現状は既定で必須（`p_require_dual_approval=true`） |
+| B10 | ホスティング | API（Next.js）を Vercel / Cloudflare / 他のどれに置くか | コードはどこでも動く構成。CRON 設定先が変わる |
+| B11 | 成人確認・契約書の保管先 | `terms_ref` が指す文書管理システム | DB には参照IDのみ |
+| B12 | 分析基盤 | イベント送信先 | Phase1 で決定。PII・音声 URL は送らない |
+
+## C. 本環境で確認できなかった外部仕様（要再確認）
+
+| # | 項目 | 状態 |
+|---|---|---|
+| C1 | RevenueCat webhook のイベント型・フィールド名（`NON_RENEWING_PURCHASE`、返金時の `CANCELLATION`+`cancel_reason`、`environment`、`store` 等） | 公式ドキュメントのホストがネットワーク制限で参照不可。**記憶ベースの実装**。アダプタ1ファイルに隔離（`packages/server/src/billing/revenuecat.ts`） |
+| C2 | RevenueCat REST `GET /v1/subscribers/{id}` の `non_subscriptions` 形状 | 同上。v2 API への移行要否も未確認 |
+| C3 | RevenueCat の restore 時挙動設定（移管しない設定の正式名） | 同上 |
+| C4 | expo-audio のバックグラウンド・ロック画面 | **npm パッケージの型定義とネイティブソースで確認済み**（`shouldPlayInBackground`、`setActiveForLockScreen`、Android は lock screen 有効化なしだと約3分で停止、両OSでイヤホン抜去時停止）。実機動作は未確認 |
+| C5 | Expo SDK 58 互換表 | `expo` パッケージ同梱の bundledNativeModules.json と一致させた。`expo install --check` は api.expo.dev がネットワーク制限で実行不可 |
+| C6 | Apple / Google 日本の外部決済制度 | Phase1 では対象外。確認不要 |

@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["54322:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: System packages (psql client, ffmpeg)
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - name: Unit + integration tests
+        run: pnpm test
+        env:
+          TEST_DATABASE_ADMIN_URL: postgresql://postgres@127.0.0.1:54322/postgres
+      # Not covered here (see docs/phase0/verification.md): real Supabase local stack, device tests,
+      # store sandbox purchases, wrangler/workerd runtime test.
