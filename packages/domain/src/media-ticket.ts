@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { base64UrlDecode, base64UrlEncode, timingSafeEqual, utf8 } from "./encoding";
+
+/**
+ * Short-lived media ticket (SPEC 6): signed by the API after an entitlement check, verified by the
+ * media Worker without a DB round trip. HMAC-SHA256 via WebCrypto (works in Workers and Node >= 20).
+ *
+ * Format: "v1.<base64url(json payload)>.<base64url(hmac)>"
+ */
+export const MediaPurpose = z.enum(["stream", "download"]);
+export type MediaPurpose = z.infer<typeof MediaPurpose>;
+
+export const MediaTicketPayload = z.object({
+  v: z.literal(1),
+  sub: z.uuid(),            // user id
+  trk: z.uuid(),            // track id
+  ast: z.uuid(),            // asset id
+  ver: z.int().positive(),  // asset version
+  key: z.string().min(1).max(512).regex(/^delivery\/[A-Za-z0-9/_.-]+$/), // private object key; delivery only
+  pur: MediaPurpose,
+  iat: z.int(),
+  exp: z.int(),
+}).strict();
+export type MediaTicketPayload = z.infer<typeof MediaTicketPayload>;
+
+const PREFIX = "v1";
+export const MAX_TICKET_TTL_SECONDS = 15 * 60;
+
+async function hmacKey(secret: Uint8Array): Promise<CryptoKey> {
+  if (secret.length < 32) throw new Error("media ticket secret must be >= 32 bytes");
+  return crypto.subtle.importKey("raw", secret as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+async function mac(secret: Uint8Array, data: string): Promise<Uint8Array> {
+  const key = await hmacKey(secret);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8.encode(data) as BufferSource));
+}
+
+export async function signMediaTicket(
+  input: Omit<MediaTicketPayload, "v" | "iat" | "exp">,
+  secret: Uint8Array,
+  opts: { ttlSeconds: number; nowSeconds?: number },
+): Promise<{ ticket: string; expiresAt: Date }> {
+  if (opts.ttlSeconds <= 0 || opts.ttlSeconds > MAX_TICKET_TTL_SECONDS) throw new Error("invalid ticket ttl");
+  const iat = opts.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const payload = MediaTicketPayload.parse({ v: 1, ...input, iat, exp: iat + opts.ttlSeconds });
+  const body = base64UrlEncode(utf8.encode(JSON.stringify(payload)));
+  const sig = base64UrlEncode(await mac(secret, `${PREFIX}.${body}`));
+  return { ticket: `${PREFIX}.${body}.${sig}`, expiresAt: new Date(payload.exp * 1000) };
+}
+
+export type TicketError = "malformed" | "bad_signature" | "expired" | "not_yet_valid";
+export type TicketResult = { ok: true; payload: MediaTicketPayload } | { ok: false; error: TicketError };
+
+export async function verifyMediaTicket(
+  ticket: string,
+  secret: Uint8Array,
+  opts: { nowSeconds?: number; clockSkewSeconds?: number } = {},
+): Promise<TicketResult> {
+  const parts = ticket.split(".");
+  if (parts.length !== 3 || parts[0] !== PREFIX || !parts[1] || !parts[2]) return { ok: false, error: "malformed" };
+  let given: Uint8Array;
+  try {
+    given = base64UrlDecode(parts[2]);
+  } catch {
+    return { ok: false, error: "malformed" };
+  }
+  const expected = await mac(secret, `${PREFIX}.${parts[1]}`);
+  if (!timingSafeEqual(given, expected)) return { ok: false, error: "bad_signature" };
+  let payload: MediaTicketPayload;
+  try {
+    payload = MediaTicketPayload.parse(JSON.parse(utf8.decode(base64UrlDecode(parts[1]))));
+  } catch {
+    return { ok: false, error: "malformed" };
+  }
+  const now = opts.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const skew = opts.clockSkewSeconds ?? 30;
+  if (payload.exp - payload.iat > MAX_TICKET_TTL_SECONDS) return { ok: false, error: "malformed" };
+  if (payload.iat > now + skew) return { ok: false, error: "not_yet_valid" };
+  if (payload.exp <= now) return { ok: false, error: "expired" };
+  return { ok: true, payload };
+}

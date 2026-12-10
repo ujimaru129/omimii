@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import {
+  billingEnvironmentFor,
+  brandFromEnv,
+  CheckoutRequest,
+  evaluateOfflineLicense,
+  featureFlagsFromEnv,
+  parseRange,
+  publicKeyFromSecret,
+  signMediaTicket,
+  signOfflineLicense,
+  tickSleepTimer,
+  verifyMediaTicket,
+} from "../src/index";
+
+const SECRET = new Uint8Array(32).fill(7);
+const U = "11111111-1111-4111-8111-111111111111";
+const T = "22222222-2222-4222-8222-222222222222";
+const A = "33333333-3333-4333-8333-333333333333";
+const base = { sub: U, trk: T, ast: A, ver: 1, key: `delivery/${T}/v1/a.m4a`, pur: "stream" as const };
+
+describe("config", () => {
+  it("only prod honours production purchases (T25)", () => {
+    expect(billingEnvironmentFor("prod")).toBe("production");
+    expect(billingEnvironmentFor("staging")).toBe("sandbox");
+    expect(billingEnvironmentFor("dev")).toBe("sandbox");
+  });
+  it("brand is configurable and feature flags default off", () => {
+    expect(brandFromEnv({ BRAND_NAME: "yoin." }).name).toBe("yoin.");
+    expect(brandFromEnv({}).name).toBe("mimii.");
+    expect(Object.values(featureFlagsFromEnv({}))).toEqual([false, false, false, false, false]);
+    expect(featureFlagsFromEnv({ FEATURE_SUBSCRIPTION: "1" }).subscription).toBe(false);
+  });
+});
+
+describe("media ticket", () => {
+  it("round-trips and expires", async () => {
+    const { ticket } = await signMediaTicket(base, SECRET, { ttlSeconds: 300, nowSeconds: 1000 });
+    const ok = await verifyMediaTicket(ticket, SECRET, { nowSeconds: 1200 });
+    expect(ok.ok && ok.payload.trk).toBe(T);
+    expect(await verifyMediaTicket(ticket, SECRET, { nowSeconds: 1300 })).toEqual({ ok: false, error: "expired" });
+  });
+  it("rejects tampering and wrong keys", async () => {
+    const { ticket } = await signMediaTicket(base, SECRET, { ttlSeconds: 300, nowSeconds: 1000 });
+    const [p, body, sig] = ticket.split(".");
+    const forgedBody = Buffer.from(
+      JSON.stringify({ ...JSON.parse(Buffer.from(body!, "base64url").toString()), sub: "44444444-4444-4444-8444-444444444444" }),
+    ).toString("base64url");
+    expect((await verifyMediaTicket(`${p}.${forgedBody}.${sig}`, SECRET, { nowSeconds: 1001 })).ok).toBe(false);
+    expect((await verifyMediaTicket(ticket, new Uint8Array(32).fill(8), { nowSeconds: 1001 })).ok).toBe(false);
+    expect((await verifyMediaTicket("garbage", SECRET)).ok).toBe(false);
+  });
+  it("refuses non-delivery keys and long TTLs", async () => {
+    await expect(signMediaTicket({ ...base, key: "masters/x.wav" }, SECRET, { ttlSeconds: 300 })).rejects.toThrow();
+    await expect(signMediaTicket(base, SECRET, { ttlSeconds: 3600 })).rejects.toThrow();
+    await expect(signMediaTicket(base, new Uint8Array(8), { ttlSeconds: 300 })).rejects.toThrow();
+  });
+});
+
+describe("range", () => {
+  it.each([
+    [null, 100, { kind: "full" }],
+    ["bytes=0-9", 100, { kind: "partial", start: 0, end: 9 }],
+    ["bytes=90-", 100, { kind: "partial", start: 90, end: 99 }],
+    ["bytes=-10", 100, { kind: "partial", start: 90, end: 99 }],
+    ["bytes=50-1000", 100, { kind: "partial", start: 50, end: 99 }],
+    ["bytes=100-", 100, { kind: "unsatisfiable" }],
+    ["bytes=-0", 100, { kind: "unsatisfiable" }],
+    ["bytes=5-2", 100, { kind: "full" }],
+    ["bytes=0-1,5-6", 100, { kind: "full" }],
+    ["items=0-1", 100, { kind: "full" }],
+  ])("%s of %d", (h, size, expected) => {
+    expect(parseRange(h, size)).toEqual(expected);
+  });
+});
+
+describe("sleep timer", () => {
+  it("fades over the last 5 s and stops (T18)", () => {
+    const s = { choice: { kind: "minutes" as const, minutes: 15 as const }, armedAtMs: 0 };
+    const track = { positionMs: 0, durationMs: 600_000 };
+    expect(tickSleepTimer(s, 0, track)).toMatchObject({ volume: 1, stop: false });
+    expect(tickSleepTimer(s, 15 * 60_000 - 2500, track).volume).toBeCloseTo(0.5);
+    expect(tickSleepTimer(s, 15 * 60_000, track)).toMatchObject({ volume: 0, stop: true });
+  });
+  it("end-of-track mode follows the track position", () => {
+    const s = { choice: { kind: "endOfTrack" as const }, armedAtMs: 0 };
+    expect(tickSleepTimer(s, 0, { positionMs: 598_000, durationMs: 600_000 }).volume).toBeCloseTo(0.4);
+    expect(tickSleepTimer(s, 0, { positionMs: 0, durationMs: 0 }).remainingMs).toBeNull();
+  });
+});
+
+describe("offline license", () => {
+  const sk = new Uint8Array(32).fill(3);
+  const pk = publicKeyFromSecret(sk);
+  const payload = {
+    v: 1 as const, lid: A, sub: U, trk: T, ast: A, ver: 1, dev: "device-0001", env: "production" as const,
+    iat: 1_000_000, exp: 1_000_000 + 7 * 86400,
+  };
+  const lic = signOfflineLicense(payload, sk);
+  const ctx = { userId: U, deviceId: "device-0001", nowMs: 1_000_100_000, highWaterMs: 1_000_100_000 };
+
+  it("is valid within its window", () => {
+    expect(evaluateOfflineLicense(lic, pk, ctx).ok).toBe(true);
+  });
+  it("is bound to user and device (T21)", () => {
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, userId: T })).toEqual({ ok: false, reason: "wrong_user" });
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, deviceId: "device-0002" })).toEqual({ ok: false, reason: "wrong_device" });
+  });
+  it("expires and resists clock rollback", () => {
+    const after = (payload.exp + 1) * 1000;
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, nowMs: after, highWaterMs: after })).toMatchObject({ reason: "expired" });
+    // user sets the device clock back to inside the window after having seen a later time
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, nowMs: 1_000_100_000, highWaterMs: after })).toMatchObject({ reason: "clock_rollback" });
+  });
+  it("rejects signatures from another key", () => {
+    const other = signOfflineLicense(payload, new Uint8Array(32).fill(4));
+    expect(evaluateOfflineLicense(other, pk, ctx)).toMatchObject({ reason: "bad_signature" });
+  });
+});
+
+describe("api contracts", () => {
+  it("checkout never accepts a client price", () => {
+    expect(CheckoutRequest.safeParse({ productId: U, idempotencyKey: "abcdefgh", amount: 1 }).success).toBe(false);
+    expect(CheckoutRequest.safeParse({ productId: U, idempotencyKey: "abcdefgh" }).success).toBe(true);
+  });
+});

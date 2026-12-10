@@ -1,0 +1,59 @@
+/** Runtime configuration shared by API, Worker and apps. The brand is configuration, never data. */
+
+export type AppEnv = "dev" | "staging" | "prod";
+export type BillingEnvironment = "sandbox" | "production";
+
+export interface Brand {
+  name: string;
+  tagline: string;
+  skuPrefix: string;
+}
+
+const DEFAULT_BRAND: Brand = {
+  name: "mimii.",
+  tagline: "好きな声と、好きな時間を。",
+  skuPrefix: "jp.example.audio",
+};
+
+type EnvLike = Record<string, string | undefined>;
+
+export function brandFromEnv(env: EnvLike): Brand {
+  return {
+    name: env.BRAND_NAME?.trim() || DEFAULT_BRAND.name,
+    tagline: env.BRAND_TAGLINE?.trim() || DEFAULT_BRAND.tagline,
+    skuPrefix: env.SKU_PREFIX?.trim() || DEFAULT_BRAND.skuPrefix,
+  };
+}
+
+export function parseAppEnv(value: string | undefined): AppEnv {
+  if (value === "dev" || value === "staging" || value === "prod") return value;
+  throw new Error(`APP_ENV must be dev|staging|prod, got ${JSON.stringify(value)}`);
+}
+
+/**
+ * Only the prod deployment honours production purchases; every other deployment only honours
+ * sandbox purchases (QA T25: sandbox purchase must never unlock production).
+ */
+export function billingEnvironmentFor(appEnv: AppEnv): BillingEnvironment {
+  return appEnv === "prod" ? "production" : "sandbox";
+}
+
+export interface FeatureFlags {
+  subscription: boolean;
+  photobookViewer: boolean;
+  agencyPortal: boolean;
+  externalPaymentLink: boolean;
+  sleepShelf: boolean;
+}
+
+/** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
+export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
+  const on = (k: string) => env[k] === "true";
+  return {
+    subscription: on("FEATURE_SUBSCRIPTION"),
+    photobookViewer: on("FEATURE_PHOTOBOOK_VIEWER"),
+    agencyPortal: on("FEATURE_AGENCY_PORTAL"),
+    externalPaymentLink: on("FEATURE_EXTERNAL_PAYMENT_LINK"),
+    sleepShelf: on("FEATURE_SLEEP_SHELF"),
+  };
+}

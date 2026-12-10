@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+.expo/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+apps/mobile/ios/
+apps/mobile/android/
+jobs/transcode/out/
+coverage/
+.DS_Store
