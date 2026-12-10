@@ -138,6 +138,21 @@ describe("store purchases via RevenueCat", () => {
     expect(flagged.rows[0].needs_review).toBe(true);
   });
 
+  it("concurrent inbox drains process each event exactly once", async () => {
+    const ctx = makeDeps();
+    const users = await Promise.all([1, 2, 3, 4].map(() => newUser()));
+    for (const [i, u] of users.entries()) {
+      const tx = `tx-drain-${i}-${u}`;
+      ctx.revenueCat.add(u, { transactionId: tx, productId: SEED.sku("short-1-1"), provider: "apple", environment: "sandbox" });
+      await revenueCatWebhook(ctx.deps)(post("/x", rcEvent({ id: `drain-${u}`, app_user_id: u, product_id: SEED.sku("short-1-1"), transaction_id: tx }), AUTH));
+    }
+    const runs = await Promise.all([drainBillingInbox(ctx.deps), drainBillingInbox(ctx.deps), drainBillingInbox(ctx.deps)]);
+    expect(runs.reduce((n, r) => n + r.processed, 0)).toBeGreaterThanOrEqual(4);
+    const ev = await db.query("select status, attempts from billing_events where event_id = any($1)", [users.map((u) => `drain-${u}`)]);
+    expect(ev.rows.every((r) => r.status === "done" && r.attempts === 1)).toBe(true);
+    for (const u of users) expect(await activeTracks(u)).toEqual([SEED.track(1, 1)]);
+  });
+
   it("rejects anonymous RevenueCat users (login required before purchase)", async () => {
     const ctx = makeDeps();
     await revenueCatWebhook(ctx.deps)(post("/x", rcEvent({ id: "anon-evt", app_user_id: "$RCAnonymousID:abc", product_id: SEED.sku("short-1-1"), transaction_id: "tx-anon" }), AUTH));
