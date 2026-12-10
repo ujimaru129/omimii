@@ -152,7 +152,7 @@ begin
   if p_require_dual_approval and not exists (
        select 1 from public.product_approvals a
         where a.product_id = p_product and a.product_version = v_p.version and a.approver <> p_actor) then
-    v_blockers := coalesce(v_blockers, '{}') || 'second_approval_missing';
+    v_blockers := array_append(coalesce(v_blockers, '{}'::text[]), 'second_approval_missing');
   end if;
   if v_blockers is not null and cardinality(v_blockers) > 0 then
     raise exception 'publish_blocked: %', array_to_string(v_blockers, ',') using errcode = 'P0001';

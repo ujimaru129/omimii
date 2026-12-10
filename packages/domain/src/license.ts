@@ -68,7 +68,7 @@ export function evaluateOfflineLicense(license: string, publicKey: Uint8Array, c
   } catch {
     return { ok: false, reason: "malformed" };
   }
-  let valid = false;
+  let valid: boolean;
   try {
     valid = ed.verify(sig, utf8.encode(`${PREFIX}.${parts[1]}`), publicKey);
   } catch {
