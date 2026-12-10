@@ -11,13 +11,13 @@ const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
 /**
  * Synthetic stereo test tone (no real voices, CLAUDE.md). Left/right use different frequencies so a
  * channel swap or mono fold-down is detectable. A short 1 kHz "tick" every 60 s on both channels
- * gives an audible landmark for seek tests (T16).
+ * gives an audible landmark for seek tests (T16). Level ≈ -23 LUFS, true peak ≈ -10.5 dBTP (sine source amplitude is 1/8).
  */
 export async function generateTestTone(out: string, seconds: number, format: "wav" | "m4a" = "wav"): Promise<void> {
   const filter =
     `sine=frequency=440:sample_rate=48000:duration=${seconds}[l];` +
     `sine=frequency=660:sample_rate=48000:duration=${seconds}[r];` +
-    `[l][r]join=inputs=2:channel_layout=stereo,volume=0.1,` +
+    `[l][r]join=inputs=2:channel_layout=stereo,volume=0.6,` +
     `volume=enable='lt(mod(t\\,60)\\,0.15)':volume=4[a]`;
   const codec = format === "wav" ? ["-c:a", "pcm_s24le"] : ["-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart"];
   await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-filter_complex", filter, "-map", "[a]", "-ar", "48000", "-ac", "2", ...codec, out], {
