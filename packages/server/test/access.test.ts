@@ -97,8 +97,9 @@ describe("media tickets", () => {
     await grantDirect(u, "short-2-2");
     const res = await mediaTicket(deps)(post("/x", { trackId: SEED.track(2, 2), purpose: "stream" }, { authorization: `Bearer ${await tokenFor(u)}` }));
     expect(res.status).toBe(200);
-    const { url, expiresAt } = await res.json();
+    const { url, expiresAt, stream } = await res.json();
     const ticket = url.split("/m/")[1];
+    expect(stream).toEqual({ url: "https://media.test/m", headers: { authorization: `Bearer ${ticket}` } });
     const v = await verifyMediaTicket(ticket, deps.mediaTicketSecret);
     expect(v.ok && v.payload.sub).toBe(u);
     expect(v.ok && v.payload.key).toMatch(/^delivery\//);

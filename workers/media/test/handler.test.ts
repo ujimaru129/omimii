@@ -71,6 +71,14 @@ describe("media worker", () => {
     expect((await handleMedia(req(t, { method: "POST" }), env, 1001)).status).toBe(405);
   });
 
+  it("accepts the ticket in an Authorization header so it stays out of URLs and logs", async () => {
+    const t = await ticket();
+    const res = await handleMedia(new Request("https://media.test/m", { headers: { authorization: `Bearer ${t}`, range: "bytes=0-9" } }), env, 1001);
+    expect(res.status).toBe(206);
+    expect((await handleMedia(new Request("https://media.test/m"), env, 1001)).status).toBe(401);
+    expect((await handleMedia(new Request("https://media.test/m", { headers: { authorization: "Bearer v1.x.y" } }), env, 1001)).status).toBe(403);
+  });
+
   it("only allowed origins receive CORS headers", async () => {
     const t = await ticket();
     const ok = await handleMedia(req(t, { headers: { origin: "https://web.test" } }), env, 1001);

@@ -109,7 +109,12 @@ export function mediaTicket(deps: ApiDeps): Handler {
       deps.mediaTicketSecret,
       { ttlSeconds: deps.mediaTicketTtlSeconds },
     );
-    return json({ url: `${deps.mediaBaseUrl}/m/${ticket}`, expiresAt: expiresAt.toISOString(), assetVersion: a.version });
+    return json({
+      url: `${deps.mediaBaseUrl}/m/${ticket}`,
+      stream: { url: `${deps.mediaBaseUrl}/m`, headers: { authorization: `Bearer ${ticket}` } },
+      expiresAt: expiresAt.toISOString(),
+      assetVersion: a.version,
+    });
   }, deps.log);
 }
 

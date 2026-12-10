@@ -47,16 +47,24 @@ function plain(status: number, extra: Record<string, string> = {}): Response {
 export async function handleMedia(req: Request, env: MediaEnv, nowSeconds?: number): Promise<Response> {
   const cors = corsHeaders(req, env);
   if (req.method === "OPTIONS") {
-    return plain(204, { ...cors, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "range", "access-control-max-age": "600" });
+    return plain(204, { ...cors, "access-control-allow-methods": "GET, HEAD", "access-control-allow-headers": "range, authorization", "access-control-max-age": "600" });
   }
   if (req.method !== "GET" && req.method !== "HEAD") return plain(405, { allow: "GET, HEAD", ...cors });
 
+  // Preferred: GET /m with "Authorization: Bearer <ticket>" so the ticket never appears in URLs
+  // (platform request logs record URLs). Fallback: GET /m/<ticket> for players without headers.
   const url = new URL(req.url);
-  const m = /^\/m\/([A-Za-z0-9_.-]+)$/.exec(url.pathname);
-  if (!m?.[1]) return plain(404, cors);
+  let ticket: string | undefined;
+  if (url.pathname === "/m") {
+    ticket = /^Bearer\s+([A-Za-z0-9_.-]+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
+    if (!ticket) return plain(401, cors);
+  } else {
+    ticket = /^\/m\/([A-Za-z0-9_.-]+)$/.exec(url.pathname)?.[1];
+    if (!ticket) return plain(404, cors);
+  }
 
   const secret = base64Decode(env.MEDIA_TICKET_SECRET);
-  const verdict = await verifyMediaTicket(m[1], secret, nowSeconds === undefined ? {} : { nowSeconds });
+  const verdict = await verifyMediaTicket(ticket, secret, nowSeconds === undefined ? {} : { nowSeconds });
   // 403 for every ticket problem; the client re-requests a ticket from the API and resumes (T15).
   if (!verdict.ok) return plain(403, { ...cors, "x-ticket-error": verdict.error });
   const key = verdict.payload.key;

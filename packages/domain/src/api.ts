@@ -82,7 +82,9 @@ export const BillingSyncResponse = z.object({
 
 export const MediaTicketRequest = z.object({ trackId: z.uuid(), purpose: MediaPurpose }).strict();
 export const MediaTicketResponse = z.object({
+  /** Fallback form with the ticket in the path. Prefer `stream` so the ticket stays out of URLs/logs. */
   url: z.url(),
+  stream: z.object({ url: z.url(), headers: z.object({ authorization: z.string() }) }),
   expiresAt: z.iso.datetime(),
   assetVersion: z.int().positive(),
 });

@@ -1,5 +1,5 @@
 import { type SleepTimerChoice, tickSleepTimer } from "@mimii/domain";
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { type AudioSource, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
@@ -16,6 +16,8 @@ export interface PocSource {
 }
 
 const RENEW_BEFORE_MS = 30_000;
+/** Header mode keeps the ticket out of URLs (and therefore out of request logs). PoC toggles it. */
+export const pocOptions = { headerTicket: true };
 const PROGRESS_SYNC_MS = 15_000;
 const now = () => performance.now(); // monotonic: wall-clock changes must not affect the timer
 
@@ -36,21 +38,20 @@ export function usePocPlayer(log: (line: string) => void) {
       .catch((e: unknown) => log(`audio mode error ${String(e)}`));
   }, [log]);
 
-  const resolveUrl = useCallback(async (s: PocSource) => {
+  const resolveSource = useCallback(async (s: PocSource): Promise<AudioSource> => {
     if (s.directUrl) {
       expiresAt.current = null;
-      return s.directUrl;
+      return { uri: s.directUrl, name: s.title };
     }
     if (!s.trackId) throw new Error("no source");
     const t = await api.mediaTicket(s.trackId);
     expiresAt.current = new Date(t.expiresAt).getTime();
-    log(`ticket ok, expires ${t.expiresAt}`);
-    return t.url;
+    log(`ticket ok (${pocOptions.headerTicket ? "header" : "url"} mode), expires ${t.expiresAt}`);
+    return pocOptions.headerTicket ? { uri: t.stream.url, headers: t.stream.headers, name: s.title } : { uri: t.url, name: s.title };
   }, [log]);
 
   const load = useCallback(async (s: PocSource, resumeSec = 0) => {
-    const url = await resolveUrl(s);
-    player.replace({ uri: url, name: s.title });
+    player.replace(await resolveSource(s));
     if (resumeSec > 0) await player.seekTo(resumeSec);
     player.play();
     player.setActiveForLockScreen(true, { title: s.title, artist: "PoC test tone" }, {
@@ -58,7 +59,7 @@ export function usePocPlayer(log: (line: string) => void) {
     });
     setSource(s);
     log(`loaded ${s.title} at ${resumeSec}s`);
-  }, [player, resolveUrl, log]);
+  }, [player, resolveSource, log]);
 
   // Renew the short-lived ticket before it expires and continue from the same position (T15).
   const renew = useCallback(async (reason: string) => {
@@ -66,12 +67,11 @@ export function usePocPlayer(log: (line: string) => void) {
     const pos = player.currentTime;
     const wasPlaying = player.playing;
     const t0 = now();
-    const url = await resolveUrl(source);
-    player.replace({ uri: url, name: source.title });
+    player.replace(await resolveSource(source));
     await player.seekTo(pos);
     if (wasPlaying) player.play();
     log(`ticket renewed (${reason}) at ${pos.toFixed(1)}s in ${(now() - t0).toFixed(0)}ms`);
-  }, [player, resolveUrl, source, log]);
+  }, [player, resolveSource, source, log]);
 
   useEffect(() => {
     const id = setInterval(() => {

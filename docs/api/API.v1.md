@@ -12,7 +12,7 @@
 | Method/path | 備考 |
 |---|---|
 | GET /v1/products/:id | 認証任意。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット） |
-| POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, expiresAt, assetVersion}`。未所有と存在しない ID はどちらも 403（推測不可、T02） |
+| POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, stream:{url, headers:{authorization}}, expiresAt, assetVersion}`。`stream` を優先（チケットを URL に載せない）。未所有と存在しない ID はどちらも 403（推測不可、T02） |
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409、未所有 403、端末上限 409 |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
 | POST /v1/billing/sync | `{provider: revenuecat\|stripe}` → `{status: verified\|pending, grantedTrackIds}`。pending は所有者衝突・未完了注文 |
