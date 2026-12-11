@@ -1,26 +1,62 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { Text, View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
+import { DownloadsProvider } from "../src/downloads";
+import { PlayerProvider } from "../src/player";
+import { PrefsProvider } from "../src/prefs";
+import { previewMode } from "../src/preview/mode";
 import { theme } from "../src/theme";
+
+// Preview on web only: lets the screenshot script navigate without a reload (state is in memory).
+if (previewMode && typeof window !== "undefined") (window as unknown as { __previewRouter?: typeof router }).__previewRouter = router;
+
+function PreviewBanner() {
+  const insets = useSafeAreaInsets();
+  if (!previewMode) return null;
+  return (
+    <View style={{ backgroundColor: "#4A3B12", paddingTop: insets.top, paddingBottom: 2 }} accessibilityRole="alert">
+      <Text style={{ color: "#FFE7A8", fontSize: 11, textAlign: "center" }}>プレビューモード（サンプルデータ・決済なし）</Text>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: theme.bg },
-          headerTintColor: theme.text,
-          contentStyle: { backgroundColor: theme.bg },
-          headerBackButtonDisplayMode: "minimal",
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="product/[id]" options={{ title: "" }} />
-        <Stack.Screen name="cast/[slug]" options={{ title: "" }} />
-        <Stack.Screen name="login" options={{ title: "ログイン", presentation: "modal" }} />
-        <Stack.Screen name="poc" options={{ title: "Phase0 PoC" }} />
-      </Stack>
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <PrefsProvider>
+          <DownloadsProvider>
+            <PlayerProvider>
+              <StatusBar style="light" />
+              <View style={{ flex: 1, backgroundColor: theme.bg }}>
+              <PreviewBanner />
+              <Stack
+                screenOptions={{
+                  headerStyle: { backgroundColor: theme.bg },
+                  headerTintColor: theme.text,
+                  headerShadowVisible: false,
+                  contentStyle: { backgroundColor: theme.bg },
+                  headerBackButtonDisplayMode: "minimal",
+                }}
+              >
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                <Stack.Screen name="product/[id]" options={{ title: "" }} />
+                <Stack.Screen name="cast/[slug]" options={{ title: "" }} />
+                <Stack.Screen name="player" options={{ presentation: "modal", headerShown: false }} />
+                <Stack.Screen name="purchase/[id]" options={{ presentation: "modal", title: "購入の確認" }} />
+                <Stack.Screen name="login" options={{ title: "ログイン", presentation: "modal" }} />
+                <Stack.Screen name="downloads" options={{ title: "ダウンロード" }} />
+                <Stack.Screen name="account/delete" options={{ title: "退会" }} />
+                <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
+                <Stack.Screen name="poc" options={{ title: "Phase0 PoC" }} />
+              </Stack>
+              </View>
+            </PlayerProvider>
+          </DownloadsProvider>
+        </PrefsProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

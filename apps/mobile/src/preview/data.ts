@@ -1,0 +1,157 @@
+import type { CastSummary, CatalogItem, ProductDetail } from "@mimii/domain";
+import { previewMediaBase } from "./mode";
+
+/**
+ * Sample catalog for preview mode. Mirrors supabase/seed.sql: 5 fictional casts, 5 independent
+ * ~10 minute scenes each, 25 singles and 5 fixed sets. Audio is the synthetic test tone.
+ */
+function pid(s: string): string {
+  // Deterministic UUID-shaped id (not crypto; preview only).
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (const ch of s) {
+    h1 = Math.imul(h1 ^ ch.charCodeAt(0), 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ ch.charCodeAt(0), 2246822519) >>> 0;
+  }
+  const hex = (h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0")).repeat(2);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const THEMES = [
+  { theme: "帰宅", tags: ["会話", "環境音"] },
+  { theme: "膝枕耳かき", tags: ["耳かき", "ASMR"] },
+  { theme: "髪ケア", tags: ["ブラッシング", "ASMR"] },
+  { theme: "耳元会話", tags: ["ささやき", "会話"] },
+  { theme: "添い寝", tags: ["寝息", "睡眠"] },
+];
+const CAST_NOTES = [
+  "落ち着いた低めの声。夜の帰り道の会話劇が得意。",
+  "やわらかい声で、耳かきや髪ケアのシーンを中心に出演。",
+  "明るい声の会話劇。テンポのよい掛け合いが特徴。",
+  "ささやき中心。耳元で話すシーンを多く収録。",
+  "眠る前に聴く、静かな添い寝シーンを中心に出演。",
+];
+
+export interface PreviewTrack {
+  id: string;
+  castIndex: number;
+  title: string;
+  durationMs: number;
+  tags: string[];
+}
+
+export const casts = [1, 2, 3, 4, 5].map((i) => ({
+  id: pid(`cast-${i}`),
+  slug: `test-cast-0${i}`,
+  name: `テストキャスト0${i}`,
+  bio: `${CAST_NOTES[i - 1]}（開発用の架空キャストです。実在の人物とは関係ありません）`,
+  imageUrl: null as string | null,
+}));
+
+export const tracks: PreviewTrack[] = casts.flatMap((_, ci) =>
+  THEMES.map((t, ti) => ({
+    id: pid(`track-${ci + 1}-${ti + 1}`),
+    castIndex: ci,
+    title: `${t.theme}（テスト0${ci + 1}）`,
+    durationMs: 600_000,
+    tags: t.tags,
+  })),
+);
+
+export interface PreviewProduct {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  kind: "short" | "story";
+  castIndex: number;
+  trackIds: string[];
+  priceJpy: number;
+  publishedAt: string;
+}
+
+const day = 86_400_000;
+const base = Date.parse("2026-12-01T12:00:00Z");
+export const products: PreviewProduct[] = [
+  ...casts.flatMap((_, ci) =>
+    THEMES.map((t, ti) => ({
+      id: pid(`product-short-${ci + 1}-${ti + 1}`),
+      slug: `short-${ci + 1}-${ti + 1}`,
+      title: `${t.theme}（テスト0${ci + 1}）`,
+      description: `${t.theme}のシーンを約10分で収録した単品です。単体で聴けるように作られています。`,
+      kind: "short" as const,
+      castIndex: ci,
+      trackIds: [pid(`track-${ci + 1}-${ti + 1}`)],
+      priceJpy: 480,
+      publishedAt: new Date(base - (ci * 5 + ti) * day * 0.3).toISOString(),
+    })),
+  ),
+  ...casts.map((_, ci) => ({
+    id: pid(`product-story-${ci + 1}`),
+    slug: `story-${ci + 1}`,
+    title: `テストセット0${ci + 1}（10分×5）`,
+    description: "帰宅から添い寝までの5つのシーンをまとめたセットです。収録内容は発売時に確定し、後から変わりません。",
+    kind: "story" as const,
+    castIndex: ci,
+    trackIds: THEMES.map((_t, ti) => pid(`track-${ci + 1}-${ti + 1}`)),
+    priceJpy: 1650,
+    publishedAt: new Date(base + ci * day).toISOString(),
+  })),
+];
+
+export const skuFor = (p: PreviewProduct) => `jp.example.audio.${p.slug.replace(/-/g, "_")}`;
+
+/** Store-formatted prices as the store SDK would return them. */
+export const storePrice = (p: PreviewProduct) => `¥${p.priceJpy.toLocaleString("ja-JP")}`;
+
+export const mediaUrl = (kind: "delivery" | "preview") =>
+  previewMediaBase ? `${previewMediaBase}/${kind === "delivery" ? "delivery/poc-600s/v1/audio.m4a" : "previews/poc-600s/v1/preview.m4a"}` : null;
+
+export function toCatalogItem(p: PreviewProduct): CatalogItem {
+  const ts = p.trackIds.map((id) => tracks.find((t) => t.id === id)).filter((t): t is PreviewTrack => Boolean(t));
+  const cast = casts[p.castIndex];
+  if (!cast) throw new Error("bad fixture");
+  return {
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    kind: p.kind,
+    cast: { slug: cast.slug, name: cast.name },
+    trackCount: ts.length,
+    durationMs: ts.reduce((s, t) => s + t.durationMs, 0),
+    tags: [...new Set(ts.flatMap((t) => t.tags))].sort(),
+    artworkUrl: null,
+    webPriceJpy: p.priceJpy,
+    publishedAt: p.publishedAt,
+  };
+}
+
+export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
+  const item = toCatalogItem(p);
+  const ts = p.trackIds.map((id, i) => {
+    const t = tracks.find((x) => x.id === id);
+    if (!t) throw new Error("bad fixture");
+    return { id: t.id, title: t.title, durationMs: t.durationMs, position: i + 1, tags: t.tags };
+  });
+  const ownedIds = ts.filter((t) => owned.has(t.id)).map((t) => t.id);
+  return {
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    description: p.description,
+    kind: p.kind,
+    artworkUrl: null,
+    cast: item.cast,
+    tracks: ts,
+    durationMs: item.durationMs,
+    skuIds: { apple: skuFor(p), google: skuFor(p) },
+    webPrice: { amount: p.priceJpy, currency: "JPY", taxIncluded: true },
+    ownedTrackIds: ownedIds,
+    purchasable: ownedIds.length < ts.length,
+    previewUrl: mediaUrl("preview"),
+  };
+}
+
+export function castSummaries(): CastSummary[] {
+  return casts.map((c, i) => ({ slug: c.slug, name: c.name, imageUrl: null, productCount: products.filter((p) => p.castIndex === i).length }));
+}

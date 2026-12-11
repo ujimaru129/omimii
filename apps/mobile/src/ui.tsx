@@ -27,6 +27,8 @@ export function Button(props: {
   label: string;
   onPress: () => void;
   kind?: "primary" | "secondary";
+  /** destructive confirm (退会など): red fill */
+  danger?: boolean;
   disabled?: boolean;
   busy?: boolean;
   accessibilityHint?: string;
@@ -42,12 +44,12 @@ export function Button(props: {
       accessibilityState={{ disabled: Boolean(disabled), busy: Boolean(props.busy) }}
       disabled={disabled}
       onPress={props.onPress}
-      style={({ pressed }) => [s.btn, primary ? s.btnPrimary : s.btnSecondary, (pressed || disabled) && { opacity: 0.6 }, props.style]}
+      style={({ pressed }) => [s.btn, primary ? s.btnPrimary : s.btnSecondary, props.danger ? { backgroundColor: theme.error, borderColor: theme.error } : null, (pressed || disabled) && { opacity: 0.6 }, props.style]}
     >
       {props.busy ? (
         <ActivityIndicator color={primary ? theme.onAccent : theme.text} />
       ) : (
-        <Text style={[s.btnText, { color: primary ? theme.onAccent : theme.text }]}>{props.label}</Text>
+        <Text style={[s.btnText, { color: primary || props.danger ? theme.onAccent : theme.text }]}>{props.label}</Text>
       )}
     </Pressable>
   );
@@ -93,11 +95,49 @@ export function StateView({ loading, error, empty, onRetry }: { loading?: boolea
   return null;
 }
 
-export function Artwork({ uri, size, label }: { uri: string | null; size: number; label: string }) {
-  return uri ? (
-    <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 12, backgroundColor: theme.card }} accessibilityLabel={label} contentFit="cover" />
-  ) : (
-    <View style={{ width: size, height: size, borderRadius: 12, backgroundColor: theme.card }} accessibilityLabel={label} />
+/**
+ * Artwork. Until approved images exist, a placeholder with a sound-ripple motif is shown, tinted
+ * deterministically from the seed so neighbouring tiles stay distinguishable.
+ */
+const TINTS: [string, string][] = [
+  ["#2C2640", "#B9A6FF"],
+  ["#232C40", "#8FB5FF"],
+  ["#243636", "#86D1C0"],
+  ["#3A2832", "#F2A6C4"],
+  ["#36301F", "#E8C98A"],
+];
+export function Artwork({ uri, size, label, seed }: { uri: string | null; size: number; label: string; seed?: string }) {
+  const radius = size >= 160 ? 20 : 12;
+  if (uri) {
+    return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius, backgroundColor: theme.card }} accessibilityLabel={label} contentFit="cover" />;
+  }
+  let h = 0;
+  for (const ch of seed ?? label) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const [bg, fg] = TINTS[h % TINTS.length] ?? ["#2C2640", "#B9A6FF"];
+  // ripple origin moves with the seed (one of four positions)
+  const corner = (h >>> 3) % 4;
+  const ox = (corner % 2 ? 0.71 : 0.29) * size;
+  const oy = (corner < 2 ? 0.69 : 0.31) * size;
+  return (
+    <View
+      style={{ width: size, height: size, borderRadius: radius, backgroundColor: bg, overflow: "hidden" }}
+      accessibilityLabel={label || undefined}
+      accessible={Boolean(label)}
+    >
+      {[0.18, 0.42, 0.7, 1.0].map((r, i) => {
+        const d = r * size * 1.3;
+        return (
+          <View
+            key={r}
+            style={{
+              position: "absolute", left: ox - d / 2, top: oy - d / 2, width: d, height: d, borderRadius: d / 2,
+              borderWidth: Math.max(1, size / 90), borderColor: fg, opacity: 0.55 - i * 0.12,
+              backgroundColor: i === 0 ? fg : "transparent",
+            }}
+          />
+        );
+      })}
+    </View>
   );
 }
 
@@ -109,7 +149,7 @@ function productA11y(p: CatalogItem) {
 export function ProductTile({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={{ width: 148, gap: 6 }}>
-      <Artwork uri={item.artworkUrl} size={148} label="" />
+      <Artwork uri={item.artworkUrl} size={148} label="" seed={item.title} />
       <Text style={s.body} numberOfLines={2}>{item.title}</Text>
       <Sub numberOfLines={1}>{`${item.cast.name}・${formatDuration(item.durationMs)}`}</Sub>
     </Pressable>
@@ -120,7 +160,7 @@ export function ProductTile({ item, onPress }: { item: CatalogItem; onPress: () 
 export function ProductRow({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={s.row}>
-      <Artwork uri={item.artworkUrl} size={64} label="" />
+      <Artwork uri={item.artworkUrl} size={64} label="" seed={item.title} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={s.body} numberOfLines={2}>{item.title}</Text>
         <Sub numberOfLines={1}>{`${item.cast.name}・${KIND_LABEL[item.kind]}・${formatDuration(item.durationMs)}`}</Sub>

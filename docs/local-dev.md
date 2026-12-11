@@ -65,8 +65,20 @@ pnpm exec expo prebuild && pnpm ios   # または pnpm android（実機接続）
 # あるいは EAS Build の development プロファイル
 ```
 
-### 画面構成（Phase1 スプリント1）
-- タブ：ホーム（H01）／探す（H02）／推し（F01）／ライブラリ（L01）／マイページ（M01）。キャスト（C01）、商品詳細（P01）、ログイン（A01、メール OTP）
+### プレビューモード（音源・認証・決済なしで全画面を確認）
+開発ビルドまたは Web でだけ有効（`__DEV__` と `EXPO_PUBLIC_PREVIEW=1` の両方が必要。リリースビルドでは無効）。サンプルカタログ、ログイン（任意のメール＋コード `123456`）、購入結果の切り替え（成功／反映遅延／保留／キャンセル／失敗）、ダウンロードの模擬進捗を端末内メモリで再現する。画面上部に常に「プレビューモード」帯を出す。
+```bash
+# 合成音源（上の「合成テスト音源」）を Range 対応の静的サーバーで配信する（シーク・続きから再生に必要）
+node scripts/dev/serve-media.mjs jobs/transcode/out 8090   # python -m http.server は Range 非対応でシークできない
+cd apps/mobile
+EXPO_PUBLIC_PREVIEW=1 EXPO_PUBLIC_PREVIEW_MEDIA_URL=http://127.0.0.1:8090 npx expo start --web
+```
+- 画面のスクリーンショット：`docs/phase1/screens/mobile/`（Web 表示 390×844。実機の見た目とは細部が異なる）
+- `expo start` が `expo-env.d.ts` を消すことがある。消えたら `git checkout apps/mobile/expo-env.d.ts`
+
+### 画面構成
+- タブ：ホーム（H01、続きから聴く）／探す（H02）／推し（F01）／ライブラリ（L01、再生・DL）／マイページ（M01）。タブの上にミニプレイヤー
+- キャスト（C01）、商品詳細（P01、購入済みトラックの再生）、プレイヤー（L02）、購入確認（B01/B02）、ダウンロード管理（L03）、ログイン（A01、メール OTP）、退会（再認証つき）、規約類（本文は運営者確認待ち）
 - ログインには `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` が必要（Supabase local なら `supabase status` の API URL と anon key）。セッションは expo-secure-store（Keychain / Keystore）に保存
 - Phase0 PoC 画面は開発ビルドのマイページ下部から開ける（`/poc`）
 - コンパイル確認だけなら：`EXPO_OFFLINE=1 npx expo export --platform ios --output-dir /tmp/expo-export`（実機での表示確認の代わりにはならない）

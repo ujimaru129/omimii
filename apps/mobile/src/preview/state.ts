@@ -1,0 +1,19 @@
+/** In-memory account state for preview mode (resets on reload). */
+type Listener = () => void;
+const listeners = new Set<Listener>();
+
+export const previewState = {
+  session: null as null | { userId: string; email: string; authTime: number },
+  /** trackId -> grant */
+  grants: new Map<string, { active: boolean; purchasedAt: number }>(),
+  follows: new Map<string, boolean>(),
+  progress: new Map<string, { positionMs: number; at: number }>(),
+};
+
+export function emitPreview() {
+  for (const l of listeners) l();
+}
+export function subscribePreview(l: Listener): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}

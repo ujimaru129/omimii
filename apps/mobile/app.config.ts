@@ -24,6 +24,8 @@ const config: ExpoConfig = {
   android: {
     package: bundleId.replace(/-/g, "_"),
   },
+  // Web is used only for the dev-only preview mode (UI review / screenshots); it is not shipped.
+  web: { bundler: "metro", output: "single" },
   plugins: [
     "expo-router",
     "expo-secure-store",

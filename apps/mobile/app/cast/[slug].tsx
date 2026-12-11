@@ -54,15 +54,16 @@ export default function CastScreen() {
         <View style={{ gap: theme.space(2) }}>
           <Stack.Screen options={{ title: c.name }} />
           <View style={{ alignItems: "center" }}>
-            <Artwork uri={c.imageUrl} size={200} label={`${c.name}の写真`} />
+            <Artwork uri={c.imageUrl} size={200} label={`${c.name}の写真`} seed={c.name} />
           </View>
           <H1>{c.name}</H1>
           {c.bio ? <Body>{c.bio}</Body> : null}
           <View style={{ flexDirection: "row", gap: theme.space(1) }}>
             <Button
               style={{ flex: 1 }}
-              label={!signedIn ? "ログインして推し登録" : isFollowing ? "推し登録中（解除）" : "推し登録"}
+              label={!signedIn ? "ログインして推し登録" : isFollowing ? "✓ 推し登録中" : "推し登録"}
               kind={isFollowing ? "secondary" : "primary"}
+              {...(isFollowing ? { accessibilityHint: "タップで推し登録を解除します" } : {})}
               busy={busy}
               onPress={() => void toggleFollow()}
             />

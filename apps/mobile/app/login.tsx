@@ -1,7 +1,9 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput } from "react-native";
-import { auth, authConfigured } from "../src/auth";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { authConfigured, sendCode, verifyCode } from "../src/auth";
+import { Banner } from "../src/components";
+import { previewMode } from "../src/preview/mode";
 import { theme } from "../src/theme";
 import { Body, Button, H1, s, Sub } from "../src/ui";
 
@@ -32,10 +34,10 @@ export default function Login() {
     if (!EMAIL.test(addr)) return setError("メールアドレスの形式を確認してください。");
     setBusy(true);
     setError(null);
-    const { error: e } = await auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } });
+    const r = await sendCode(addr);
     setBusy(false);
-    if (e) {
-      setError(e.status === 429 ? "送信回数の上限に達しました。しばらく待ってから再送してください。" : "コードを送信できませんでした。時間をおいて再試行してください。");
+    if (!r.ok) {
+      setError(r.reason === "rate_limited" ? "送信回数の上限に達しました。しばらく待ってから再送してください。" : "コードを送信できませんでした。時間をおいて再試行してください。");
       return;
     }
     setStep("code");
@@ -47,9 +49,9 @@ export default function Login() {
     if (!/^\d{6,10}$/.test(token)) return setError("メールに届いた数字のコードを入力してください。");
     setBusy(true);
     setError(null);
-    const { error: e } = await auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    const r = await verifyCode(email.trim(), token);
     setBusy(false);
-    if (e) {
+    if (!r.ok) {
       setError("コードが正しくないか、有効期限が切れています。再送してお試しください。");
       return;
     }
@@ -69,7 +71,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <H1>ログイン</H1>
+        {previewMode ? <Banner>プレビューモード：任意のメールアドレスで、コード 123456 を入力するとログインできます（メールは送信されません）。</Banner> : null}
         {step === "email" ? (
           <>
             <Body>メールアドレスに確認コードを送ります。初めての方はそのまま登録になります。</Body>
@@ -117,7 +119,11 @@ export default function Login() {
           </>
         )}
         {error ? <Text style={{ color: theme.error, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
-        <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします（各文書は準備中）。</Sub>
+        <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします。</Sub>
+        <View style={{ flexDirection: "row", gap: theme.space(2) }}>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent }]}>利用規約</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/privacy")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent }]}>プライバシーポリシー</Text></Pressable>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );

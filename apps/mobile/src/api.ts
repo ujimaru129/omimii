@@ -5,12 +5,17 @@ import {
   type CatalogQuery,
   FollowListResponse,
   LibraryResponse,
+  MediaLicenseResponse,
+  type MediaPurpose,
   type MediaTicketResponse,
   ProductDetail,
 } from "@mimii/domain";
 import type { z } from "zod";
+import { ApiError } from "./api-error";
 import { accessToken } from "./auth";
 import { config } from "./config";
+import { previewApi } from "./preview/api";
+import { previewMode } from "./preview/mode";
 
 /**
  * API client. The access token is the Supabase session JWT; the server derives the user from it,
@@ -22,11 +27,7 @@ export function setAccessToken(token: string | null) {
   devToken = token;
 }
 
-export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly requestId?: string) {
-    super(message);
-  }
-}
+export { ApiError };
 
 async function call<T>(method: string, path: string, body?: unknown, schema?: z.ZodType<T>): Promise<T> {
   const token = devToken ?? (await accessToken());
@@ -56,17 +57,24 @@ function qs(params: Record<string, string | number | undefined | null>): string 
 
 export type CatalogParams = Partial<Omit<CatalogQuery, "limit">> & { limit?: number };
 
-export const api = {
+const realApi = {
   catalog: (p: CatalogParams = {}) => call("GET", `/v1/catalog${qs(p)}`, undefined, CatalogResponse),
   casts: () => call("GET", "/v1/casts", undefined, CastListResponse),
   cast: (slug: string) => call("GET", `/v1/casts/${encodeURIComponent(slug)}`, undefined, CastDetail),
   product: (idOrSlug: string) => call("GET", `/v1/products/${encodeURIComponent(idOrSlug)}`, undefined, ProductDetail),
-  library: (p: { cursor?: string | null; sort?: "purchased" | "played" } = {}) => call("GET", `/v1/library${qs(p)}`, undefined, LibraryResponse),
+  library: (p: { cursor?: string | null; sort?: "purchased" | "played"; limit?: number } = {}) => call("GET", `/v1/library${qs(p)}`, undefined, LibraryResponse),
   follows: () => call("GET", "/v1/follows", undefined, FollowListResponse),
   follow: (castId: string, notify: boolean) => call<{ castId: string; notify: boolean }>("PUT", `/v1/follows/${castId}`, { notify }),
   unfollow: (castId: string) => call<undefined>("DELETE", `/v1/follows/${castId}`),
-  mediaTicket: (trackId: string) => call<MediaTicketResponse>("POST", "/v1/media/ticket", { trackId, purpose: "stream" }),
+  mediaTicket: (trackId: string, purpose: MediaPurpose = "stream") => call<MediaTicketResponse>("POST", "/v1/media/ticket", { trackId, purpose }),
   saveProgress: (trackId: string, positionMs: number) => call("PUT", `/v1/progress/${trackId}`, { positionMs }),
+  mediaLicense: (trackId: string, deviceId: string, assetVersion: number) =>
+    call("POST", "/v1/media/license", { trackId, deviceId, assetVersion }, MediaLicenseResponse),
   billingSync: (provider: "revenuecat" | "stripe") =>
     call<{ status: "verified" | "pending"; grantedTrackIds: string[] }>("POST", "/v1/billing/sync", { provider }),
+  /** Requires a sign-in within the last 5 minutes (server-enforced, T26). */
+  deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
 };
+
+/** Preview mode swaps in sample data (dev builds only, see preview/mode.ts). */
+export const api: typeof realApi = previewMode ? previewApi : realApi;

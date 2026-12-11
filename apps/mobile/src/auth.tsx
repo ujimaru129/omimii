@@ -1,14 +1,18 @@
 import "react-native-url-polyfill/auto";
-import { AuthClient, type Session, type SupportedStorage } from "@supabase/auth-js";
+import { AuthClient, type SupportedStorage } from "@supabase/auth-js";
 import * as SecureStore from "expo-secure-store";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { config } from "./config";
+import { seedPreviewAccount } from "./preview/api";
+import { previewMode } from "./preview/mode";
+import { emitPreview, previewState, subscribePreview } from "./preview/state";
 
 /**
  * A01: Supabase Auth (email OTP). The session is kept in the OS keychain/keystore via
  * expo-secure-store, chunked because some platforms reject values over ~2 KB.
  * The app only ever talks to /auth/v1; every data request goes through our API with the JWT.
+ * In preview mode (dev builds only) a local stand-in accepts code 123456.
  */
 const CHUNK = 1800;
 const secureStorage: SupportedStorage = {
@@ -37,35 +41,63 @@ const secureStorage: SupportedStorage = {
   },
 };
 
-export const authConfigured = Boolean(config.supabaseUrl && config.supabaseAnonKey);
+export const authConfigured = previewMode || Boolean(config.supabaseUrl && config.supabaseAnonKey);
+const useSupabase = !previewMode && authConfigured;
 
-export const auth = new AuthClient({
-  url: `${config.supabaseUrl || "http://auth.invalid"}/auth/v1`,
-  headers: { apikey: config.supabaseAnonKey, authorization: `Bearer ${config.supabaseAnonKey}` },
-  storageKey: "omimii-auth",
-  storage: secureStorage,
-  autoRefreshToken: true,
-  persistSession: true,
-  detectSessionInUrl: false,
-});
+const supabase = useSupabase
+  ? new AuthClient({
+      url: `${config.supabaseUrl}/auth/v1`,
+      headers: { apikey: config.supabaseAnonKey, authorization: `Bearer ${config.supabaseAnonKey}` },
+      storageKey: "omimii-auth",
+      // Secure storage is native-only; the web build is used for UI preview, which does not use Supabase.
+      ...(Platform.OS === "web" ? {} : { storage: secureStorage }),
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false,
+    })
+  : null;
 
-// Refresh tokens only while the app is in the foreground (supabase-js guidance for React Native).
-AppState.addEventListener("change", (state) => {
-  if (!authConfigured) return;
-  if (state === "active") void auth.startAutoRefresh();
-  else void auth.stopAutoRefresh();
-});
+if (supabase) {
+  // Refresh tokens only while the app is in the foreground (supabase-js guidance for React Native).
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") void supabase.startAutoRefresh();
+    else void supabase.stopAutoRefresh();
+  });
+}
+
+export type AuthResult = { ok: true } | { ok: false; reason: "rate_limited" | "invalid_code" | "failed" };
+
+/** Sends a one-time code to the address (creates the account on first use). */
+export async function sendCode(email: string): Promise<AuthResult> {
+  if (!supabase) return { ok: true };
+  const { error } = await supabase.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  if (!error) return { ok: true };
+  return { ok: false, reason: error.status === 429 ? "rate_limited" : "failed" };
+}
+
+/** Verifies the code. Also used for re-authentication before account deletion (fresh auth time). */
+export async function verifyCode(email: string, code: string): Promise<AuthResult> {
+  if (!supabase) {
+    if (code !== "123456") return { ok: false, reason: "invalid_code" };
+    previewState.session = { userId: "00000000-0000-4000-8000-000000000001", email, authTime: Math.floor(Date.now() / 1000) };
+    seedPreviewAccount();
+    emitPreview();
+    return { ok: true };
+  }
+  const { error } = await supabase.verifyOtp({ email, token: code, type: "email" });
+  return error ? { ok: false, reason: "invalid_code" } : { ok: true };
+}
 
 /** Current access token for API calls, or null when signed out. */
 export async function accessToken(): Promise<string | null> {
-  if (!authConfigured) return null;
-  const { data } = await auth.getSession();
+  if (!supabase) return null;
+  const { data } = await supabase.getSession();
   return data.session?.access_token ?? null;
 }
 
 /**
  * Cleanup hooks run on sign-out so nothing from the previous account stays on the device (T21):
- * downloaded audio, offline licenses, cached library. Modules register themselves here.
+ * downloaded audio, offline licenses, player queue. Modules register themselves here.
  */
 const signOutHooks = new Set<() => Promise<void> | void>();
 export function onSignOut(fn: () => Promise<void> | void): () => void {
@@ -75,24 +107,41 @@ export function onSignOut(fn: () => Promise<void> | void): () => void {
 
 export async function signOut(): Promise<void> {
   for (const fn of signOutHooks) await fn();
-  // "local" also clears the stored session if the network is down; the server session expires on its own.
-  await auth.signOut({ scope: "local" });
+  if (supabase) {
+    // "local" also clears the stored session if the network is down; the server session expires on its own.
+    await supabase.signOut({ scope: "local" });
+  } else {
+    previewState.session = null;
+    previewState.grants.clear();
+    previewState.follows.clear();
+    previewState.progress.clear();
+    emitPreview();
+  }
 }
 
 interface AuthState {
   ready: boolean;
-  session: Session | null;
+  userId: string | null;
+  email: string | null;
 }
-const AuthContext = createContext<AuthState>({ ready: false, session: null });
+const AuthContext = createContext<AuthState>({ ready: false, userId: null, email: null });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ ready: !authConfigured, session: null });
+  const [state, setState] = useState<AuthState>({ ready: !supabase, userId: null, email: null });
   useEffect(() => {
-    if (!authConfigured) return;
+    if (!supabase) {
+      const sync = () => setState({ ready: true, userId: previewState.session?.userId ?? null, email: previewState.session?.email ?? null });
+      sync();
+      return subscribePreview(sync);
+    }
     let alive = true;
-    void auth.getSession().then(({ data }) => alive && setState({ ready: true, session: data.session }));
-    const { data } = auth.onAuthStateChange((_event, session) => setState({ ready: true, session }));
-    if (AppState.currentState === "active") void auth.startAutoRefresh();
+    void supabase.getSession().then(({ data }) => {
+      if (alive) setState({ ready: true, userId: data.session?.user.id ?? null, email: data.session?.user.email ?? null });
+    });
+    const { data } = supabase.onAuthStateChange((_event, session) =>
+      setState({ ready: true, userId: session?.user.id ?? null, email: session?.user.email ?? null }),
+    );
+    if (AppState.currentState === "active") void supabase.startAutoRefresh();
     return () => {
       alive = false;
       data.subscription.unsubscribe();
@@ -103,6 +152,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export function useAuth() {
-  const { ready, session } = useContext(AuthContext);
-  return { ready, session, signedIn: Boolean(session), email: session?.user.email ?? null };
+  const { ready, userId, email } = useContext(AuthContext);
+  return { ready, userId, email, signedIn: Boolean(userId) };
 }

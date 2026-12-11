@@ -52,7 +52,7 @@ export default function Follows() {
       renderItem={({ item }) => (
         <View style={s.row}>
           <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
-            <Artwork uri={item.imageUrl} size={56} label="" />
+            <Artwork uri={item.imageUrl} size={56} label="" seed={item.name} />
             <Text style={s.body} numberOfLines={1}>{item.name}</Text>
           </Pressable>
           <View style={{ alignItems: "center" }}>
