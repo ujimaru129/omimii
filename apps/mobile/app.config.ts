@@ -5,7 +5,7 @@ import type { ExpoConfig } from "expo/config";
  * placeholders until the operator registers the real ones (docs/operator-setup.md).
  * Expo Go is NOT supported: in-app purchases and background audio need a development build.
  */
-const brand = process.env.BRAND_NAME ?? "mimii.";
+const brand = process.env.BRAND_NAME ?? "omimii";
 const bundleId = process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev";
 
 const config: ExpoConfig = {
@@ -40,6 +40,7 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: false },
   extra: {
     brandName: brand,
+    brandNameKana: process.env.BRAND_NAME_KANA ?? "オミミィ",
   },
 };
 

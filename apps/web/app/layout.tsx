@@ -1,6 +1,8 @@
+import { brandFromEnv } from "@mimii/domain";
 import type { ReactNode } from "react";
 
-export const metadata = { title: process.env.BRAND_NAME ?? "mimii." };
+const brand = brandFromEnv(process.env);
+export const metadata = { title: `${brand.name}（${brand.nameKana}）`, description: brand.tagline };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

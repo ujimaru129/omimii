@@ -23,7 +23,7 @@ CLAUDE.md の「最初に矛盾・未確定項目を列挙」に対応。**決�
 
 | # | 項目 | 必要な判断 / 情報 | 影響 |
 |---|---|---|---|
-| B1 | 名称（mimii. ほか候補） | 商標調査（J-PlatPat）、ドメイン、ストア名 | `BRAND_NAME` 設定のみで変更可能。DB/SKU には未使用 |
+| B1 | 名称 → **決定（2026-12-11）: omimii / オミミィ** | 残：J-PlatPat 称呼検索（「オミミ」「ミミ」類似、9類・41類）、ドメイン（omimii.com / .jp、omimi.jp の防衛取得）、SNS ハンドル、国内 App Store / Google Play 重複確認 | `BRAND_NAME` / `BRAND_NAME_KANA` 設定のみ。DB/SKU には未使用。内部コードネーム `mimii` は据え置き。経緯は下記「B1 メモ」 |
 | B2 | 運営法人・ストア開発者アカウント名義 | 契約 | バンドルID、特商法表示、Stripe アカウント |
 | B3 | ストア価格点 | 480/1,650円が Apple/Google の価格点に存在するか | 価格の最終決定 |
 | B4 | SKU 数と命名 | 1作品×(Apple, Google)＝単品25＋セット5で60 SKU。登録工数・審査 | SKU 接頭辞は `SKU_PREFIX`（中立値）で設定 |
@@ -46,3 +46,9 @@ CLAUDE.md の「最初に矛盾・未確定項目を列挙」に対応。**決�
 | C4 | expo-audio のバックグラウンド・ロック画面 | **npm パッケージの型定義とネイティブソースで確認済み**（`shouldPlayInBackground`、`setActiveForLockScreen`、Android は lock screen 有効化なしだと約3分で停止、両OSでイヤホン抜去時停止）。実機動作は未確認 |
 | C5 | Expo SDK 58 互換表 | `expo` パッケージ同梱の bundledNativeModules.json と一致させた。`expo install --check` は api.expo.dev がネットワーク制限で実行不可 |
 | C6 | Apple / Google 日本の外部決済制度 | Phase1 では対象外。確認不要 |
+
+### B1 メモ（名称決定の経緯）
+- 候補 mimii / omimii を比較。mimii は検索上「mimi」に寄せられ、同カテゴリの音声アプリ（MiMi 等）や聴覚系 mimi ブランドと競合。omimii は完全一致の既存利用が見当たらず（米国向け検索での確認のみ、日本の検索結果は未確認）、「お耳」で ASMR と意味が通る。
+- リスク：「omimi」への打ち間違い（→ omimi 系ドメインの取得とリダイレクトを検討）、一般語「おみみ」での上位表示は狙えない（指名検索は「オミミィ」「omimii」で取る）。
+- カタカナ表記「オミミィ」は 11 画（流派により吉とされる、参考程度）。
+- 商標登録の有無は運営者が J-PlatPat で確認する（開発側では未確認）。

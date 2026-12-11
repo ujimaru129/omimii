@@ -4,13 +4,17 @@ export type AppEnv = "dev" | "staging" | "prod";
 export type BillingEnvironment = "sandbox" | "production";
 
 export interface Brand {
+  /** Latin display name, e.g. "omimii" */
   name: string;
+  /** Japanese reading for display, accessibility labels and search snippets, e.g. "オミミィ" */
+  nameKana: string;
   tagline: string;
   skuPrefix: string;
 }
 
 const DEFAULT_BRAND: Brand = {
-  name: "mimii.",
+  name: "omimii",
+  nameKana: "オミミィ",
   tagline: "好きな声と、好きな時間を。",
   skuPrefix: "jp.example.audio",
 };
@@ -20,6 +24,7 @@ type EnvLike = Record<string, string | undefined>;
 export function brandFromEnv(env: EnvLike): Brand {
   return {
     name: env.BRAND_NAME?.trim() || DEFAULT_BRAND.name,
+    nameKana: env.BRAND_NAME_KANA?.trim() || DEFAULT_BRAND.nameKana,
     tagline: env.BRAND_TAGLINE?.trim() || DEFAULT_BRAND.tagline,
     skuPrefix: env.SKU_PREFIX?.trim() || DEFAULT_BRAND.skuPrefix,
   };

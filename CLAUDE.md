@@ -15,4 +15,4 @@
 - 実装できない SDK 機能を成功扱いにしない。未検証事項は ADR と verification.md に明記
 - 本番課金・本番デプロイ・実データアップロードは運営者承認まで行わない
 - 外部決済誘導・月額・写真集ビューア・事務所ポータルは Phase1 対象外。機能フラグは既定 OFF
-- ブランド名を DB・SKU・コードに埋め込まない（`BRAND_NAME` / `SKU_PREFIX`）
+- ブランド名（現行 omimii / オミミィ）を DB・SKU・コードに埋め込まない（`BRAND_NAME` / `BRAND_NAME_KANA` / `SKU_PREFIX`）。`@mimii/*` は内部コードネーム
