@@ -4,7 +4,8 @@ import { Stack } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { setAccessToken } from "../src/api";
-import { config, theme } from "../src/config";
+import { config } from "../src/config";
+import { theme } from "../src/theme";
 import { useBillingPoc } from "../src/useBillingPoc";
 import { usePocPlayer } from "../src/usePocPlayer";
 

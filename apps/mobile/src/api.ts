@@ -1,13 +1,25 @@
-import type { MediaTicketResponse } from "@mimii/domain";
+import {
+  CastDetail,
+  CastListResponse,
+  CatalogResponse,
+  type CatalogQuery,
+  FollowListResponse,
+  LibraryResponse,
+  type MediaTicketResponse,
+  ProductDetail,
+} from "@mimii/domain";
+import type { z } from "zod";
+import { accessToken } from "./auth";
 import { config } from "./config";
 
 /**
- * Thin API client. The access token is the Supabase session JWT (A01 login is Phase1; the PoC
- * accepts a pasted dev token). The server derives the user from the token, never from bodies.
+ * API client. The access token is the Supabase session JWT; the server derives the user from it,
+ * never from request bodies. Responses of product APIs are validated against the shared contract.
  */
-let accessToken: string | null = null;
+let devToken: string | null = null;
+/** PoC screen only: use a pasted development token instead of the signed-in session. */
 export function setAccessToken(token: string | null) {
-  accessToken = token;
+  devToken = token;
 }
 
 export class ApiError extends Error {
@@ -16,21 +28,43 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${config.apiBaseUrl}${path}`, {
-    method,
-    headers: {
-      "content-type": "application/json",
-      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+async function call<T>(method: string, path: string, body?: unknown, schema?: z.ZodType<T>): Promise<T> {
+  const token = devToken ?? (await accessToken());
+  let res: Response;
+  try {
+    res = await fetch(`${config.apiBaseUrl}${path}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new ApiError(0, "network", "通信できませんでした。接続を確認して再試行してください。");
+  }
+  if (res.status === 204) return undefined as T;
   const json = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; requestId: string } };
   if (!res.ok) throw new ApiError(res.status, json.error?.code ?? "unknown", json.error?.message ?? res.statusText, json.error?.requestId);
-  return json as T;
+  return schema ? schema.parse(json) : (json as T);
 }
 
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const entries = Object.entries(params).filter((e): e is [string, string | number] => e[1] !== undefined && e[1] !== null && e[1] !== "");
+  return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()}` : "";
+}
+
+export type CatalogParams = Partial<Omit<CatalogQuery, "limit">> & { limit?: number };
+
 export const api = {
+  catalog: (p: CatalogParams = {}) => call("GET", `/v1/catalog${qs(p)}`, undefined, CatalogResponse),
+  casts: () => call("GET", "/v1/casts", undefined, CastListResponse),
+  cast: (slug: string) => call("GET", `/v1/casts/${encodeURIComponent(slug)}`, undefined, CastDetail),
+  product: (idOrSlug: string) => call("GET", `/v1/products/${encodeURIComponent(idOrSlug)}`, undefined, ProductDetail),
+  library: (p: { cursor?: string | null; sort?: "purchased" | "played" } = {}) => call("GET", `/v1/library${qs(p)}`, undefined, LibraryResponse),
+  follows: () => call("GET", "/v1/follows", undefined, FollowListResponse),
+  follow: (castId: string, notify: boolean) => call<{ castId: string; notify: boolean }>("PUT", `/v1/follows/${castId}`, { notify }),
+  unfollow: (castId: string) => call<undefined>("DELETE", `/v1/follows/${castId}`),
   mediaTicket: (trackId: string) => call<MediaTicketResponse>("POST", "/v1/media/ticket", { trackId, purpose: "stream" }),
   saveProgress: (trackId: string, positionMs: number) => call("PUT", `/v1/progress/${trackId}`, { positionMs }),
   billingSync: (provider: "revenuecat" | "stripe") =>

@@ -54,7 +54,7 @@ MEDIA_TICKET_SECRET=<同じ値> OBJECT_KEY=delivery/poc-600s/v1/audio.m4a DURATI
 
 ## API（Next.js）
 `apps/web/.env.local` に `.env.example` の値を設定し `pnpm --filter @mimii/web dev`。
-ルート：`/api/v1/products/:id`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/products/:id/publish`、`/api/internal/billing-drain`。
+ルート：`/api/v1/catalog`、`/api/v1/casts`、`/api/v1/casts/:slug`、`/api/v1/library`、`/api/v1/follows`、`/api/v1/follows/:castId`、`/api/v1/products/:idOrSlug`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/products/:id/publish`、`/api/internal/billing-drain`。
 
 ## モバイル（development build）
 Expo Go では課金・背景再生を検証できない。
@@ -64,3 +64,9 @@ cp ../../.env.example .env   # EXPO_PUBLIC_* のみ設定
 pnpm exec expo prebuild && pnpm ios   # または pnpm android（実機接続）
 # あるいは EAS Build の development プロファイル
 ```
+
+### 画面構成（Phase1 スプリント1）
+- タブ：ホーム（H01）／探す（H02）／推し（F01）／ライブラリ（L01）／マイページ（M01）。キャスト（C01）、商品詳細（P01）、ログイン（A01、メール OTP）
+- ログインには `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY` が必要（Supabase local なら `supabase status` の API URL と anon key）。セッションは expo-secure-store（Keychain / Keystore）に保存
+- Phase0 PoC 画面は開発ビルドのマイページ下部から開ける（`/poc`）
+- コンパイル確認だけなら：`EXPO_OFFLINE=1 npx expo export --platform ios --output-dir /tmp/expo-export`（実機での表示確認の代わりにはならない）

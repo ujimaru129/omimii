@@ -41,6 +41,7 @@ const config: ExpoConfig = {
   extra: {
     brandName: brand,
     brandNameKana: process.env.BRAND_NAME_KANA ?? "オミミィ",
+    tagline: process.env.BRAND_TAGLINE ?? "好きな声と、好きな時間を。",
   },
 };
 

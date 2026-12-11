@@ -6,6 +6,14 @@ import { Platform } from "react-native";
  */
 export const config = {
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "http://localhost:3000/api",
+  /** Public storefront, used for share links (C01). */
+  webBaseUrl: process.env.EXPO_PUBLIC_WEB_BASE_URL ?? "http://localhost:3000",
+  /**
+   * Supabase Auth only. The publishable (anon) key is public by design; the app never queries the
+   * database with it (all tables are default-deny, ADR-0003) and only talks to /auth/v1.
+   */
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
+  supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
   revenueCatKey:
     Platform.OS === "ios"
       ? (process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY ?? "")
@@ -20,13 +28,4 @@ export const config = {
   pocSkus: (process.env.EXPO_PUBLIC_POC_SKUS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 };
 
-export const theme = {
-  bg: "#14131C",
-  card: "#211F2C",
-  text: "#F4F1FA",
-  sub: "#BBB5C8",
-  accent: "#D9C4F1",
-  error: "#FFB4AB",
-  radius: 16,
-  minTap: 48,
-} as const;
+export { theme } from "./theme";
