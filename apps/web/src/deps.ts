@@ -2,6 +2,7 @@ import "server-only";
 import { base64Decode, billingEnvironmentFor, parseAppEnv } from "@mimii/domain";
 import {
   type ApiDeps,
+  type CatalogReadDeps,
   createDb,
   createJwtVerifier,
   createRevenueCatRestVerifier,
@@ -15,6 +16,21 @@ function required(name: string): string {
 }
 
 let cached: ApiDeps | null = null;
+let readCached: CatalogReadDeps | null = null;
+
+/**
+ * Minimal dependencies for server-rendered public pages (W01, cast pages). Needs only the database
+ * and the preview base URL, so storefront pages do not load payment or signing secrets.
+ */
+export function readDeps(): CatalogReadDeps {
+  if (cached) return cached;
+  readCached ??= {
+    db: createDb(required("DATABASE_URL")),
+    environment: billingEnvironmentFor(parseAppEnv(process.env.APP_ENV)),
+    previewBaseUrl: required("PREVIEW_BASE_URL"),
+  };
+  return readCached;
+}
 
 /** Server-only dependency graph. Every secret is read here and never leaves the server. */
 export function deps(): ApiDeps {

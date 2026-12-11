@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { FlatList, Text, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { formatClock, formatDuration } from "../../src/format";
+import { formatClock, formatDuration } from "@mimii/domain";
 import { usePaged } from "../../src/hooks";
 import { theme } from "../../src/theme";
 import { Artwork, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";

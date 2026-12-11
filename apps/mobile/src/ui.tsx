@@ -2,7 +2,7 @@ import type { CatalogItem } from "@mimii/domain";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { formatDuration, KIND_LABEL } from "./format";
+import { formatDuration, KIND_LABEL } from "@mimii/domain";
 import { theme } from "./theme";
 
 /**

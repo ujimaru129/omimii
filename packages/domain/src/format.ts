@@ -1,4 +1,7 @@
-/** Display helpers. Prices shown in the app must come from the store SDK; webPrice is for the web. */
+/**
+ * Display helpers shared by the app and the web storefront.
+ * Prices in the app must come from the store SDK; formatYen is for the web (Stripe) price only.
+ */
 export function formatDuration(ms: number): string {
   const min = Math.round(ms / 60_000);
   if (min < 60) return `${min}分`;
@@ -15,4 +18,8 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export const KIND_LABEL = { short: "10分", story: "セット", sleep: "睡眠", premium: "プレミアム" } as const;
+export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "プレミアム" } as const;
+
+export function formatYen(amount: number): string {
+  return `¥${amount.toLocaleString("ja-JP")}`;
+}

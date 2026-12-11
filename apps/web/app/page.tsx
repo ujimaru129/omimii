@@ -1,14 +1,25 @@
-import { brandFromEnv } from "@mimii/domain";
+import { queryCasts, queryCatalog } from "@mimii/server";
+import { CastList, ProductGrid } from "../src/components";
+import { readDeps } from "../src/deps";
 
-export default function Home() {
-  const brand = brandFromEnv(process.env);
+export const dynamic = "force-dynamic";
+
+/** Storefront top: 新着 and キャスト. Purchases on the web arrive with Stripe Checkout (sprint 4). */
+export default async function Home() {
+  const { db } = readDeps();
+  const [latest, casts] = await Promise.all([queryCatalog(db, { limit: 24 }), queryCasts(db)]);
   return (
-    <main style={{ padding: 32 }}>
-      <h1 style={{ fontSize: 24 }}>
-        {brand.name}
-        <span style={{ fontSize: 13, color: "#BBB5C8", marginLeft: 8 }}>{brand.nameKana}</span>
-      </h1>
-      <p style={{ color: "#BBB5C8" }}>Phase0: API only. Web storefront (W01/W02) is Phase1.</p>
+    <main className="wrap">
+      <section aria-labelledby="latest" style={{ display: "grid", gap: 16 }}>
+        <h2 id="latest">新着</h2>
+        <ProductGrid items={latest.items} />
+      </section>
+      {casts.length ? (
+        <section aria-labelledby="casts" style={{ display: "grid", gap: 16 }}>
+          <h2 id="casts">キャスト</h2>
+          <CastList casts={casts} />
+        </section>
+      ) : null}
     </main>
   );
 }

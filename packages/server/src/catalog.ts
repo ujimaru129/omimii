@@ -1,6 +1,8 @@
 import {
   base64UrlDecode,
   base64UrlEncode,
+  type CastDetail,
+  type CastSummary,
   CatalogQuery,
   type CatalogItem,
   FollowRequest,
@@ -157,35 +159,44 @@ const castImage = (r: { image_url: string | null; image_approved: boolean }) => 
 
 /** GET /v1/casts — published casts for H01/H02 (small list; max 10 casts in Phase1). */
 export function listCasts(deps: Pick<ApiDeps, "db" | "log">): Handler {
-  return handle(async () => {
-    const r = await deps.db.query<{ slug: string; name: string; image_url: string | null; image_approved: boolean; product_count: number }>(
-      `select c.slug, c.name, c.image_url, c.image_approved,
-              (select count(*)::int from public.products p
-                where p.cast_id = c.id and p.status = 'published'
-                  and (p.sale_end_at is null or p.sale_end_at > now())) as product_count
-         from public.casts c where c.published order by c.created_at, c.slug limit 100`,
-    );
-    return json({ items: r.rows.map((c) => ({ slug: c.slug, name: c.name, imageUrl: castImage(c), productCount: c.product_count })) });
-  }, deps.log);
+  return handle(async () => json({ items: await queryCasts(deps.db) }), deps.log);
+}
+
+/** Public cast profile + on-sale products (C01). `userId` adds the follow state. null when not published. */
+export async function loadCast(db: Db, slug: string, userId: string | null): Promise<CastDetail | null> {
+  if (!SLUG.test(slug)) return null;
+  const c = await db.query<{ id: string; slug: string; name: string; bio: string | null; image_url: string | null; image_approved: boolean }>(
+    "select id, slug, name, bio, image_url, image_approved from public.casts where slug = $1 and published",
+    [slug],
+  );
+  const cast = c.rows[0];
+  if (!cast) return null;
+  const following = userId
+    ? (await db.query("select 1 from public.follows where user_id = $1 and cast_id = $2", [userId, cast.id])).rowCount === 1
+    : false;
+  const { items } = await queryCatalog(db, { cast: cast.slug, limit: 50 });
+  return { id: cast.id, slug: cast.slug, name: cast.name, bio: cast.bio, imageUrl: castImage(cast), following, products: items };
+}
+
+export async function queryCasts(db: Db): Promise<CastSummary[]> {
+  const r = await db.query<{ slug: string; name: string; image_url: string | null; image_approved: boolean; product_count: number }>(
+    `select c.slug, c.name, c.image_url, c.image_approved,
+            (select count(*)::int from public.products p
+              where p.cast_id = c.id and p.status = 'published'
+                and (p.sale_end_at is null or p.sale_end_at > now())) as product_count
+       from public.casts c where c.published order by c.created_at, c.slug limit 100`,
+  );
+  return r.rows.map((c) => ({ slug: c.slug, name: c.name, imageUrl: castImage(c), productCount: c.product_count }));
 }
 
 /** GET /v1/casts/:slug — public profile + on-sale products (C01). `following` needs a token. */
 export function getCast(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt">): (req: Request, slug: string) => Promise<Response> {
   return (req, slug) =>
     handle(async () => {
-      if (!SLUG.test(slug)) throw new AppError("not_found", "cast not found");
-      const user = await optionalUser(req, deps.verifyJwt);
-      const c = await deps.db.query<{ id: string; slug: string; name: string; bio: string | null; image_url: string | null; image_approved: boolean }>(
-        "select id, slug, name, bio, image_url, image_approved from public.casts where slug = $1 and published",
-        [slug],
-      );
-      const cast = c.rows[0];
+      const user = SLUG.test(slug) ? await optionalUser(req, deps.verifyJwt) : null;
+      const cast = await loadCast(deps.db, slug, user?.id ?? null);
       if (!cast) throw new AppError("not_found", "cast not found");
-      const following = user
-        ? (await deps.db.query("select 1 from public.follows where user_id = $1 and cast_id = $2", [user.id, cast.id])).rowCount === 1
-        : false;
-      const { items } = await queryCatalog(deps.db, { cast: cast.slug, limit: 50 });
-      return json({ id: cast.id, slug: cast.slug, name: cast.name, bio: cast.bio, imageUrl: castImage(cast), following, products: items });
+      return json(cast);
     }, deps.log)(req);
 }
 

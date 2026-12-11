@@ -4,6 +4,7 @@ import {
   CheckoutRequest,
   MediaLicenseRequest,
   MediaTicketRequest,
+  type ProductDetail,
   ProgressRequest,
   signMediaTicket,
   signOfflineLicense,
@@ -37,61 +38,73 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-/** GET /v1/products/:idOrSlug — accepts the UUID (apps) or the slug (SEO URLs on the web, W01). */
-export function getProduct(deps: ApiDeps): (req: Request, idOrSlug: string) => Promise<Response> {
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl">;
+
+/**
+ * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
+ * Returns null when the product is not published. `userId` adds ownership (duplicate warning).
+ */
+export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userId: string | null): Promise<ProductDetail | null> {
+  const byId = uuid.safeParse(idOrSlug).success;
+  if (!byId && !PRODUCT_SLUG.test(idOrSlug)) return null;
+  const p = await deps.db.query(
+    `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, p.sale_starts_at, p.sale_end_at,
+            c.slug as cast_slug, c.name as cast_name
+       from public.products p join public.casts c on c.id = p.cast_id
+      where ${byId ? "p.id = $1" : "p.slug = $1"} and p.status = 'published' and c.published`,
+    [idOrSlug],
+  );
+  const row = p.rows[0];
+  if (!row) return null;
+  const productId: string = row.id;
+  const tracks = await deps.db.query(
+    `select t.id, t.title, t.duration_ms, pt.position, t.tags, case when t.artwork_approved then t.artwork_url end as artwork_url,
+            (select a.object_key from public.assets a where a.track_id = t.id and a.kind = 'preview'
+               and a.bucket = 'public' and a.state = 'ready' and a.qc_passed order by a.version desc limit 1) as preview_key
+       from public.product_tracks pt join public.tracks t on t.id = pt.track_id
+      where pt.product_id = $1 order by pt.position`,
+    [productId],
+  );
+  const skus = await deps.db.query<{ provider: string; external_id: string }>(
+    `select provider, external_id from public.skus where product_id = $1 and active and environment in ('any', $2)`,
+    [productId, deps.environment],
+  );
+  const owned = userId
+    ? (await deps.db.query<{ id: string }>("select public.owned_track_ids($1,$2,$3) as id", [userId, productId, deps.environment])).rows.map((r) => r.id)
+    : [];
+  const now = Date.now();
+  const onSale =
+    (!row.sale_starts_at || new Date(row.sale_starts_at).getTime() <= now) && (!row.sale_end_at || new Date(row.sale_end_at).getTime() > now);
+  const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
+  const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    description: row.description ?? null,
+    kind: row.kind,
+    artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? null,
+    cast: { slug: row.cast_slug, name: row.cast_name },
+    tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags })),
+    durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
+    skuIds: { apple: sku("apple"), google: sku("google") },
+    webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
+    ownedTrackIds: owned,
+    purchasable: onSale && owned.length < tracks.rows.length,
+    // Public preview: an independent short file, never the full track.
+    previewUrl: firstPreview ? `${deps.previewBaseUrl}/${firstPreview}` : null,
+  };
+}
+
+/** GET /v1/products/:idOrSlug */
+export function getProduct(deps: CatalogReadDeps & Pick<ApiDeps, "verifyJwt" | "log">): (req: Request, idOrSlug: string) => Promise<Response> {
   return (req, idOrSlug) =>
     handle(async () => {
-      const byId = uuid.safeParse(idOrSlug).success;
-      if (!byId && !PRODUCT_SLUG.test(idOrSlug)) throw new AppError("not_found", "product not found");
       const user = await optionalUser(req, deps.verifyJwt);
-      const p = await deps.db.query(
-        `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, p.sale_starts_at, p.sale_end_at,
-                c.slug as cast_slug, c.name as cast_name
-           from public.products p join public.casts c on c.id = p.cast_id
-          where ${byId ? "p.id = $1" : "p.slug = $1"} and p.status = 'published' and c.published`,
-        [idOrSlug],
-      );
-      const row = p.rows[0];
-      if (!row) throw new AppError("not_found", "product not found");
-      const productId: string = row.id;
-      const tracks = await deps.db.query(
-        `select t.id, t.title, t.duration_ms, pt.position, t.tags, case when t.artwork_approved then t.artwork_url end as artwork_url,
-                (select a.object_key from public.assets a where a.track_id = t.id and a.kind = 'preview'
-                   and a.bucket = 'public' and a.state = 'ready' and a.qc_passed order by a.version desc limit 1) as preview_key
-           from public.product_tracks pt join public.tracks t on t.id = pt.track_id
-          where pt.product_id = $1 order by pt.position`,
-        [productId],
-      );
-      const skus = await deps.db.query<{ provider: string; external_id: string }>(
-        `select provider, external_id from public.skus where product_id = $1 and active and environment in ('any', $2)`,
-        [productId, deps.environment],
-      );
-      const owned = user
-        ? (await deps.db.query<{ id: string }>("select public.owned_track_ids($1,$2,$3) as id", [user.id, productId, deps.environment])).rows.map((r) => r.id)
-        : [];
-      const now = Date.now();
-      const onSale =
-        (!row.sale_starts_at || new Date(row.sale_starts_at).getTime() <= now) && (!row.sale_end_at || new Date(row.sale_end_at).getTime() > now);
-      const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
-      const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
-      return json({
-        id: row.id,
-        slug: row.slug,
-        title: row.title,
-        description: row.description ?? null,
-        kind: row.kind,
-        artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? null,
-        cast: { slug: row.cast_slug, name: row.cast_name },
-        tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags })),
-        durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
-        skuIds: { apple: sku("apple"), google: sku("google") },
-        webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
-        ownedTrackIds: owned,
-        purchasable: onSale && owned.length < tracks.rows.length,
-        // Public preview: an independent short file, never the full track.
-        previewUrl: firstPreview ? `${deps.previewBaseUrl}/${firstPreview}` : null,
-      });
-    })(req);
+      const product = await loadProduct(deps, idOrSlug, user?.id ?? null);
+      if (!product) throw new AppError("not_found", "product not found");
+      return json(product);
+    }, deps.log)(req);
 }
 
 // ------------------------------------------------------------------------------------- media

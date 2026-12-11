@@ -124,3 +124,15 @@ describe("api contracts", () => {
     expect(CheckoutRequest.safeParse({ productId: U, idempotencyKey: "abcdefgh" }).success).toBe(true);
   });
 });
+
+describe("display format", () => {
+  it("formats durations, clocks and yen", async () => {
+    const { formatDuration, formatClock, formatYen } = await import("../src/format");
+    expect(formatDuration(600_000)).toBe("10分");
+    expect(formatDuration(90 * 60_000)).toBe("1時間30分");
+    expect(formatDuration(180 * 60_000)).toBe("3時間");
+    expect(formatClock(65)).toBe("1:05");
+    expect(formatClock(3 * 3600 + 5)).toBe("3:00:05");
+    expect(formatYen(1650)).toBe("¥1,650");
+  });
+});

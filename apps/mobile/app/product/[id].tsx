@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { formatDuration, KIND_LABEL } from "../../src/format";
+import { formatDuration, KIND_LABEL } from "@mimii/domain";
 import { useAsync } from "../../src/hooks";
 import { theme } from "../../src/theme";
 import { Artwork, Body, Button, Card, H1, s, StateView, Sub } from "../../src/ui";
