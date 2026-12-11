@@ -1,5 +1,6 @@
 export * from "./api";
 export * from "./auth";
+export * from "./catalog";
 export * from "./billing/revenuecat";
 export * from "./billing/service";
 export * from "./billing/stripe";

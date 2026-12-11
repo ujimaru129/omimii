@@ -6,7 +6,7 @@ CLAUDE.md の「最初に矛盾・未確定項目を列挙」に対応。**決�
 
 | # | 箇所 | 内容 | 暫定対応 |
 |---|---|---|---|
-| A1 | QA.md Phase0 ↔ CLAUDE.md 手順5 | QA は「Phase0 失敗時は Phase1 に進まない」、CLAUDE.md は Phase1 のコミット分割まで求める | Phase0 の実機検証が未実施のため **Phase1 の機能実装は開始していない**。Phase0 PoC に必要な土台（DB・API・Worker・変換）だけ実装 |
+| A1 | QA.md Phase0 ↔ CLAUDE.md 手順5 | QA は「Phase0 失敗時は Phase1 に進まない」、CLAUDE.md は Phase1 のコミット分割まで求める | **2026-12-11 運営者判断で Phase1 を並行開始**（ADR-0009）。Phase0 の残り（実機・sandbox・ストア）は未実施のまま。失敗時は影響範囲を止めて設計修正。リリース関連は Phase0 合格まで停止 |
 | A2 | schema.sql `freeze_product_tracks` | SKU が1件でもあれば凍結 ⇔ SKU を削除すれば凍結解除できてしまう。SPEC「セット購入時は構成スナップショット固定」も満たさない | `order_items` に注文時スナップショット、`composition_frozen_at`（解除不可）、SKU 削除禁止トリガー（ADR-0003） |
 | A3 | API.md 権利判定 SQL | `o.environment='production'` 固定だと staging で sandbox 購入を検証できない | 判定関数に環境を引数で渡し、デプロイ環境から決定（prod→production、他→sandbox）。T25 を担保 |
 | A4 | PAYMENT.md「部分返金は担当確認」↔ API.md 判定 SQL が `partially_refunded` を有効扱い | 整合しているが明文化が必要 | 部分返金は権利を残し `needs_review` を立てる。自動失効しない |

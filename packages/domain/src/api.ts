@@ -34,14 +34,67 @@ export type ApiError = z.infer<typeof ApiError>;
 export const Cursor = z.string().max(512);
 export const Limit = z.coerce.number().int().min(1).max(50).default(20);
 
+export const ProductKind = z.enum(["short", "story", "sleep", "premium"]);
+export type ProductKind = z.infer<typeof ProductKind>;
+
+/** Duration buckets for H02 (尺). Bounds are inclusive minutes of the product's total length. */
+export const DurationBucket = z.enum(["lte15", "16to60", "gt60"]);
+
 export const CatalogQuery = z.object({
   cursor: Cursor.optional(),
   limit: Limit,
-  kind: z.enum(["short", "story", "sleep", "premium"]).optional(),
+  kind: ProductKind.optional(),
   cast: z.string().max(64).optional(),
-  tags: z.string().max(200).optional(), // comma separated
-  q: z.string().max(100).optional(),
+  tags: z.string().max(200).optional(), // comma separated, any-match
+  q: z.string().trim().max(100).optional(),
+  duration: DurationBucket.optional(),
+}).strict();
+export type CatalogQuery = z.infer<typeof CatalogQuery>;
+
+export const CastRef = z.object({ slug: z.string(), name: z.string() });
+
+export const CatalogItem = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+  kind: ProductKind,
+  cast: CastRef,
+  trackCount: z.int().positive(),
+  durationMs: z.int().nonnegative(),
+  tags: z.array(z.string()),
+  artworkUrl: z.string().nullable(),
+  /** Web price for display on the storefront. Apps show the store SDK price instead. */
+  webPriceJpy: z.int().nonnegative(),
+  publishedAt: z.iso.datetime(),
 });
+export type CatalogItem = z.infer<typeof CatalogItem>;
+export const CatalogResponse = z.object({ items: z.array(CatalogItem), nextCursor: z.string().nullable() });
+export type CatalogResponse = z.infer<typeof CatalogResponse>;
+
+export const CastSummary = z.object({
+  slug: z.string(),
+  name: z.string(),
+  imageUrl: z.string().nullable(),
+  productCount: z.int().nonnegative(),
+});
+export type CastSummary = z.infer<typeof CastSummary>;
+export const CastListResponse = z.object({ items: z.array(CastSummary) });
+
+export const CastDetail = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  name: z.string(),
+  bio: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  following: z.boolean(),
+  products: z.array(CatalogItem),
+});
+export type CastDetail = z.infer<typeof CastDetail>;
+
+export const FollowRequest = z.object({ notify: z.boolean().default(false) }).strict();
+export const FollowItem = z.object({ castId: z.uuid(), slug: z.string(), name: z.string(), imageUrl: z.string().nullable(), notify: z.boolean() });
+export type FollowItem = z.infer<typeof FollowItem>;
+export const FollowListResponse = z.object({ items: z.array(FollowItem) });
 
 export const TrackSummary = z.object({
   id: z.uuid(),
@@ -55,8 +108,10 @@ export const ProductDetail = z.object({
   id: z.uuid(),
   slug: z.string(),
   title: z.string(),
-  kind: z.enum(["short", "story", "sleep", "premium"]),
-  cast: z.object({ slug: z.string(), name: z.string() }),
+  description: z.string().nullable(),
+  kind: ProductKind,
+  artworkUrl: z.string().nullable(),
+  cast: CastRef,
   tracks: z.array(TrackSummary),
   durationMs: z.int().nonnegative(),
   /** Store product ids per platform. Prices must be read from the store SDK, never from here. */
@@ -99,13 +154,28 @@ export const MediaLicenseResponse = z.object({ license: z.string(), expiresAt: z
 
 export const ProgressRequest = z.object({ positionMs: z.int().nonnegative() }).strict();
 
+export const LibraryQuery = z.object({
+  cursor: Cursor.optional(),
+  limit: Limit,
+  sort: z.enum(["purchased", "played"]).default("purchased"),
+}).strict();
+
+/**
+ * One row per track the user has ever been granted (L01). Metadata only: no media URL.
+ * `grant`: active = playable; revoked = refunded/revoked (DL must be deleted); blocked = playback blocked by admin.
+ */
 export const LibraryItem = z.object({
   trackId: z.uuid(),
   title: z.string(),
-  castName: z.string(),
+  cast: CastRef,
   durationMs: z.int().positive(),
+  artworkUrl: z.string().nullable(),
   assetVersion: z.int().positive().nullable(),
   positionMs: z.int().nonnegative().nullable(),
   grant: z.enum(["active", "revoked", "blocked"]),
+  purchasedAt: z.iso.datetime(),
+  lastPlayedAt: z.iso.datetime().nullable(),
 });
+export type LibraryItem = z.infer<typeof LibraryItem>;
 export const LibraryResponse = z.object({ items: z.array(LibraryItem), nextCursor: z.string().nullable() });
+export type LibraryResponse = z.infer<typeof LibraryResponse>;

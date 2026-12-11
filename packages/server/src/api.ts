@@ -34,24 +34,28 @@ export interface ApiDeps extends BillingDeps {
 }
 
 const uuid = z.uuid();
+const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export function getProduct(deps: ApiDeps): (req: Request, productId: string) => Promise<Response> {
-  return (req, productId) =>
+/** GET /v1/products/:idOrSlug — accepts the UUID (apps) or the slug (SEO URLs on the web, W01). */
+export function getProduct(deps: ApiDeps): (req: Request, idOrSlug: string) => Promise<Response> {
+  return (req, idOrSlug) =>
     handle(async () => {
-      uuid.parse(productId);
+      const byId = uuid.safeParse(idOrSlug).success;
+      if (!byId && !PRODUCT_SLUG.test(idOrSlug)) throw new AppError("not_found", "product not found");
       const user = await optionalUser(req, deps.verifyJwt);
       const p = await deps.db.query(
-        `select p.id, p.slug, p.title, p.kind, p.price_jpy, p.status, p.sale_starts_at, p.sale_end_at,
+        `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, p.sale_starts_at, p.sale_end_at,
                 c.slug as cast_slug, c.name as cast_name
            from public.products p join public.casts c on c.id = p.cast_id
-          where p.id = $1 and p.status = 'published' and c.published`,
-        [productId],
+          where ${byId ? "p.id = $1" : "p.slug = $1"} and p.status = 'published' and c.published`,
+        [idOrSlug],
       );
       const row = p.rows[0];
       if (!row) throw new AppError("not_found", "product not found");
+      const productId: string = row.id;
       const tracks = await deps.db.query(
-        `select t.id, t.title, t.duration_ms, pt.position, t.tags,
+        `select t.id, t.title, t.duration_ms, pt.position, t.tags, case when t.artwork_approved then t.artwork_url end as artwork_url,
                 (select a.object_key from public.assets a where a.track_id = t.id and a.kind = 'preview'
                    and a.bucket = 'public' and a.state = 'ready' and a.qc_passed order by a.version desc limit 1) as preview_key
            from public.product_tracks pt join public.tracks t on t.id = pt.track_id
@@ -74,7 +78,9 @@ export function getProduct(deps: ApiDeps): (req: Request, productId: string) => 
         id: row.id,
         slug: row.slug,
         title: row.title,
+        description: row.description ?? null,
         kind: row.kind,
+        artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? null,
         cast: { slug: row.cast_slug, name: row.cast_name },
         tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags })),
         durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
