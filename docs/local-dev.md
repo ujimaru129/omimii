@@ -54,7 +54,11 @@ MEDIA_TICKET_SECRET=<同じ値> OBJECT_KEY=delivery/poc-600s/v1/audio.m4a DURATI
 
 ## API（Next.js）
 `apps/web/.env.local` に `.env.example` の値を設定し `pnpm --filter @mimii/web dev`。
-ルート：`/api/v1/catalog`、`/api/v1/casts`、`/api/v1/casts/:slug`、`/api/v1/library`、`/api/v1/follows`、`/api/v1/follows/:castId`、`/api/v1/products/:idOrSlug`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/products/:id/publish`、`/api/internal/billing-drain`。
+ルート：`/api/v1/catalog`、`/api/v1/casts`、`/api/v1/casts/:slug`、`/api/v1/library`、`/api/v1/follows`、`/api/v1/follows/:castId`、`/api/v1/products/:idOrSlug`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/orders/:id`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/products/:id/publish`、`/api/internal/billing-drain`。
+
+## Web ストア（購入導線）
+`/`（ホーム）→ `/products/:slug`（試聴・購入ボタン）→ `/login`（メール OTP）→ `/purchase/:slug`（最終確認）→ Stripe Checkout → `/purchase/confirming?order=…`（注文状態をポーリング）→ `/library`（ブラウザで再生）。`/account`、`/legal/:doc`。
+Web のログインには `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`（公開値）が必要。Stripe は test モードのキーのみで確認する（本番課金は運営者承認まで行わない）。
 
 ## モバイル（development build）
 Expo Go では課金・背景再生を検証できない。

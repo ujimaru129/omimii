@@ -1,15 +1,20 @@
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
-import { type ColorValue, Text, View } from "react-native";
+import { type ColorValue, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Banner } from "../../src/components";
+import { Banner, type IconName } from "../../src/components";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { useConnectivity } from "../../src/prefs";
 import { theme } from "../../src/theme";
 
-/** Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ, with the mini player above the bar. */
-const icon = (glyph: string) =>
-  function TabIcon({ color }: { color: ColorValue }) {
-    return <Text style={{ color, fontSize: 18, lineHeight: 22 }} allowFontScaling={false} accessibilityElementsHidden importantForAccessibility="no">{glyph}</Text>;
+/**
+ * Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ. The floating mini player sits
+ * above the bar; the bar fades from transparent to black so content scrolls underneath.
+ */
+const icon = (on: IconName, off: IconName) =>
+  function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
+    return <Ionicons name={focused ? on : off} size={24} color={color as string} accessibilityElementsHidden importantForAccessibility="no" />;
   };
 
 export default function TabsLayout() {
@@ -18,9 +23,10 @@ export default function TabsLayout() {
   return (
     <Tabs
       tabBar={(props) => (
-        <View>
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <LinearGradient pointerEvents="none" colors={["rgba(11,11,16,0)", "rgba(11,11,16,0.92)", "#05050A"]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: -24, bottom: 0 }} />
           {!net.online ? (
-            <View style={{ paddingHorizontal: theme.space(1), paddingBottom: theme.space(1), backgroundColor: theme.bg }}>
+            <View style={{ paddingHorizontal: theme.space(1), paddingBottom: theme.space(1) }}>
               <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner>
             </View>
           ) : null}
@@ -31,19 +37,21 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: theme.bg },
         headerTintColor: theme.text,
+        headerTitleStyle: { fontWeight: "800" },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: theme.bg },
-        tabBarStyle: { backgroundColor: theme.bg, borderTopColor: theme.border, height: 64 + insets.bottom, paddingTop: 4, paddingBottom: Math.max(insets.bottom, 6) },
-        tabBarActiveTintColor: theme.accent,
-        tabBarInactiveTintColor: theme.sub,
-        tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: "600" },
+        tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: 60 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) },
+        tabBarActiveTintColor: theme.text,
+        tabBarInactiveTintColor: theme.muted,
+        tabBarLabelStyle: { fontSize: 10, lineHeight: 13, fontWeight: "600" },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("⌂") }} />
-      <Tabs.Screen name="search" options={{ title: "探す", tabBarIcon: icon("⌕") }} />
-      <Tabs.Screen name="follows" options={{ title: "推し", tabBarIcon: icon("♡") }} />
-      <Tabs.Screen name="library" options={{ title: "ライブラリ", tabBarIcon: icon("♪") }} />
-      <Tabs.Screen name="me" options={{ title: "マイページ", tabBarIcon: icon("☺") }} />
+      <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />
+      <Tabs.Screen name="search" options={{ title: "探す", headerShown: false, tabBarIcon: icon("search", "search-outline") }} />
+      <Tabs.Screen name="follows" options={{ title: "推し", headerShown: false, tabBarIcon: icon("heart", "heart-outline") }} />
+      <Tabs.Screen name="library" options={{ title: "ライブラリ", headerShown: false, tabBarIcon: icon("library", "library-outline") }} />
+      <Tabs.Screen name="me" options={{ title: "マイページ", headerShown: false, tabBarIcon: icon("person-circle", "person-circle-outline") }} />
     </Tabs>
   );
 }
+

@@ -1,5 +1,5 @@
 -- DEV/TEST SEED ONLY. Fictional, anonymous casts. Audio objects referenced here are synthetic test
--- tones produced by jobs/transcode (no real voices). Images are placeholders. Prices are test
+-- tones produced by jobs/transcode (no real voices). No images (clients draw placeholders). Prices are test
 -- values; store SKU ids are placeholders that do not exist in any store. No orders or purchases are
 -- seeded: purchase success is never faked. IDs are deterministic (md5-derived) for tests.
 
@@ -16,7 +16,7 @@ select pg_temp.sid('cast-' || i),
        'test-cast-' || lpad(i::text, 2, '0'),
        'テストキャスト' || lpad(i::text, 2, '0'),
        '開発用の架空キャストです。実在の人物とは関係ありません。',
-       'https://placehold.co/800x800/211F2C/F4F1FA.png?text=CAST+' || i,
+       null, -- no image yet: clients show the tinted placeholder (artTint)
        true, true
   from generate_series(1, 5) i;
 
@@ -38,7 +38,7 @@ select pg_temp.sid('track-' || c || '-' || th.n), pg_temp.sid('cast-' || c),
        th.theme || '（テスト' || lpad(c::text, 2, '0') || '）',
        '合成テストトーンによる開発用トラック。',
        600000, th.tags,
-       'https://placehold.co/1024x1024/14131C/D9C4F1.png?text=' || c || '-' || th.n,
+       null,
        true, 'published'
   from generate_series(1, 5) c cross join themes th;
 

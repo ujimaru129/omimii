@@ -129,6 +129,16 @@ export const CheckoutRequest = z.object({
   idempotencyKey: z.string().min(8).max(128),
 }).strict(); // amount/price are never accepted from the client
 
+/** GET /v1/orders/:id — the web purchase confirmation page (B02 for Stripe) polls this. */
+export const OrderStatusResponse = z.object({
+  orderId: z.uuid(),
+  /** pending: payment not confirmed yet; paid: granted; closed: canceled/failed (nothing granted) */
+  status: z.enum(["pending", "paid", "closed", "refunded"]),
+  product: z.object({ id: z.uuid(), slug: z.string(), title: z.string() }),
+  amount: z.int().nonnegative().nullable(),
+});
+export type OrderStatusResponse = z.infer<typeof OrderStatusResponse>;
+
 export const BillingSyncRequest = z.object({ provider: z.enum(["revenuecat", "stripe"]) }).strict();
 export const BillingSyncResponse = z.object({
   status: z.enum(["verified", "pending"]),

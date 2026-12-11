@@ -80,3 +80,25 @@
 - 実ストアでの購入・復元（RevenueCat の設定待ち）、実 Supabase でのメール OTP と退会の再認証
 - DL ファイルの暗号化は未実装（open-questions B13）
 - 画面の文言は開発側の仮文言（open-questions B14）
+
+## デザイン刷新と Web 購入導線（2026-12-11）
+### デザイン（アプリ・Web 共通の方針）
+- ほぼ黒の背景、太字の見出し、ピル型ボタン、作品ごとの色（`@mimii/domain` の `artTint`）から取ったグラデーション、横スクロールの棚、丸いキャスト画像、浮いたミニプレイヤー。アクセント色はブランドのラベンダーのまま（他社ブランドの色・ロゴは使わない）
+- 承認済み画像がない間は、作品名から決まる色の波紋プレースホルダーを表示（アプリと Web で同じ色）。seed の仮画像 URL（外部サービス）は削除
+- アプリ：Ionicons に統一。ホーム（時間帯のあいさつ・種類チップ・続きから聴く 2 列）、探す（白い検索欄・色付きジャンルタイル）、作品（色のグラデーション・左寄せの大見出し・試聴ボタン）、キャスト（丸画像）、プレイヤー（全面グラデーション・白い再生ボタン・±15 秒）、ライブラリ／推し／マイページの見出し
+- アプリから Web 購入への誘導は置かない（外部決済誘導は Phase1 対象外）
+
+### Web 購入導線（`apps/web`）
+- `/login`（メール OTP、`next` は同一サイトのパスのみ許可）→ `/purchase/:slug`（最終確認：価格・支払方法・提供時期・キャンセル可否などの特商法項目、重複購入の警告）→ Stripe Checkout → `/purchase/confirming`（`GET /v1/orders/:id` を約 70 秒ポーリング：確認中／完了／未完了／時間切れ）→ `/library`（W02：一覧・並べ替え・ブラウザ再生・再生位置の保存・チケット更新）→ `/account`（ログアウト。退会はアプリから）
+- `GET /v1/orders/:id`：購入者本人のみ。webhook が遅れた場合は Checkout Session を Stripe API で再取得して照合する（`verifyStripeSession` を webhook と共用）。付与は従来どおり `apply_verified_purchase()` のみ
+- スクリーンショット：`docs/phase1/screens/web/`（認証・API はモック）、アプリは `docs/phase1/screens/mobile/` を差し替え
+
+### 確認したこと
+- `pnpm lint && pnpm typecheck && pnpm test`（domain 23 / transcode 3 / media 9 / server 43）、`next build`、`expo export --platform ios`
+- server テスト追加：注文状態は購入者本人のみ（他人・不正 ID は 404）、webhook 未着でもポーリングで照合され付与、2 回目は冪等、期限切れは closed
+
+### 未検証（成功扱いにしていないもの）
+- 実 Stripe（test モード）の Checkout 往復と webhook、実 Supabase での Web の OTP ログイン（画面確認は Supabase Auth と API をモックした状態）
+- Web の試聴再生（試聴ファイルの配信元が未設定のため、画面ではエラー表示になることを確認）
+- 最終確認画面の特商法表示の文言は運営者の確認待ち（open-questions B14）
+- アプリ審査前に「Web で買った作品がアプリのライブラリに出る」ことの説明方針（PAYMENT.md の外部決済の扱い）

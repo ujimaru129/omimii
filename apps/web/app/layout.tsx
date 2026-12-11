@@ -1,6 +1,8 @@
 import { brandFromEnv } from "@mimii/domain";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { AuthProvider } from "../src/client/auth";
+import { HeaderNav } from "../src/client/HeaderNav";
 import "./globals.css";
 
 const brand = brandFromEnv(process.env);
@@ -11,20 +13,32 @@ export const metadata: Metadata = {
   applicationName: brand.name,
   ...(process.env.WEB_BASE_URL ? { metadataBase: new URL(process.env.WEB_BASE_URL) } : {}),
 };
+export const viewport: Viewport = { themeColor: "#0b0b10", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
       <body>
-        <header className="header">
-          <a href="/" className="brand">{brand.name}</a>
-          <span className="sub">{brand.nameKana}</span>
-        </header>
-        {children}
-        <footer>
-          <p>{`© ${brand.name}`}</p>
-          <p>利用規約・プライバシーポリシー・特定商取引法に基づく表記（準備中）</p>
-        </footer>
+        <AuthProvider>
+          <a className="visually-hidden" href="#main">本文へ移動</a>
+          <header className="header">
+            <a href="/" className="brand" aria-label={`${brand.name} トップ`}>
+              <span className="brand-mark" aria-hidden="true" />
+              {brand.name}
+            </a>
+            <HeaderNav />
+          </header>
+          <div id="main">{children}</div>
+          <footer className="site">
+            <nav aria-label="規約など">
+              <a href="/legal/terms">利用規約</a>
+              <a href="/legal/privacy">プライバシーポリシー</a>
+              <a href="/legal/tokushoho">特定商取引法に基づく表記</a>
+              <a href="/legal/contact">お問い合わせ</a>
+            </nav>
+            <p>{`© ${brand.name}（${brand.nameKana}）`}</p>
+          </footer>
+        </AuthProvider>
       </body>
     </html>
   );

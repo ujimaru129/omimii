@@ -2,7 +2,7 @@ import { loadCast } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { Art, ProductGrid } from "../../../src/components";
+import { Art, ProductGrid, tintVars } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
 export const dynamic = "force-dynamic";
@@ -26,18 +26,26 @@ export default async function CastPage({ params }: Props) {
   const c = await load((await params).slug);
   if (!c) notFound();
   return (
-    <main className="wrap">
-      <section style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 200px) minmax(0, 1fr)", alignItems: "center" }}>
-        <Art src={c.imageUrl} alt={`${c.name}の写真`} />
-        <div style={{ display: "grid", gap: 8 }}>
-          <h1>{c.name}</h1>
-          {c.bio ? <p style={{ margin: 0 }}>{c.bio}</p> : null}
+    <div style={tintVars(c.name)}>
+      <section className="hero">
+        <div className="hero-in">
+          <div className="hero-art round-art"><Art src={c.imageUrl} alt={`${c.name}の写真`} seed={c.name} className="shadow" /></div>
+          <div className="hero-meta">
+            <p className="eyebrow">キャスト</p>
+            <h1>{c.name}</h1>
+            <p className="sub">{`${c.products.length}作品`}</p>
+          </div>
         </div>
       </section>
-      <section aria-labelledby="works" style={{ display: "grid", gap: 16 }}>
-        <h2 id="works">作品</h2>
-        <ProductGrid items={c.products} />
-      </section>
-    </main>
+      <div className="body-wash">
+        <main className="wrap" style={{ paddingTop: 24 }}>
+          {c.bio ? <p style={{ color: "var(--sub)", fontSize: 16, maxWidth: 720 }}>{c.bio}</p> : null}
+          <section className="section" aria-labelledby="works">
+            <h2 id="works">作品</h2>
+            <ProductGrid items={c.products} />
+          </section>
+        </main>
+      </div>
+    </div>
   );
 }

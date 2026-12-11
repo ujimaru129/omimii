@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -101,7 +102,7 @@ export default function PurchaseScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={[s.pad, { paddingBottom: theme.space(4) + insets.bottom }]}>
       <View style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center" }}>
-        <Artwork uri={product.artworkUrl} size={88} label="" seed={product.title} />
+        <Artwork uri={product.artworkUrl} size={88} label="" seed={product.title} style={s.shadow} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={s.body} numberOfLines={2}>{product.title}</Text>
           <Sub>{product.cast.name}</Sub>
@@ -111,7 +112,7 @@ export default function PurchaseScreen() {
 
       {phase.kind === "done" ? (
         <Card style={{ alignItems: "center", gap: theme.space(2), paddingVertical: theme.space(3) }}>
-          <Text style={{ fontSize: 40, color: theme.accent }} importantForAccessibility="no">✓</Text>
+          <Ionicons name="checkmark-circle" size={56} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" />
           <H2>購入が完了しました</H2>
           <Body style={{ textAlign: "center", color: theme.sub }}>ライブラリに追加しました。同じアカウントでログインすれば、別の端末でも再生できます。</Body>
           <Button label="今すぐ聴く" onPress={listenNow} style={{ alignSelf: "stretch" }} />

@@ -1,0 +1,36 @@
+"use client";
+import { accessToken } from "./auth";
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/** Browser → our API (same origin). Adds the user's JWT; never sends prices or grants. */
+export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const token = await accessToken();
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+    throw new ApiError(res.status, j.error?.code ?? "error", j.error?.message ?? res.statusText);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 401) return "ログインの有効期限が切れました。もう一度ログインしてください。";
+    if (e.code === "already_owned" || e.status === 409) return "この作品はすでに購入済みです。";
+    if (e.code === "not_for_sale") return "この作品は現在販売していません。";
+    if (e.status === 429) return "混み合っています。少し待ってから再試行してください。";
+    if (e.status >= 500) return "サーバーで問題が発生しました。時間をおいて再試行してください。";
+    return "処理できませんでした。時間をおいて再試行してください。";
+  }
+  return "通信できませんでした。接続を確認して再試行してください。";
+}

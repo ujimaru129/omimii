@@ -135,34 +135,8 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
       const r = await deps.db.query<{ s: string }>("select public.close_unpaid_order($1, $2) as s", [action.orderId, action.state]);
       return { ok: true, orderId: action.orderId, note: r.rows[0]?.s ?? "" };
     }
-    case "session_paid": {
-      // Re-read the session from Stripe; do not rely on the event body.
-      const s = await deps.stripe.retrieveCheckoutSession(action.sessionId);
-      if (s.paymentStatus !== "paid" || !s.paymentIntentId) return { ok: false, retry: true, error: "session not paid yet" };
-      if ((s.livemode ? "production" : "sandbox") !== env) return { ok: true, note: "environment mismatch; ignored" };
-      if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
-      if (s.currency?.toLowerCase() !== "jpy") return { ok: true, note: "rejected: currency" };
-      const order = await deps.db.query<{ user_id: string | null; sku: string | null }>(
-        "select o.user_id, s.external_id as sku from public.orders o left join public.skus s on s.id = o.sku_id where o.id = $1",
-        [s.orderId],
-      );
-      const row = order.rows[0];
-      if (!row?.user_id || !row.sku) return { ok: true, note: "rejected: unknown order" };
-      if (row.user_id !== s.userId) return { ok: true, note: "rejected: user mismatch" };
-      const r = await applyVerifiedPurchase(deps.db, {
-        provider: "stripe",
-        environment: env,
-        userId: row.user_id,
-        sku: row.sku,
-        tx: s.paymentIntentId,
-        amount: s.amountTotal,
-        currency: s.currency,
-        paidAt: new Date(),
-        orderId: s.orderId,
-        sessionId: s.id,
-      });
-      return { ok: true, orderId: r.orderId, note: r.outcome };
-    }
+    case "session_paid":
+      return verifyStripeSession(deps, env, action.sessionId);
     case "refund": {
       const r = await applyRefund(deps.db, "stripe", env, action.paymentIntentId, action.full ? "full" : "partial", "stripe refund");
       if (r.outcome === "order_not_found") return { ok: false, retry: true, error: "refund before purchase recorded" };
@@ -174,6 +148,39 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
       return { ok: true, orderId: r.order_id, note: r.outcome };
     }
   }
+}
+
+/**
+ * Grants a web purchase only after re-reading the Checkout Session from Stripe (never from an
+ * event body or a client claim). Used by the webhook inbox and by the order status poll, so a
+ * delayed webhook does not keep a paid customer waiting. Idempotent via applyVerifiedPurchase.
+ */
+export async function verifyStripeSession(deps: BillingDeps, env: BillingEnvironment, sessionId: string): Promise<ProcessResult> {
+  const s = await deps.stripe.retrieveCheckoutSession(sessionId);
+  if (s.paymentStatus !== "paid" || !s.paymentIntentId) return { ok: false, retry: true, error: "session not paid yet" };
+  if ((s.livemode ? "production" : "sandbox") !== env) return { ok: true, note: "environment mismatch; ignored" };
+  if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
+  if (s.currency?.toLowerCase() !== "jpy") return { ok: true, note: "rejected: currency" };
+  const order = await deps.db.query<{ user_id: string | null; sku: string | null }>(
+    "select o.user_id, s.external_id as sku from public.orders o left join public.skus s on s.id = o.sku_id where o.id = $1",
+    [s.orderId],
+  );
+  const row = order.rows[0];
+  if (!row?.user_id || !row.sku) return { ok: true, note: "rejected: unknown order" };
+  if (row.user_id !== s.userId) return { ok: true, note: "rejected: user mismatch" };
+  const r = await applyVerifiedPurchase(deps.db, {
+    provider: "stripe",
+    environment: env,
+    userId: row.user_id,
+    sku: row.sku,
+    tx: s.paymentIntentId,
+    amount: s.amountTotal,
+    currency: s.currency,
+    paidAt: new Date(),
+    orderId: s.orderId,
+    sessionId: s.id,
+  });
+  return { ok: true, orderId: r.orderId, note: r.outcome };
 }
 
 /** Inbox worker: claim → process → finish. Safe to run concurrently (SKIP LOCKED). */

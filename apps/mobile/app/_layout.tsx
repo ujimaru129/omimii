@@ -42,8 +42,8 @@ export default function RootLayout() {
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen name="product/[id]" options={{ title: "" }} />
-                <Stack.Screen name="cast/[slug]" options={{ title: "" }} />
+                <Stack.Screen name="product/[id]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" } }} />
+                <Stack.Screen name="cast/[slug]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" } }} />
                 <Stack.Screen name="player" options={{ presentation: "modal", headerShown: false }} />
                 <Stack.Screen name="purchase/[id]" options={{ presentation: "modal", title: "購入の確認" }} />
                 <Stack.Screen name="login" options={{ title: "ログイン", presentation: "modal" }} />

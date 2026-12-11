@@ -1,15 +1,16 @@
+import { Ionicons } from "@expo/vector-icons";
 import { formatClock, formatDuration, type LibraryItem } from "@mimii/domain";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, IconButton, ProgressBar } from "../../src/components";
+import { Banner, IconButton, ProgressBar, TabHeader } from "../../src/components";
 import { type DownloadEntry, useDownloads } from "../../src/downloads";
 import { usePaged } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
 import { useConnectivity } from "../../src/prefs";
-import { theme } from "../../src/theme";
+import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -40,7 +41,14 @@ export default function Library() {
   useFocusEffect(useCallback(() => list.refresh(), [list.refresh]));
 
   if (!ready) return <StateView loading />;
-  if (!signedIn) return <View style={s.screen}><LoginPrompt message="購入した作品はログインすると表示されます。" onLogin={() => router.push("/login")} /></View>;
+  if (!signedIn) {
+    return (
+      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+        <TabHeader title="ライブラリ" />
+        <LoginPrompt message="購入した作品はログインすると表示されます。" onLogin={() => router.push("/login")} />
+      </View>
+    );
+  }
 
   const isDownloaded = (id: string) => downloads.get(id)?.status === "done";
   const playable = (i: LibraryItem) => i.grant === "active" && (net.online || isDownloaded(i.trackId));
@@ -57,18 +65,20 @@ export default function Library() {
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={[s.pad, { paddingBottom: theme.space(4) }]}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM }}
       data={items}
       keyExtractor={(i) => i.trackId}
       onEndReached={list.loadMore}
       onEndReachedThreshold={0.5}
       ListHeaderComponent={
-        <View style={{ gap: theme.space(1.5) }}>
+        <TabHeader
+          title="ライブラリ"
+          right={<IconButton icon="download-outline" label="ダウンロードの管理" onPress={() => router.push("/downloads")} iconSize={24} />}
+        >
           {!net.online ? <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }}>
             <Chip label="購入順" selected={sort === "purchased"} onPress={() => setSort("purchased")} />
             <Chip label="最近再生" selected={sort === "played"} onPress={() => setSort("played")} />
-            <View style={{ width: 1, backgroundColor: theme.border, marginHorizontal: 4 }} />
             <Chip label="ダウンロード済み" selected={filter === "downloaded"} onPress={() => setFilter(filter === "downloaded" ? "all" : "downloaded")} />
           </View>
           {downloads.lastError ? (
@@ -76,7 +86,8 @@ export default function Library() {
               <Banner tone="warn">{downloads.lastError}</Banner>
             </Pressable>
           ) : null}
-        </View>
+          <View style={{ height: theme.space(0.5) }} />
+        </TabHeader>
       }
       ListEmptyComponent={
         <StateView
@@ -89,11 +100,6 @@ export default function Library() {
       ListFooterComponent={
         <View style={{ gap: theme.space(1), paddingTop: theme.space(1) }}>
           {list.items.length && (list.loading || list.error) ? <StateView loading={list.loading} error={list.error} onRetry={list.loadMore} /> : null}
-          {list.items.length ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push("/downloads")} style={{ minHeight: theme.minTap, justifyContent: "center", alignSelf: "flex-start" }}>
-              <Text style={[s.sub, { color: theme.accent }]}>ダウンロードの管理 ›</Text>
-            </Pressable>
-          ) : null}
         </View>
       }
       renderItem={({ item }) => {
@@ -116,7 +122,10 @@ export default function Library() {
             >
               <Artwork uri={item.artworkUrl} size={60} label="" seed={item.title} />
               <View style={{ flex: 1, gap: 3 }}>
-                <Text style={[s.body, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{`${isCurrent ? "♪ " : ""}${item.title}`}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {isCurrent ? <Ionicons name="volume-medium" size={15} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+                  <Text style={[s.body, { fontWeight: "700", flex: 1 }, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
+                </View>
                 <Sub numberOfLines={1}>{[item.cast.name, formatDuration(item.durationMs), progress].filter(Boolean).join("・")}</Sub>
                 {progress ? <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} /> : null}
                 {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{note ?? offlineNote}</Text> : null}
@@ -140,18 +149,18 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
         accessibilityLabel={`${item.title}のダウンロードを中止、${Math.round(entry.progress * 100)}%`}
         style={{ width: theme.minTap, height: theme.minTap, alignItems: "center", justifyContent: "center" }}
       >
-        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: theme.border, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: theme.accent, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ color: theme.accent, fontSize: 9, fontWeight: "700" }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
         </View>
       </Pressable>
     );
   }
   if (entry?.status === "done") {
-    return <IconButton glyph="✓" label={`${item.title}はダウンロード済み。管理画面を開く`} selected onPress={() => router.push("/downloads")} />;
+    return <IconButton icon="checkmark-circle" label={`${item.title}はダウンロード済み。管理画面を開く`} selected onPress={() => router.push("/downloads")} />;
   }
   return (
     <IconButton
-      glyph={entry?.status === "failed" ? "⟳" : "↓"}
+      icon={entry?.status === "failed" ? "refresh" : "arrow-down-circle-outline"}
       label={entry?.status === "failed" ? `${item.title}のダウンロードを再試行` : `${item.title}をダウンロード`}
       onPress={() =>
         void downloads.start({ trackId: item.trackId, title: item.title, castName: item.cast.name, durationMs: item.durationMs, assetVersion: item.assetVersion ?? 1 })

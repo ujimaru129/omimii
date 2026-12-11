@@ -1,16 +1,18 @@
-import { formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import { Ionicons } from "@expo/vector-icons";
+import { artTint, formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, IconButton } from "../../src/components";
+import { Banner, IconButton, Wash } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
 import { theme } from "../../src/theme";
-import { Artwork, Body, Button, Card, H1, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, s, StateView, Sub } from "../../src/ui";
 
 /**
  * P01 商品詳細: image, title, cast, total length/tags, free preview, track list, fixed CTA.
@@ -69,72 +71,105 @@ export default function ProductScreen() {
     router.push("/player");
   };
 
+  const tint = artTint(p.title);
+  const art = Math.min(width - theme.space(10), 260);
+  const headerTop = insets.top + 52;
+
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ title: "" }} />
-      <ScrollView contentContainerStyle={[s.pad, { paddingBottom: 140 + insets.bottom }]}>
-        <View style={{ alignItems: "center", paddingVertical: theme.space(1) }}>
-          <Artwork uri={p.artworkUrl} size={Math.min(width - theme.space(8), 300)} label={`${p.title}のジャケット`} seed={p.title} />
-        </View>
-        <View style={{ gap: 6 }}>
-          <H1>{p.title}</H1>
-          <Pressable accessibilityRole="link" accessibilityLabel={`出演：${p.cast.name}`} onPress={() => router.push(`/cast/${p.cast.slug}`)} style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
-            <Text style={[s.body, { color: theme.accent }]}>{`${p.cast.name} ›`}</Text>
-          </Pressable>
-          <Sub>{`${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
+      <ScrollView contentContainerStyle={{ paddingBottom: 150 + insets.bottom }}>
+        <Wash glow={tint.glow} height={headerTop + art + 160} />
+        <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2), gap: theme.space(2) }}>
+          <View style={{ alignItems: "center" }}>
+            <Artwork uri={p.artworkUrl} size={art} label={`${p.title}のジャケット`} seed={p.title} style={s.shadow} />
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text style={s.display} accessibilityRole="header">{p.title}</Text>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`出演：${p.cast.name}`}
+              onPress={() => router.push(`/cast/${p.cast.slug}`)}
+              style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(1), alignSelf: "flex-start" }}
+            >
+              <Artwork uri={null} size={26} label="" seed={p.cast.name} round />
+              <Text style={[s.body, { fontWeight: "800" }]}>{p.cast.name}</Text>
+            </Pressable>
+            <Sub>{`${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
+            {p.previewUrl && !allOwned ? (
+              <>
+                <IconButton
+                  icon={status.playing ? "pause" : "play"}
+                  label={status.playing ? "試聴を停止" : "無料で試聴（約1分）"}
+                  onPress={togglePreview}
+                  light
+                  size={52}
+                  iconSize={24}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.body, { fontWeight: "800" }]}>{status.playing ? "試聴中" : "無料で試聴"}</Text>
+                  <Sub>{status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "作品の一部を約1分"}</Sub>
+                </View>
+              </>
+            ) : allOwned ? (
+              <>
+                <IconButton icon="play" label="再生する" onPress={() => play()} primary size={56} iconSize={26} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.body, { fontWeight: "800" }]}>購入済み</Text>
+                  <Sub>ライブラリからいつでも聴けます</Sub>
+                </View>
+              </>
+            ) : (
+              <View style={{ flex: 1 }} />
+            )}
+          </View>
+
           {tags.length ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }} accessibilityLabel={`タグ：${tags.join("、")}`}>
               {tags.map((t) => (
-                <View key={t} style={{ backgroundColor: theme.card, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                  <Text style={s.sub}>{`#${t}`}</Text>
+                <View key={t} style={{ backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
+                  <Text style={[s.sub, { color: theme.text, fontWeight: "600" }]}>{`#${t}`}</Text>
                 </View>
               ))}
             </View>
           ) : null}
-        </View>
 
-        {p.previewUrl && !allOwned ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={status.playing ? "試聴を停止" : "無料で試聴（約1分）"}
-            onPress={togglePreview}
-            style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), backgroundColor: theme.card, borderRadius: theme.radius, padding: theme.space(1.5) }}
-          >
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: theme.onAccent, fontSize: 16, fontWeight: "700" }} importantForAccessibility="no">{status.playing ? "❚❚" : "▶"}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.body}>{status.playing ? "試聴中" : "無料で試聴"}</Text>
-              <Sub>{status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "作品の一部を約1分お聴きいただけます"}</Sub>
-            </View>
-          </Pressable>
-        ) : null}
+          {p.description ? <Body style={{ color: theme.sub, lineHeight: 24 }}>{p.description}</Body> : null}
 
-        {p.description ? <Body style={{ color: theme.sub, lineHeight: 24 }}>{p.description}</Body> : null}
-
-        <Card>
-          <Text style={[s.body, { fontWeight: "700" }]} accessibilityRole="header">収録内容</Text>
-          {p.tracks.map((t) => {
-            const mine = owned.has(t.id);
-            return (
-              <View key={t.id} style={{ flexDirection: "row", gap: theme.space(1), minHeight: theme.minTap, alignItems: "center" }}>
-                <Text style={[s.sub, { width: 18 }]}>{String(t.position)}</Text>
-                <View style={{ flex: 1 }} accessible accessibilityLabel={`${t.position}、${t.title}、${formatDuration(t.durationMs)}${mine ? "、購入済み" : ""}`}>
-                  <Text style={s.body} numberOfLines={2}>{t.title}</Text>
-                  <Sub>{mine ? `購入済み・${formatDuration(t.durationMs)}` : formatDuration(t.durationMs)}</Sub>
+          <View style={{ gap: 2 }}>
+            <Text style={[s.h2, { marginBottom: 4 }]} accessibilityRole="header">収録内容</Text>
+            {p.tracks.map((t) => {
+              const mine = owned.has(t.id);
+              return (
+                <View key={t.id} style={{ flexDirection: "row", gap: theme.space(1.5), minHeight: 60, alignItems: "center" }}>
+                  <Text style={[s.sub, { width: 18, textAlign: "right" }]}>{String(t.position)}</Text>
+                  <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${t.position}、${t.title}、${formatDuration(t.durationMs)}${mine ? "、購入済み" : ""}`}>
+                    <Text style={[s.body, { fontWeight: "600" }]} numberOfLines={2}>{t.title}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      {mine ? <Ionicons name="checkmark-circle" size={13} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+                      <Sub>{mine ? `購入済み・${formatDuration(t.durationMs)}` : formatDuration(t.durationMs)}</Sub>
+                    </View>
+                  </View>
+                  {mine ? <IconButton icon="play-circle" label={`${t.title}を再生`} onPress={() => play(t.id)} iconSize={30} /> : null}
                 </View>
-                {mine ? <IconButton glyph="▶" label={`${t.title}を再生`} onPress={() => play(t.id)} /> : null}
-              </View>
-            );
-          })}
-        </Card>
-        {p.kind === "story" ? <Sub>セットの収録内容は発売時に確定し、後から変わりません。</Sub> : null}
+              );
+            })}
+          </View>
+          {p.kind === "story" ? <Sub>セットの収録内容は発売時に確定し、後から変わりません。</Sub> : null}
+        </View>
       </ScrollView>
 
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: theme.space(2), paddingBottom: theme.space(2) + insets.bottom, backgroundColor: theme.bg, borderTopWidth: 1, borderTopColor: theme.border, gap: theme.space(1) }}>
+      <LinearGradient
+        colors={["rgba(11,11,16,0)", theme.bg]}
+        locations={[0, 0.35]}
+        style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: theme.space(2), paddingTop: theme.space(4), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
+      >
         {ownedCount > 0 && !allOwned ? <Banner>{`このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
         {allOwned ? (
-          <Button label="▶ 再生する" onPress={() => play()} />
+          <Button label="再生する" kind="light" onPress={() => play()} />
         ) : !p.purchasable ? (
           <Button label="現在販売していません" disabled onPress={() => undefined} />
         ) : !signedIn ? (
@@ -142,7 +177,7 @@ export default function ProductScreen() {
         ) : (
           <Button label="購入へ進む" onPress={() => router.push(`/purchase/${p.id}`)} accessibilityHint="価格を確認してから購入します" />
         )}
-      </View>
+      </LinearGradient>
     </View>
   );
 }

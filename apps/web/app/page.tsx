@@ -1,25 +1,57 @@
+import { brandFromEnv } from "@mimii/domain";
+import type { CSSProperties } from "react";
 import { queryCasts, queryCatalog } from "@mimii/server";
-import { CastList, ProductGrid } from "../src/components";
+import { CastShelf, Shelf } from "../src/components";
 import { readDeps } from "../src/deps";
 
 export const dynamic = "force-dynamic";
 
-/** Storefront top: 新着 and キャスト. Purchases on the web arrive with Stripe Checkout (sprint 4). */
+const brand = brandFromEnv(process.env);
+
+/** Storefront top: shelves (新着 / 10分 / セット / 睡眠) and キャスト. */
 export default async function Home() {
   const { db } = readDeps();
-  const [latest, casts] = await Promise.all([queryCatalog(db, { limit: 24 }), queryCasts(db)]);
+  const [latest, short, story, sleep, casts] = await Promise.all([
+    queryCatalog(db, { limit: 20 }),
+    queryCatalog(db, { kind: "short", limit: 20 }),
+    queryCatalog(db, { kind: "story", limit: 20 }),
+    queryCatalog(db, { kind: "sleep", limit: 20 }),
+    queryCasts(db),
+  ]);
+  const empty = !latest.items.length && !casts.length;
   return (
-    <main className="wrap">
-      <section aria-labelledby="latest" style={{ display: "grid", gap: 16 }}>
-        <h2 id="latest">新着</h2>
-        <ProductGrid items={latest.items} />
+    <>
+      <section className="hero plain" style={{ "--glow": "#3a2a7a" } as CSSProperties}>
+        <div className="hero-in" style={{ display: "grid", gap: 12 }}>
+          <p className="eyebrow">{brand.nameKana}</p>
+          <h1>{brand.tagline}</h1>
+          <p className="sub" style={{ fontSize: 15, maxWidth: 560 }}>キャストの声で過ごす10分。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</p>
+        </div>
       </section>
-      {casts.length ? (
-        <section aria-labelledby="casts" style={{ display: "grid", gap: 16 }}>
-          <h2 id="casts">キャスト</h2>
-          <CastList casts={casts} />
-        </section>
-      ) : null}
-    </main>
+      <main className="wrap" style={{ paddingTop: 8 }}>
+        {empty ? <p className="sub">公開中の作品はまだありません。</p> : null}
+        <Section title="新着" items={latest.items} />
+        <Section title="10分で聴ける" items={short.items} />
+        <Section title="まとめて聴けるセット" items={story.items} />
+        <Section title="眠る前に" items={sleep.items} />
+        {casts.length ? (
+          <section className="section" aria-labelledby="casts">
+            <h2 id="casts">キャスト</h2>
+            <CastShelf casts={casts} />
+          </section>
+        ) : null}
+      </main>
+    </>
+  );
+}
+
+function Section({ title, items }: { title: string; items: Parameters<typeof Shelf>[0]["items"] }) {
+  if (!items.length) return null;
+  const id = `s-${title}`;
+  return (
+    <section className="section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <Shelf items={items} label={title} />
+    </section>
   );
 }

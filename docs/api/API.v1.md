@@ -17,7 +17,8 @@
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409、未所有 403、端末上限 409 |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
 | POST /v1/billing/sync | `{provider: revenuecat\|stripe}` → `{status: verified\|pending, grantedTrackIds}`。pending は所有者衝突・未完了注文 |
-| POST /v1/checkout | `{productId, idempotencyKey}` → `{url, orderId}`。既所有 409、販売外 409 |
+| POST /v1/checkout | `{productId, idempotencyKey}` → `{url, orderId}`。既所有 409、販売外 409。success_url は `/purchase/confirming?order=<orderId>` |
+| GET /v1/orders/:id | 認証必須・購入者本人のみ（他人の注文・不正 ID はどちらも 404）。`{orderId, status: pending\|paid\|closed\|refunded, product{id,slug,title}, amount}`。pending の Stripe 注文は inbox を処理し、Checkout Session を Stripe API で再取得して照合する（webhook 遅延時の救済。付与は `apply_verified_purchase()` のみ）。Web の確認中画面がポーリングする |
 | POST /v1/webhooks/revenuecat | Authorization 一致必須（401）。`{received, duplicate}` |
 | POST /v1/webhooks/stripe | `Stripe-Signature` 検証（400） |
 | DELETE /v1/account | 直近 5 分以内の認証が必要（403）。202 `{deletionId}` |

@@ -1,12 +1,15 @@
+import { artTint } from "@mimii/domain";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Share, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import { IconButton, Wash } from "../../src/components";
 import { config } from "../../src/config";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { theme } from "../../src/theme";
-import { Artwork, Body, Button, H1, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /** C01 キャスト: photo, name, profile, follow, on-sale works (delisted ones are excluded by the API), share URL. */
 export default function CastScreen() {
@@ -17,6 +20,7 @@ export default function CastScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const c = data.data;
+  const insets = useSafeAreaInsets();
 
   if (!c) {
     return (
@@ -44,37 +48,50 @@ export default function CastScreen() {
     }
   }
 
+  const tint = artTint(c.name);
+  const headerTop = insets.top + 52;
+
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={s.pad}
+      contentContainerStyle={{ paddingBottom: theme.space(6) + insets.bottom }}
       data={c.products}
       keyExtractor={(p) => p.id}
       ListHeaderComponent={
-        <View style={{ gap: theme.space(2) }}>
-          <Stack.Screen options={{ title: c.name }} />
-          <View style={{ alignItems: "center" }}>
-            <Artwork uri={c.imageUrl} size={200} label={`${c.name}の写真`} seed={c.name} />
+        <View>
+          <Wash glow={tint.glow} height={headerTop + 330} />
+          <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2), gap: theme.space(2), paddingBottom: theme.space(1) }}>
+            <View style={{ alignItems: "center" }}>
+              <Artwork uri={c.imageUrl} size={176} label={`${c.name}の写真`} seed={c.name} round style={s.shadow} />
+            </View>
+            <View style={{ gap: 4 }}>
+              <Text style={[s.sub, { color: "rgba(255,255,255,0.8)", fontWeight: "700" }]}>キャスト</Text>
+              <Text style={[s.display, { fontSize: 36 }]} accessibilityRole="header">{c.name}</Text>
+              <Sub>{`販売中の作品 ${c.products.length}件`}</Sub>
+            </View>
+            <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
+              <Button
+                label={!signedIn ? "ログインして推し登録" : isFollowing ? "推し登録中" : "推し登録"}
+                kind="secondary"
+                {...(isFollowing ? { accessibilityHint: "タップで推し登録を解除します" } : {})}
+                busy={busy}
+                onPress={() => void toggleFollow()}
+                style={isFollowing ? { borderColor: theme.accent } : null}
+              />
+              <IconButton icon="share-outline" label="共有" onPress={() => void Share.share({ message: `${c.name} ${url}`, url })} iconSize={24} />
+            </View>
+            {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
+            {c.bio ? <Body style={{ color: theme.sub, lineHeight: 23 }}>{c.bio}</Body> : null}
+            <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">作品</Text>
           </View>
-          <H1>{c.name}</H1>
-          {c.bio ? <Body>{c.bio}</Body> : null}
-          <View style={{ flexDirection: "row", gap: theme.space(1) }}>
-            <Button
-              style={{ flex: 1 }}
-              label={!signedIn ? "ログインして推し登録" : isFollowing ? "✓ 推し登録中" : "推し登録"}
-              kind={isFollowing ? "secondary" : "primary"}
-              {...(isFollowing ? { accessibilityHint: "タップで推し登録を解除します" } : {})}
-              busy={busy}
-              onPress={() => void toggleFollow()}
-            />
-            <Button label="共有" kind="secondary" onPress={() => void Share.share({ message: `${c.name} ${url}`, url })} />
-          </View>
-          {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
-          <Sub>作品</Sub>
         </View>
       }
       ListEmptyComponent={<StateView empty="販売中の作品はありません。" />}
-      renderItem={({ item }) => <ProductRow item={item} onPress={() => router.push(`/product/${item.id}`)} />}
+      renderItem={({ item }) => (
+        <View style={{ paddingHorizontal: theme.space(2) }}>
+          <ProductRow item={item} onPress={() => router.push(`/product/${item.id}`)} />
+        </View>
+      )}
     />
   );
 }

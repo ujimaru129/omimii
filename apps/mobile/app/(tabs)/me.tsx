@@ -1,15 +1,15 @@
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
 import { signOut, useAuth } from "../../src/auth";
 import { restorePurchases, storeAvailable, supportId } from "../../src/billing";
-import { Banner, Divider, formatBytes, Row, SwitchRow } from "../../src/components";
+import { Banner, formatBytes, Row, SwitchRow, TabHeader } from "../../src/components";
 import { useDownloads } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { usePrefs } from "../../src/prefs";
-import { theme } from "../../src/theme";
-import { Body, Button, Card, H2, s, Sub } from "../../src/ui";
+import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { Button, s, Sub } from "../../src/ui";
 
 /**
  * M01 マイページ: account, purchases (restore/sync), settings, downloads, support & legal, 退会.
@@ -46,18 +46,30 @@ export default function Me() {
   }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={[s.pad, { paddingBottom: theme.space(6) }]}>
-      <Card>
-        <H2>アカウント</H2>
-        {!ready ? <Sub>確認中…</Sub> : signedIn ? <Body>{email ?? "ログイン中"}</Body> : <Sub>ログインすると購入した作品をどの端末でも聴けます。</Sub>}
-        {signedIn ? null : <Button label="ログイン / 新規登録" onPress={() => router.push("/login")} />}
-      </Card>
+    <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
+      <TabHeader title="マイページ" />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
+        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: signedIn ? theme.accent : theme.elevated, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants">
+          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontSize: 26, fontWeight: "800" }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          {!ready ? <Sub>確認中…</Sub> : signedIn ? (
+            <>
+              <Text style={[s.body, { fontWeight: "800", fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
+              <Sub>ログイン中</Sub>
+            </>
+          ) : (
+            <Sub>ログインすると購入した作品をどの端末でも聴けます。</Sub>
+          )}
+        </View>
+      </View>
+      {ready && !signedIn ? <Button label="ログイン / 新規登録" onPress={() => router.push("/login")} /> : null}
 
       {signedIn ? (
-        <Card>
-          <H2>購入</H2>
+        <Section title="購入">
           <Row
             label={restoring ? "確認中…" : "購入の復元"}
+            icon="refresh-circle-outline"
             detail="購入した作品が表示されない時に"
             disabled={restoring || !storeAvailable}
             onPress={() => void restore()}
@@ -65,27 +77,21 @@ export default function Me() {
           {!storeAvailable ? <Sub>この環境ではストア決済を利用できません。</Sub> : null}
           {restoreMsg ? <Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner> : null}
           <Sub>別のApple ID / Googleアカウントで購入した作品は復元できません。</Sub>
-        </Card>
+        </Section>
       ) : null}
 
-      <Card>
-        <H2>再生とダウンロード</H2>
-        <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} disabled={!signedIn} />
-        <Divider />
+      <Section title="再生とダウンロード">
+        <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} disabled={!signedIn} icon="download-outline" />
         <SwitchRow label="Wi-Fi接続時のみダウンロード" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
-      </Card>
+      </Section>
 
-      <Card>
-        <H2>サポート・規約</H2>
-        <Row label="お問い合わせ" onPress={() => router.push("/legal/contact")} />
-        <Divider />
-        <Row label="利用規約" onPress={() => router.push("/legal/terms")} />
-        <Divider />
-        <Row label="プライバシーポリシー" onPress={() => router.push("/legal/privacy")} />
-        <Divider />
-        <Row label="特定商取引法に基づく表記" onPress={() => router.push("/legal/tokushoho")} />
+      <Section title="サポート・規約">
+        <Row label="お問い合わせ" icon="chatbubble-ellipses-outline" onPress={() => router.push("/legal/contact")} />
+        <Row label="利用規約" icon="document-text-outline" onPress={() => router.push("/legal/terms")} />
+        <Row label="プライバシーポリシー" icon="shield-checkmark-outline" onPress={() => router.push("/legal/privacy")} />
+        <Row label="特定商取引法に基づく表記" icon="receipt-outline" onPress={() => router.push("/legal/tokushoho")} />
         {signedIn ? <Sub>{`サポートID：${supportId(userId)}`}</Sub> : null}
-      </Card>
+      </Section>
 
       {signedIn ? (
         <View style={{ gap: theme.space(1) }}>
@@ -104,12 +110,21 @@ export default function Me() {
             }}
           />
           <Sub>ログアウトすると、この端末のダウンロードは削除されます。</Sub>
-          <Row label="退会" danger onPress={() => router.push("/account/delete")} />
+          <Row label="退会" icon="person-remove-outline" danger onPress={() => router.push("/account/delete")} />
         </View>
       ) : null}
 
       {__DEV__ ? <Row label="Phase0 PoC 画面（開発用）" onPress={() => router.push("/poc")} /> : null}
       <Sub>{`バージョン ${version}`}</Sub>
     </ScrollView>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Text style={[s.h2, { fontSize: 18, marginBottom: 4 }]} accessibilityRole="header">{title}</Text>
+      {children}
+    </View>
   );
 }

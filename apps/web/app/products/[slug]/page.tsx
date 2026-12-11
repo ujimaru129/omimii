@@ -1,9 +1,10 @@
-import { formatDuration, formatYen, KIND_LABEL } from "@mimii/domain";
+import { formatDuration, KIND_LABEL } from "@mimii/domain";
 import { loadProduct } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { Art } from "../../../src/components";
+import { ProductActions } from "../../../src/client/ProductActions";
+import { Art, tintVars } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /**
  * W01 Web商品: SEO page with preview, price and track list. The preview is the independent short
- * file. Buying on the web needs login + Stripe Checkout (sprint 4), so the CTA is disabled and says so.
+ * file. Purchase goes to the confirmation page (/purchase/:slug) and then Stripe Checkout.
  */
 export default async function ProductPage({ params }: Props) {
   const p = await load((await params).slug);
@@ -44,55 +45,56 @@ export default async function ProductPage({ params }: Props) {
   };
 
   return (
-    <main className="wrap">
+    <div style={tintVars(p.title)}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <article className="product">
-        <Art src={p.artworkUrl} alt={`${p.title}のジャケット`} />
-        <div style={{ display: "grid", gap: 16 }}>
-          <h1>{p.title}</h1>
-          <a href={`/casts/${p.cast.slug}`} style={{ color: "var(--accent)" }}>{p.cast.name}</a>
-          <p className="sub" style={{ margin: 0 }}>{`${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</p>
-          {tags.length ? <ul className="tags" aria-label="タグ">{tags.map((t) => <li key={t}>{`#${t}`}</li>)}</ul> : null}
-          {p.description ? <p style={{ margin: 0 }}>{p.description}</p> : null}
+      <section className="hero">
+        <div className="hero-in">
+          <div className="hero-art"><Art src={p.artworkUrl} alt={`${p.title}のジャケット`} seed={p.title} className="shadow" /></div>
+          <div className="hero-meta">
+            <p className="eyebrow">{KIND_LABEL[p.kind]}</p>
+            <h1>{p.title}</h1>
+            <p className="meta-line">
+              <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
+              <span className="dot" />
+              <span>{`${p.tracks.length}本`}</span>
+              <span className="dot" />
+              <span>{`合計${formatDuration(p.durationMs)}`}</span>
+            </p>
+          </div>
+        </div>
+      </section>
 
-          {p.previewUrl ? (
-            <div className="card">
-              <span>無料試聴</span>
-              <audio controls preload="none" src={p.previewUrl} aria-label={`${p.title}の試聴`} style={{ width: "100%" }} />
-            </div>
+      <div className="body-wash">
+        <ProductActions
+          product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, previewUrl: p.previewUrl, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }}
+        />
+        <main className="wrap" style={{ paddingTop: 24 }}>
+          {p.description || tags.length ? (
+            <section className="section" style={{ maxWidth: 720 }}>
+              {p.description ? <p style={{ color: "var(--sub)", fontSize: 16 }}>{p.description}</p> : null}
+              {tags.length ? <ul className="chips" aria-label="タグ">{tags.map((t) => <li key={t}>{`#${t}`}</li>)}</ul> : null}
+            </section>
           ) : null}
 
-          <div className="card">
-            {p.webPrice ? (
-              <p style={{ margin: 0 }}>
-                <span className="price">{formatYen(p.webPrice.amount)}</span> <span className="sub">（税込）</span>
-              </p>
-            ) : null}
-            {p.purchasable ? (
-              <>
-                <span className="btn" role="button" aria-disabled="true">購入（準備中）</span>
-                <span className="sub">Web での購入（ログイン・Stripe 決済）は準備中です。購入した作品はアプリと同じアカウントで再生できるようになります。</span>
-              </>
-            ) : (
-              <span className="btn" role="button" aria-disabled="true">現在販売していません</span>
-            )}
-            {p.kind === "story" ? <span className="sub">セットの収録内容は発売時に確定し、後から変わりません。単品をお持ちの場合も差額の精算はありません。</span> : null}
-          </div>
-
-          <section className="card" aria-labelledby="tracks">
-            <h2 id="tracks" style={{ fontSize: 16 }}>収録内容</h2>
-            <ol className="tracks">
-              {p.tracks.map((t) => (
-                <li key={t.id}>
-                  <span className="sub">{t.position}</span>
-                  <span>{t.title}</span>
-                  <span className="sub">{formatDuration(t.durationMs)}</span>
-                </li>
-              ))}
-            </ol>
+          <section className="section" aria-labelledby="tracks">
+            <h2 id="tracks">収録内容</h2>
+            <div>
+              <div className="track-head" aria-hidden="true"><span style={{ textAlign: "right" }}>#</span><span>タイトル</span><span /><span>時間</span></div>
+              <ol className="tracks">
+                {p.tracks.map((t) => (
+                  <li key={t.id} className="track">
+                    <span className="n">{t.position}</span>
+                    <span className="ti"><b>{t.title}</b><span className="sub">{t.tags.map((x) => `#${x}`).join(" ")}</span></span>
+                    <span />
+                    <span className="d">{formatDuration(t.durationMs)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            {p.kind === "story" ? <p className="sub">セットの収録内容は発売時に確定し、後から変わりません。単品をお持ちの場合も差額の精算はありません。</p> : null}
           </section>
-        </div>
-      </article>
-    </main>
+        </main>
+      </div>
+    </div>
   );
 }

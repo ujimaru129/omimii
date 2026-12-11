@@ -48,7 +48,7 @@ const supabase = useSupabase
   ? new AuthClient({
       url: `${config.supabaseUrl}/auth/v1`,
       headers: { apikey: config.supabaseAnonKey, authorization: `Bearer ${config.supabaseAnonKey}` },
-      storageKey: "omimii-auth",
+      storageKey: "app-auth", // brand-neutral (CLAUDE.md)
       // Secure storage is native-only; the web build is used for UI preview, which does not use Supabase.
       ...(Platform.OS === "web" ? {} : { storage: secureStorage }),
       autoRefreshToken: true,

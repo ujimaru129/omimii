@@ -4,6 +4,7 @@ import {
   CheckoutRequest,
   MediaLicenseRequest,
   MediaTicketRequest,
+  type OrderStatusResponse,
   type ProductDetail,
   ProgressRequest,
   signMediaTicket,
@@ -11,7 +12,7 @@ import {
 } from "@mimii/domain";
 import { z } from "zod";
 import { optionalUser, requireStaff, requireUser, type JwtVerifier } from "./auth";
-import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat } from "./billing/service";
+import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat, verifyStripeSession } from "./billing/service";
 import { checkRevenueCatAuthorization, RevenueCatWebhookBody } from "./billing/revenuecat";
 import { AppError } from "./errors";
 import { handle, json, readJson, type Handler } from "./http";
@@ -236,6 +237,49 @@ export function checkout(deps: ApiDeps): Handler {
     );
     return json({ url: session.url, orderId: o.order_id });
   }, deps.log);
+}
+
+type OrderRow = { id: string; state: string; provider: string; provider_session_id: string | null; amount_minor: string | null; product_id: string; slug: string; title: string };
+const ORDER_SQL = `select o.id, o.state, o.provider, o.provider_session_id, o.amount_minor, p.id as product_id, p.slug, p.title
+  from public.orders o join public.products p on p.id = o.product_id
+ where o.id = $1 and o.user_id = $2 and o.environment = $3`;
+const ORDER_STATUS: Record<string, OrderStatusResponse["status"]> = {
+  created: "pending", pending: "pending", paid: "paid", partially_refunded: "paid",
+  failed: "closed", canceled: "closed", refunded: "refunded", revoked: "refunded",
+};
+
+/**
+ * Web purchase confirmation (B02 for Stripe): the success page polls this. Only the buyer can read
+ * the order. While it is open, process webhooks that already arrived, then ask Stripe directly
+ * (verifyStripeSession re-reads the session server-side). Nothing here trusts the redirect itself.
+ */
+export function getOrder(deps: ApiDeps): (req: Request, orderId: string) => Promise<Response> {
+  return (req, orderId) =>
+    handle(async () => {
+      const user = await requireUser(req, deps.verifyJwt);
+      if (!uuid.safeParse(orderId).success) throw new AppError("not_found", "order not found");
+      const read = async () => (await deps.db.query<OrderRow>(ORDER_SQL, [orderId, user.id, deps.environment])).rows[0];
+      let o = await read();
+      if (!o) throw new AppError("not_found", "order not found");
+      if (ORDER_STATUS[o.state] === "pending" && o.provider === "stripe" && o.provider_session_id) {
+        await drainBillingInbox(deps, 10);
+        o = (await read()) ?? o;
+        if (ORDER_STATUS[o.state] === "pending" && o.provider_session_id) {
+          try {
+            await verifyStripeSession(deps, deps.environment, o.provider_session_id);
+            o = (await read()) ?? o;
+          } catch (e) {
+            deps.log?.("order poll: stripe verification failed", { orderId, error: (e as Error).message });
+          }
+        }
+      }
+      return json({
+        orderId: o.id,
+        status: ORDER_STATUS[o.state] ?? "pending",
+        product: { id: o.product_id, slug: o.slug, title: o.title },
+        amount: o.amount_minor == null ? null : Number(o.amount_minor),
+      } satisfies OrderStatusResponse);
+    }, deps.log)(req);
 }
 
 // ------------------------------------------------------------------------------------- account

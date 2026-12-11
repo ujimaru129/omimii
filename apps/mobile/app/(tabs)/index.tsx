@@ -1,53 +1,85 @@
-import { type CastSummary, type CatalogItem, formatClock, type LibraryItem } from "@mimii/domain";
+import { type CastSummary, type CatalogItem, formatClock, type LibraryItem, type ProductKind } from "@mimii/domain";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { ProgressBar } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
-import { theme } from "../../src/theme";
-import { Artwork, H1, H2, ProductTile, s, StateView, Sub } from "../../src/ui";
+import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { Artwork, Chip, ProductRow, ProductTile, s, StateView, Sub } from "../../src/ui";
 
 /**
- * H01 ホーム: 続きから聴く（ログイン時・途中まで聴いた作品） / 新着 / 10分 / 睡眠（公開中の作品がある時だけ） / キャスト.
- * 特集 needs editorial curation from the CMS and is added with sprint 2.
+ * H01 ホーム: 時間帯のあいさつ / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / キャスト.
+ * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
+type HomeKind = Exclude<ProductKind, "premium">;
+const FILTERS: { value: HomeKind | null; label: string }[] = [
+  { value: null, label: "すべて" },
+  { value: "short", label: "10分" },
+  { value: "story", label: "セット" },
+  { value: "sleep", label: "睡眠" },
+];
+
+function greeting(d = new Date()): string {
+  const h = d.getHours();
+  if (h < 4) return "こんばんは";
+  if (h < 11) return "おはようございます";
+  if (h < 18) return "こんにちは";
+  return "こんばんは";
+}
+
 export default function Home() {
+  const insets = useSafeAreaInsets();
+  const [filter, setFilter] = useState<HomeKind | null>(null);
   const data = useAsync(async () => {
-    const [latest, short, sleep, casts] = await Promise.all([
+    const [latest, short, story, sleep, casts] = await Promise.all([
       api.catalog({ limit: 10 }),
       api.catalog({ kind: "short", limit: 10 }),
+      api.catalog({ kind: "story", limit: 10 }),
       api.catalog({ kind: "sleep", limit: 10 }),
       api.casts(),
     ]);
-    return { latest: latest.items, short: short.items, sleep: sleep.items, casts: casts.items };
+    return { latest: latest.items, short: short.items, story: story.items, sleep: sleep.items, casts: casts.items };
   }, []);
   const brand = String(Constants.expoConfig?.extra?.brandName ?? "");
   const tagline = String(Constants.expoConfig?.extra?.tagline ?? "");
   const d = data.data;
   const nothing = d && !d.latest.length && !d.casts.length;
+  const filtered = d && filter ? d[filter] : null;
 
   return (
     <ScrollView
       style={s.screen}
-      contentContainerStyle={[s.pad, { gap: theme.space(3) }]}
+      contentContainerStyle={{ paddingTop: insets.top + theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}
       refreshControl={<RefreshControl refreshing={data.loading && Boolean(d)} onRefresh={data.reload} tintColor={theme.accent} />}
     >
-      <View style={{ gap: 4 }}>
-        <H1>{brand}</H1>
-        {tagline ? <Sub>{tagline}</Sub> : null}
+      <View style={{ paddingHorizontal: theme.space(2), gap: theme.space(1.5) }}>
+        <View style={{ gap: 2 }}>
+          <Text style={[s.sub, { fontWeight: "800", color: theme.accent, letterSpacing: 0.5 }]}>{brand}</Text>
+          <Text style={s.h1} accessibilityRole="header">{greeting()}</Text>
+          {tagline ? <Sub>{tagline}</Sub> : null}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityRole="radiogroup" accessibilityLabel="種類">
+          {FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />)}
+        </ScrollView>
       </View>
       {!d ? <StateView loading={data.loading} error={data.error} onRetry={data.reload} /> : null}
       {nothing ? <StateView empty="公開中の作品はまだありません。" /> : null}
-      {d ? (
+      {filtered ? (
+        <View style={{ paddingHorizontal: theme.space(2) }}>
+          {filtered.length ? filtered.map((item) => <ProductRow key={item.id} item={item} onPress={() => router.push(`/product/${item.id}`)} />) : <StateView empty="この種類の作品はまだありません。" />}
+        </View>
+      ) : d ? (
         <>
-          <ContinueShelf />
+          <ContinueGrid />
           <Shelf title="新着" items={d.latest} />
           <Shelf title="10分で聴ける" items={d.short} />
-          {d.sleep.length ? <Shelf title="睡眠" items={d.sleep} /> : null}
+          <Shelf title="まとめて聴けるセット" items={d.story} />
+          <Shelf title="眠る前に" items={d.sleep} />
           {d.casts.length ? <Casts casts={d.casts} /> : null}
         </>
       ) : null}
@@ -55,17 +87,21 @@ export default function Home() {
   );
 }
 
+function SectionTitle({ title }: { title: string }) {
+  return <Text style={[s.h2, { paddingHorizontal: theme.space(2) }]} accessibilityRole="header">{title}</Text>;
+}
+
 function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
   if (!items.length) return null;
   return (
-    <View style={{ gap: theme.space(1) }}>
-      <H2>{title}</H2>
+    <View style={{ gap: theme.space(1.5) }}>
+      <SectionTitle title={title} />
       <FlatList
         horizontal
         data={items}
         keyExtractor={(i) => i.id}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(2) }}
+        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2) }}
         renderItem={({ item }) => <ProductTile item={item} onPress={() => router.push(`/product/${item.id}`)} />}
       />
     </View>
@@ -74,23 +110,24 @@ function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
 
 function Casts({ casts }: { casts: CastSummary[] }) {
   return (
-    <View style={{ gap: theme.space(1) }}>
-      <H2>キャスト</H2>
+    <View style={{ gap: theme.space(1.5) }}>
+      <SectionTitle title="キャスト" />
       <FlatList
         horizontal
         data={casts}
         keyExtractor={(c) => c.slug}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(2) }}
+        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2) }}
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${item.name}、作品${item.productCount}件`}
             onPress={() => router.push(`/cast/${item.slug}`)}
-            style={{ width: 96, alignItems: "center", gap: 6 }}
+            style={({ pressed }) => ({ width: 120, alignItems: "center", gap: 8, opacity: pressed ? 0.7 : 1 })}
           >
-            <Artwork uri={item.imageUrl} size={96} label="" seed={item.name} />
-            <Text style={[s.sub, { color: theme.text }]} numberOfLines={1}>{item.name}</Text>
+            <Artwork uri={item.imageUrl} size={120} label="" seed={item.name} round style={s.shadow} />
+            <Text style={s.tileTitle} numberOfLines={1}>{item.name}</Text>
+            <Text style={[s.sub, { marginTop: -6 }]}>キャスト</Text>
           </Pressable>
         )}
       />
@@ -98,14 +135,14 @@ function Casts({ casts }: { casts: CastSummary[] }) {
   );
 }
 
-/** Tracks stopped part-way, most recently played first. Tapping resumes in the mini player. */
-function ContinueShelf() {
+/** Tracks stopped part-way, most recently played first, as a compact 2-column grid. Tap resumes. */
+function ContinueGrid() {
   const { signedIn } = useAuth();
   const player = usePlayer();
   const data = useAsync(async () => {
     if (!signedIn) return [];
     const r = await api.library({ sort: "played", limit: 20 });
-    return r.items.filter((i) => i.grant === "active" && i.positionMs && i.positionMs < i.durationMs - 5000).slice(0, 10);
+    return r.items.filter((i) => i.grant === "active" && i.positionMs && i.positionMs < i.durationMs - 5000).slice(0, 6);
   }, [signedIn]);
   useFocusEffect(useCallback(() => data.reload(), [data.reload]));
   const items = data.data ?? [];
@@ -115,31 +152,27 @@ function ContinueShelf() {
     player.playQueue([{ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs }], 0, i.positionMs ?? undefined);
 
   return (
-    <View style={{ gap: theme.space(1) }}>
-      <H2>続きから聴く</H2>
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={(i) => i.trackId}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(1.5) }}
-        renderItem={({ item }) => (
+    <View style={{ gap: theme.space(1.5) }}>
+      <SectionTitle title="続きから聴く" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1), paddingHorizontal: theme.space(2) }}>
+        {items.map((item) => (
           <Pressable
+            key={item.trackId}
             accessibilityRole="button"
             accessibilityLabel={`${item.title}、${item.cast.name}、${formatClock((item.positionMs ?? 0) / 1000)}から再生`}
             onPress={() => play(item)}
-            style={({ pressed }) => ({ width: 300, flexDirection: "row", gap: theme.space(1.5), alignItems: "center", backgroundColor: theme.card, borderRadius: theme.radius, padding: theme.space(1.5), opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ width: "48.6%", flexGrow: 1, height: 56, flexDirection: "row", alignItems: "center", backgroundColor: theme.elevated, borderRadius: 6, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}
           >
-            <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.body} numberOfLines={1}>{item.title}</Text>
-              <Sub numberOfLines={1}>{`${item.cast.name}・${formatClock((item.positionMs ?? 0) / 1000)}から`}</Sub>
-              <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={3} />
+            <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} style={{ borderRadius: 0 }} />
+            <View style={{ flex: 1, paddingHorizontal: 8 }}>
+              <Text style={{ color: theme.text, fontSize: 13, fontWeight: "700" }} numberOfLines={2}>{item.title}</Text>
             </View>
-            <Text style={{ color: theme.accent, fontSize: 18 }} importantForAccessibility="no">▶</Text>
+            <View style={{ position: "absolute", left: 56, right: 0, bottom: 0 }}>
+              <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} />
+            </View>
           </Pressable>
-        )}
-      />
+        ))}
+      </View>
     </View>
   );
 }

@@ -1,15 +1,26 @@
-/** Design tokens (SPEC 3): dark, generous spacing, 8pt grid, 44pt/48dp minimum tap targets. */
+/**
+ * Design tokens (SPEC 3). Near-black canvas, bold type, pill buttons, color washes taken from the
+ * artwork tint (see @mimii/domain artTint), 8pt grid, 44pt/48dp minimum tap targets.
+ * Shared in spirit with apps/web/app/globals.css.
+ */
 export const theme = {
-  bg: "#14131C",
-  card: "#211F2C",
-  text: "#F4F1FA",
-  sub: "#BBB5C8",
-  accent: "#D9C4F1",
-  onAccent: "#14131C",
-  error: "#FFB4AB",
-  border: "#34313F",
-  radius: 16,
+  bg: "#0B0B10",
+  card: "#18181F",
+  elevated: "#24242D",
+  text: "#FFFFFF",
+  sub: "#A9A9B8",
+  muted: "#6E6E7A",
+  accent: "#B9A0FF",
+  onAccent: "#0B0B10",
+  error: "#FF8F86",
+  warnBg: "#3A1F24",
+  border: "#2B2B36",
+  radius: 8,
+  radiusLg: 14,
   minTap: 48,
   space: (n: number) => n * 8,
-  font: { h1: 24, h2: 20, body: 16, small: 13 },
+  font: { display: 30, h1: 26, h2: 21, body: 15, small: 13, tiny: 11 },
 } as const;
+
+/** Tab screens scroll under the floating mini player + tab bar; pad their content by this much. */
+export const TAB_SCREEN_BOTTOM = 170;

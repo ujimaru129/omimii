@@ -126,7 +126,14 @@ describe("casts", () => {
     const body = await res.json();
     const mine = body.items.find((c: { slug: string }) => c.slug === castSlug);
     expect(mine).toEqual({ slug: castSlug, name: `ITキャスト${run}`, imageUrl: null, productCount: 4 });
-    expect(body.items.find((c: { slug: string }) => c.slug === "test-cast-01").imageUrl).toMatch(/^https:/);
+    // Once approved, the same image is shown.
+    await db.query("update casts set image_approved = true where id = $1", [castId]);
+    try {
+      const again = await (await listCasts(makeDeps().deps)(get("/v1/casts"))).json();
+      expect(again.items.find((c: { slug: string }) => c.slug === castSlug).imageUrl).toBe("https://img.test/x.png");
+    } finally {
+      await db.query("update casts set image_approved = false where id = $1", [castId]);
+    }
   });
 
   it("GET /v1/casts/:slug returns profile and on-sale products; follow state needs a token", async () => {
@@ -148,7 +155,8 @@ describe("product detail by slug (W01)", () => {
     const { deps } = makeDeps();
     const bySlug = await (await getProduct(deps)(get("/x"), "story-2")).json();
     expect(bySlug.id).toBe(SEED.story(2));
-    expect(bySlug.artworkUrl).toMatch(/^https:/);
+    // Seed artwork is unset until approved images exist (placeholder art is drawn by the clients).
+    expect(bySlug.artworkUrl).toBeNull();
     expect((await getProduct(deps)(get("/x"), `it-g-${run}`)).status).toBe(404);
     expect((await getProduct(deps)(get("/x"), "Bad Slug")).status).toBe(404);
   });

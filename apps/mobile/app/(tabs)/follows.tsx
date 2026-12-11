@@ -5,7 +5,8 @@ import { FlatList, Pressable, Switch, Text, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { errorMessage, useAsync } from "../../src/hooks";
-import { theme } from "../../src/theme";
+import { TabHeader } from "../../src/components";
+import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -27,7 +28,14 @@ export default function Follows() {
   );
 
   if (!ready) return <StateView loading />;
-  if (!signedIn) return <View style={s.screen}><LoginPrompt message="ログインすると好きなキャストを推し登録できます。" onLogin={() => router.push("/login")} /></View>;
+  if (!signedIn) {
+    return (
+      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+        <TabHeader title="推し" />
+        <LoginPrompt message="ログインすると好きなキャストを推し登録できます。" onLogin={() => router.push("/login")} />
+      </View>
+    );
+  }
 
   async function setNotify(f: FollowItem, notify: boolean) {
     const prev = list;
@@ -44,16 +52,25 @@ export default function Follows() {
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={s.pad}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(0.5) }}
       data={list}
       keyExtractor={(f) => f.castId}
-      ListHeaderComponent={error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : undefined}
+      ListHeaderComponent={
+        <TabHeader title="推し">
+          <Sub>新作のお知らせ配信は準備中です。設定だけ先に保存できます。</Sub>
+          {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
+          <View style={{ height: theme.space(1) }} />
+        </TabHeader>
+      }
       ListEmptyComponent={<StateView loading={data.loading} error={data.error} onRetry={data.reload} empty="推し登録したキャストはまだいません。キャストのページから登録できます。" />}
       renderItem={({ item }) => (
         <View style={s.row}>
           <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
-            <Artwork uri={item.imageUrl} size={56} label="" seed={item.name} />
-            <Text style={s.body} numberOfLines={1}>{item.name}</Text>
+            <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
+            <View style={{ flex: 1 }}>
+              <Text style={[s.body, { fontWeight: "800" }]} numberOfLines={1}>{item.name}</Text>
+              <Sub>キャスト</Sub>
+            </View>
           </Pressable>
           <View style={{ alignItems: "center" }}>
             <Switch
@@ -61,8 +78,10 @@ export default function Follows() {
               onValueChange={(v) => void setNotify(item, v)}
               accessibilityLabel={`${item.name}の新作のお知らせ`}
               trackColor={{ true: theme.accent, false: theme.border }}
+              thumbColor={item.notify ? theme.onAccent : theme.sub}
+              {...({ activeThumbColor: theme.onAccent } as object)}
             />
-            <Sub>お知らせ（準備中）</Sub>
+            <Text style={{ color: theme.muted, fontSize: theme.font.tiny }}>お知らせ</Text>
           </View>
         </View>
       )}

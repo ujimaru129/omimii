@@ -106,12 +106,12 @@ function EntryRow({ entry }: { entry: DownloadEntry }) {
         <Text style={[s.sub, warn ? { color: theme.error } : null]} numberOfLines={2}>{detail}</Text>
       </View>
       {entry.status === "downloading" ? (
-        <IconButton glyph="✕" label={`${entry.title}のダウンロードを中止`} onPress={() => downloads.cancel(entry.trackId)} />
+        <IconButton icon="close" label={`${entry.title}のダウンロードを中止`} onPress={() => downloads.cancel(entry.trackId)} />
       ) : entry.status === "failed" ? (
-        <IconButton glyph="⟳" label={`${entry.title}を再試行`} onPress={() => void downloads.start(entry)} />
+        <IconButton icon="refresh" label={`${entry.title}を再試行`} onPress={() => void downloads.start(entry)} />
       ) : (
         <IconButton
-          glyph="▶"
+          icon="play-circle"
           label={`${entry.title}を再生`}
           disabled={Boolean(license && !license.ok)}
           onPress={() => player.playQueue([{ trackId: entry.trackId, title: entry.title, castName: entry.castName, artworkUrl: null, durationMs: entry.durationMs }], 0)}
@@ -119,7 +119,7 @@ function EntryRow({ entry }: { entry: DownloadEntry }) {
       )}
       {entry.status !== "downloading" ? (
         <IconButton
-          glyph="🗑"
+          icon="trash-outline"
           label={`${entry.title}を削除`}
           onPress={() => confirm("削除しますか？", `「${entry.title}」を端末から削除します。`, "削除", () => void downloads.remove(entry.trackId))}
         />

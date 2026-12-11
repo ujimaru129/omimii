@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { billingSync, checkout, drainBillingInbox, revenueCatWebhook, stripeWebhook } from "../src/index";
+import { billingSync, checkout, drainBillingInbox, getOrder, revenueCatWebhook, stripeWebhook } from "../src/index";
 import { activeTracks, db, makeDeps, newUser, post, rcEvent, SEED, tokenFor } from "./helpers";
 
 const AUTH = { authorization: "Bearer test-webhook-secret" };
@@ -230,5 +230,48 @@ describe("web purchases via Stripe", () => {
     await stripePaid(ctx, v, SEED.short(5, 4));
     const again = await checkout(ctx.deps)(post("/v1/checkout", { productId: SEED.short(5, 4), idempotencyKey: "idem-again-" + v }, { authorization: `Bearer ${await tokenFor(v)}` }));
     expect(again.status).toBe(409);
+  });
+
+  it("order status: buyer only; a late webhook is covered by asking Stripe; redirect alone grants nothing", async () => {
+    const ctx = makeDeps();
+    const u = await newUser();
+    const tok = await tokenFor(u);
+    const res = await checkout(ctx.deps)(post("/v1/checkout", { productId: SEED.short(2, 3), idempotencyKey: "idem-status-" + u }, { authorization: `Bearer ${tok}` }));
+    const { orderId } = await res.json();
+    const status = async (token: string, id = orderId) => getOrder(ctx.deps)(new Request(`https://api.test/v1/orders/${id}`, { headers: { authorization: `Bearer ${token}` } }), id);
+
+    // Customer returned from Checkout but Stripe has not been paid: still pending, nothing granted.
+    let r = await status(tok);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ orderId, status: "pending", product: { id: SEED.short(2, 3) } });
+    expect(await activeTracks(u)).toEqual([]);
+
+    // Another user cannot see it; unknown ids are 404 too.
+    expect((await status(await tokenFor(await newUser()))).status).toBe(404);
+    expect((await status(tok, "not-a-uuid")).status).toBe(404);
+
+    // Paid at Stripe, webhook not delivered yet: the poll verifies the session server-side.
+    const sessionId = [...ctx.stripe.sessions.values()].find((s) => s.orderId === orderId)!.id;
+    const amount = Number((await db.query("select amount_minor from orders where id = $1", [orderId])).rows[0].amount_minor);
+    ctx.stripe.sessions.set(sessionId, { ...ctx.stripe.sessions.get(sessionId)!, paymentStatus: "paid", status: "complete", userId: u, amountTotal: amount, paymentIntentId: `pi_${randomUUID()}` });
+    r = await status(tok);
+    expect(await r.json()).toMatchObject({ status: "paid", amount });
+    expect(await activeTracks(u)).toEqual([SEED.track(2, 3)]);
+
+    // The late webhook then arrives: idempotent, still exactly one grant.
+    await stripeWebhook(ctx.deps)(post("/x", { id: `evt_${randomUUID()}`, type: "checkout.session.completed", livemode: false, created: 1, data: { object: { id: sessionId, payment_status: "paid", metadata: { order_id: orderId } } } }, { "stripe-signature": "valid" }));
+    await drainBillingInbox(ctx.deps);
+    expect(await activeTracks(u)).toEqual([SEED.track(2, 3)]);
+  });
+
+  it("order status: expired checkout reads as closed", async () => {
+    const ctx = makeDeps();
+    const u = await newUser();
+    const tok = await tokenFor(u);
+    const { orderId } = await (await checkout(ctx.deps)(post("/v1/checkout", { productId: SEED.short(2, 4), idempotencyKey: "idem-closed-" + u }, { authorization: `Bearer ${tok}` }))).json();
+    await stripeWebhook(ctx.deps)(post("/x", { id: `evt_${randomUUID()}`, type: "checkout.session.expired", livemode: false, created: 1, data: { object: { id: "cs", metadata: { order_id: orderId } } } }, { "stripe-signature": "valid" }));
+    const r = await getOrder(ctx.deps)(new Request(`https://api.test/v1/orders/${orderId}`, { headers: { authorization: `Bearer ${tok}` } }), orderId);
+    expect(await r.json()).toMatchObject({ status: "closed" });
+    expect(await activeTracks(u)).toEqual([]);
   });
 });
