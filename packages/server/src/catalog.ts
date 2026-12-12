@@ -92,6 +92,7 @@ const CATALOG_SQL = `
      where p.status = 'published' and p.published_at is not null
        and (p.sale_starts_at is null or p.sale_starts_at <= now())
        and (p.sale_end_at is null or p.sale_end_at > now())
+       and public.cast_sales_permitted(p.cast_id) -- contract ended: new sales stop (playback is separate)
        and agg.track_count > 0
   ) x
   where ($1::text is null or x.kind = $1)
@@ -182,8 +183,7 @@ export async function queryCasts(db: Db): Promise<CastSummary[]> {
   const r = await db.query<{ slug: string; name: string; image_url: string | null; image_approved: boolean; product_count: number }>(
     `select c.slug, c.name, c.image_url, c.image_approved,
             (select count(*)::int from public.products p
-              where p.cast_id = c.id and p.status = 'published'
-                and (p.sale_end_at is null or p.sale_end_at > now())) as product_count
+              where p.cast_id = c.id and public.product_on_sale(p.id)) as product_count
        from public.casts c where c.published order by c.created_at, c.slug limit 100`,
   );
   return r.rows.map((c) => ({ slug: c.slug, name: c.name, imageUrl: castImage(c), productCount: c.product_count }));

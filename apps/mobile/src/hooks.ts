@@ -14,6 +14,10 @@ export function errorMessage(e: unknown): string {
     if (e.status === 401) return "ログインが必要です。";
     if (e.status === 404) return "見つかりませんでした。販売が終了した可能性があります。";
     if (e.status === 429) return "混み合っています。少し待ってから再試行してください。";
+    if (e.reason === "device_limit") return "ダウンロードできる端末の上限（5 台）に達しています。使っていない端末のダウンロードを削除してから再試行してください。";
+    if (e.reason === "stale_asset") return "音源が更新されました。もう一度ダウンロードしてください。";
+    if (e.reason === "already_owned") return "すでに購入済みです。ライブラリから再生できます。";
+    if (e.reason === "not_for_sale") return "現在この作品は販売していません。";
     return `エラーが発生しました（${e.code}${e.requestId ? ` / ${e.requestId}` : ""}）。再試行してください。`;
   }
   return "エラーが発生しました。再試行してください。";

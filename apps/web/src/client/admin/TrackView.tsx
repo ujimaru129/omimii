@@ -3,7 +3,7 @@ import type { AdminAsset, AdminJob, AdminTrack } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { ImageField } from "./ImageField";
 import { inspectMaster, type MasterCheck, putSigned, sha256OfFile } from "./upload";
-import { adm, fmtBytes, fmtDate, fmtDur, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast } from "./ui";
+import { adm, fmtBytes, fmtDate, fmtDur, hasRole, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const busyJobs = (t: AdminTrack) => t.jobs.some((j) => j.state === "queued" || j.state === "processing") || t.assets.some((a) => a.state === "uploading" || a.state === "queued");
 
@@ -16,6 +16,7 @@ export function TrackView({ id }: { id: string }) {
     <>
       <PageHead title={t.title} crumbs={[{ href: "/admin/casts", label: "キャスト" }, { href: `/admin/casts/${t.castId}`, label: t.castName }]}>
         <Status s={t.status} />
+        {t.playbackBlocked ? <Status s="blocked" label="再生停止中" /> : null}
         <span className="sub">{fmtDur(t.durationMs)}</span>
       </PageHead>
       {t.products.length ? (
@@ -24,7 +25,12 @@ export function TrackView({ id }: { id: string }) {
 
       <div className="cols">
         <div className="stack">
-          <Upload trackId={id} onDone={reload} />
+          {t.contentLocked ? (
+            <section className="panel" aria-labelledby="upload">
+              <h2 id="upload">収録マスターをアップロード</h2>
+              <p className="note">審査中・販売中（または販売停止）の作品に入っているため、音源を差し替えられません。購入者が審査前の音声を聴くことになるためです。差し替えるときは、作品を編集して下書きに戻してから行い、再度 QC・承認・公開します。</p>
+            </section>
+          ) : <Upload trackId={id} onDone={reload} />}
           <section className="panel" aria-labelledby="versions">
             <h2 id="versions">音源の版と QC</h2>
             {versions.length === 0 ? <p className="empty">まだ音源がありません。</p> : versions.map((v) => (
@@ -35,6 +41,7 @@ export function TrackView({ id }: { id: string }) {
         <div className="stack">
           <Meta t={t} locked={locked} onSaved={reload} />
           <section className="panel"><h2>ジャケット画像</h2><ImageField target="track" id={id} url={t.artworkUrl} approved={t.artworkApproved} onChanged={reload} /></section>
+          {t.products.some((p) => p.status === "published" || p.status === "delisted") || t.playbackBlocked ? <Playback t={t} onChanged={reload} /> : null}
         </div>
       </div>
     </>
@@ -220,6 +227,52 @@ function Meta({ t, locked, onSaved }: { t: AdminTrack; locked: boolean; onSaved:
           <div className="btn-row"><button className="btn ghost">保存</button></div>
         </fieldset>
       </form>
+      {toast.node}
+    </section>
+  );
+}
+
+/**
+ * Stopping playback for people who already bought the track (SPEC 7). Separate from delisting and
+ * admin-only on the server; the form is hidden from other roles only for convenience.
+ */
+function Playback({ t, onChanged }: { t: AdminTrack; onChanged: () => Promise<void> }) {
+  const me = useMe();
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [text, setText] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const isAdmin = hasRole(me, "admin");
+  const done = async () => { setText(""); setConfirmed(false); await onChanged(); };
+  return (
+    <section className="panel" aria-labelledby="playback">
+      <h2 id="playback">購入者の再生</h2>
+      {t.playbackBlocked ? (
+        <>
+          <p className="note warn"><b>再生を停止しています。</b>購入済みの人もストリーミング・ダウンロードとも再生できません（ライブラリには「再生停止」と表示）。</p>
+          <p className="sub">根拠：{t.playbackBlockedReason}</p>
+        </>
+      ) : (
+        <p className="sub">購入済みの人は再生できます。販売停止をしても再生は止まりません。再生を止めるのは、法的・契約上の根拠がある場合だけです（管理者のみ）。</p>
+      )}
+      {!isAdmin ? <p className="hint">再生の停止・再開は管理者が行います。</p> : t.playbackBlocked ? (
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void run("unblock", async () => { await adm("POST", `tracks/${t.id}/playback-unblock`, { note: text }); await done(); }, "再生を再開しました"); }}>
+          <div className="field">
+            <label htmlFor="pb-note">再開する理由（操作ログに残ります）</label>
+            <input id="pb-note" className="input sm" required minLength={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+          <button className="btn ghost" disabled={busy != null || text.trim().length < 3}>再生を再開する</button>
+        </form>
+      ) : (
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void run("block", async () => { await adm("POST", `tracks/${t.id}/playback-block`, { basis: text }); await done(); }, "再生を停止しました"); }}>
+          <div className="field">
+            <label htmlFor="pb-basis">法的・契約上の根拠（10 文字以上、操作ログに残ります）</label>
+            <textarea id="pb-basis" className="input sm" rows={3} required minLength={10} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="例：権利者からの差止請求（2026-12-01 受領、法務確認済み）" />
+          </div>
+          <label className="confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> 購入済みのすべての人が再生できなくなることを確認しました</label>
+          <button className="btn danger" disabled={busy != null || text.trim().length < 10 || !confirmed}>購入者の再生を停止する</button>
+        </form>
+      )}
       {toast.node}
     </section>
   );

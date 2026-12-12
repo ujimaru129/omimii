@@ -76,6 +76,10 @@ export const AdminMasterComplete = z.object({
   previewSeconds: z.int().min(30).max(90).default(60),
 }).strict();
 
+/** Stopping playback for existing buyers (SPEC 7): admin only, with the legal/contract basis. */
+export const AdminPlaybackBlock = z.object({ basis: z.string().trim().min(10).max(1000) }).strict();
+export const AdminPlaybackUnblock = z.object({ note: z.string().trim().min(3).max(1000) }).strict();
+
 export const IMAGE_MAX_BYTES = 5 * 1024 ** 2;
 export const ImageTarget = z.enum(["cast", "track"]);
 export const AdminImageUpload = z.object({
@@ -143,6 +147,10 @@ export interface AdminTrack {
   artworkUrl: string | null;
   artworkApproved: boolean;
   playbackBlocked: boolean;
+  /** Recorded legal/contract basis while blocked. */
+  playbackBlockedReason: string | null;
+  /** In a product that is not a draft: no new master can be uploaded (buyers would hear it unreviewed). */
+  contentLocked: boolean;
   assets: AdminAsset[];
   jobs: AdminJob[];
   products: { id: string; title: string; status: ContentStatus }[];
@@ -209,6 +217,18 @@ export interface AdminOverview {
   reviewQueue: AdminProductSummary[];
   failedJobs: (AdminJob & { trackId: string; trackTitle: string })[];
   pendingQc: { assetId: string; kind: "delivery" | "preview"; trackId: string; trackTitle: string; version: number }[];
+  /**
+   * Casts with products on sale or delisted but no active contract. New sales already stopped by
+   * themselves; whether existing buyers keep playback is an admin decision (continuingAccess hints it).
+   */
+  contractEnded: {
+    castId: string;
+    castName: string;
+    endedAt: string | null;
+    continuingAccess: boolean;
+    trackCount: number;
+    blockedTrackCount: number;
+  }[];
 }
 
 export interface AdminAuditEntry {

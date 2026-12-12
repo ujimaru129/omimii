@@ -20,6 +20,26 @@ export function OverviewView() {
       </div>
       <p className="sub">売上・返金の集計はスプリント5（管理売上）で追加します。</p>
 
+      {data.contractEnded.length ? (
+        <section className="panel" aria-labelledby="contract-ended">
+          <div className="panel-head"><h2 id="contract-ended">契約が終了したキャスト</h2></div>
+          <p className="sub">有効な契約がないため、新規の販売は自動で止まっています（ストア・Web とも）。購入済みの人の再生は止まっていません。契約で既購入者への提供が認められていない場合は、根拠を確認してトラックごとに再生を停止してください。</p>
+          <table className="t">
+            <thead><tr><th>キャスト</th><th>契約終了</th><th>既購入者への提供</th><th>再生停止済み</th></tr></thead>
+            <tbody>
+              {data.contractEnded.map((c) => (
+                <tr key={c.castId}>
+                  <td><a className="title" href={`/admin/casts/${c.castId}`}>{c.castName}</a></td>
+                  <td className="num sub">{c.endedAt ? fmtDate(c.endedAt) : "契約なし"}</td>
+                  <td>{c.continuingAccess ? <Status s="ok" label="契約で継続可" /> : <Status s="ng" label="契約で継続不可・要判断" />}</td>
+                  <td className="num">{c.blockedTrackCount} / {c.trackCount} トラック</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
       <div className="cols">
         <section className="panel">
           <div className="panel-head"><h2>QC 待ち（聴いて確認）</h2></div>

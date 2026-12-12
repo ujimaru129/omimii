@@ -45,8 +45,8 @@ async function call<T>(method: string, path: string, body?: unknown, schema?: z.
     throw new ApiError(0, "network", "通信できませんでした。接続を確認して再試行してください。");
   }
   if (res.status === 204) return undefined as T;
-  const json = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; requestId: string } };
-  if (!res.ok) throw new ApiError(res.status, json.error?.code ?? "unknown", json.error?.message ?? res.statusText, json.error?.requestId);
+  const json = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; requestId: string; reason?: string } };
+  if (!res.ok) throw new ApiError(res.status, json.error?.code ?? "unknown", json.error?.message ?? res.statusText, json.error?.requestId, json.error?.reason);
   return schema ? schema.parse(json) : (json as T);
 }
 

@@ -58,6 +58,7 @@ export type LicenseState = { ok: true; remainingMs: number } | { ok: false; reas
 interface DownloadsApi {
   entries: DownloadEntry[];
   get: (trackId: string) => DownloadEntry | undefined;
+  /** Downloads the CURRENT audio version (the server decides; `meta.assetVersion` is only a hint). */
   start: (meta: DownloadMeta) => Promise<void>;
   cancel: (trackId: string) => void;
   remove: (trackId: string) => Promise<void>;
@@ -143,35 +144,55 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
     await highWater(Date.parse(lic.serverTime));
   }, []);
 
+  /**
+   * `auto` = replacing a download because a newer audio version exists (renewal said stale_asset).
+   * The previous file stays playable until its license expires, and is only replaced once the new
+   * version is fully downloaded; constraints (offline, Wi-Fi only) silently postpone it.
+   */
   const start = useCallback(
-    async (meta: DownloadMeta) => {
-      setLastError(null);
+    async (meta: DownloadMeta, opts: { auto?: boolean } = {}) => {
+      const auto = opts.auto === true;
+      if (!auto) setLastError(null);
       if (!userId) return;
-      if (!net.online) return setLastError("オフラインのためダウンロードできません。");
-      if (prefs.wifiOnlyDownloads && !net.wifi) return setLastError("Wi-Fi 接続時のみダウンロードする設定です。設定はマイページで変更できます。");
+      if (tasks.current.has(meta.trackId)) return;
+      if (!net.online) return auto ? undefined : setLastError("オフラインのためダウンロードできません。");
+      if (prefs.wifiOnlyDownloads && !net.wifi) return auto ? undefined : setLastError("Wi-Fi 接続時のみダウンロードする設定です。設定はマイページで変更できます。");
       const expected = meta.durationMs * BYTES_PER_MS;
       const free = native ? Paths.availableDiskSpace : null;
       if (free !== null && free < expected + SPACE_MARGIN) {
         return setLastError(`空き容量が不足しています（必要：約${Math.ceil((expected + SPACE_MARGIN) / 1e6)}MB）。既存のダウンロードはそのまま残っています。`);
       }
+      const prev = entriesRef.current.find((e) => e.trackId === meta.trackId && e.status === "done");
       const entry: DownloadEntry = { ...meta, status: "downloading", progress: 0, bytes: 0, error: null, licenseExpiresAt: null, createdAt: Date.now() };
       update(meta.trackId, null, entry);
+      // On failure or cancel, an earlier complete download comes back instead of being lost.
+      const restorePrev = () => {
+        if (prev) update(meta.trackId, null, prev);
+        return prev != null;
+      };
+      // Cancellable from the start (the real download task replaces this once it exists).
+      let aborted = false;
+      tasks.current.set(meta.trackId, { cancel: () => (aborted = true) });
       try {
-        const lic = await api.mediaLicense(meta.trackId, await deviceId(), meta.assetVersion);
-        await storeLicense(meta.trackId, lic);
+        // The ticket names the version the server serves now; the license is bound to that version.
+        const ticket = await api.mediaTicket(meta.trackId, "download");
+        const version = ticket.assetVersion;
+        update(meta.trackId, { assetVersion: version });
+        const lic = await api.mediaLicense(meta.trackId, await deviceId(), version);
+        if (aborted) throw new Error("cancelled");
         if (!native) {
           // Preview / web: simulate progress so the UI states can be reviewed. No file is written.
           let cancelled = false;
           tasks.current.set(meta.trackId, { cancel: () => (cancelled = true) });
           for (let p = 0.1; p <= 1.0001; p += 0.1) {
             await new Promise((r) => setTimeout(r, 180));
-            if (cancelled) return;
+            if (cancelled) throw new Error("cancelled");
             update(meta.trackId, { progress: p, bytes: Math.round(expected * p) });
           }
+          await storeLicense(meta.trackId, lic);
           update(meta.trackId, { status: "done", progress: 1, bytes: expected, licenseExpiresAt: lic.expiresAt });
           return;
         }
-        const ticket = await api.mediaTicket(meta.trackId, "download");
         const d = dir(userId);
         if (!d.exists) d.create({ intermediates: true });
         const tmp = new File(d, `${meta.trackId}.part`);
@@ -184,13 +205,26 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
         const done = await task.downloadAsync();
         sub.remove();
         if (!done) throw new Error("cancelled");
-        const final = fileFor(userId, meta);
+        const final = fileFor(userId, { trackId: meta.trackId, assetVersion: version });
         if (final.exists) final.delete();
         done.move(final);
+        // Only now does the new license replace the old one, and the old version's file go away.
+        await storeLicense(meta.trackId, lic);
+        if (prev && prev.assetVersion !== version) {
+          const old = fileFor(userId, prev);
+          if (old.exists) old.delete();
+        }
         update(meta.trackId, { status: "done", progress: 1, bytes: final.size ?? expected, licenseExpiresAt: lic.expiresAt });
       } catch (e) {
-        if (e instanceof Error && e.message === "cancelled") return;
-        update(meta.trackId, { status: "failed", error: errorMessage(e) });
+        if (e instanceof Error && e.message === "cancelled") {
+          restorePrev();
+          return;
+        }
+        if (restorePrev()) {
+          if (!auto) setLastError(`${errorMessage(e)}（以前にダウンロードした版は、期限まで再生できます）`);
+        } else {
+          update(meta.trackId, { status: "failed", error: errorMessage(e) });
+        }
       } finally {
         tasks.current.delete(meta.trackId);
       }
@@ -254,10 +288,16 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
         await storeLicense(e.trackId, lic);
         update(e.trackId, { licenseExpiresAt: lic.expiresAt });
       } catch (err) {
-        if (err instanceof ApiError && (err.status === 403 || err.status === 409)) await remove(e.trackId);
+        if (!(err instanceof ApiError)) continue;
+        // Refunded or playback stopped: the file must not stay playable (T20).
+        if (err.status === 403) await remove(e.trackId);
+        // A corrected audio version was published: fetch it; the old file plays until it expires.
+        else if (err.reason === "stale_asset") void start(e, { auto: true });
+        // Too many devices: keep the file (it plays until its license expires) and say why.
+        else if (err.reason === "device_limit") setLastError(errorMessage(err));
       }
     }
-  }, [userId, net.online, storeLicense, update, remove]);
+  }, [userId, net.online, storeLicense, update, remove, start]);
 
   useEffect(() => {
     void renew();

@@ -48,6 +48,8 @@ beforeAll(async () => {
     "insert into casts(id, slug, name, bio, image_url, image_approved, published) values ($1,$2,$3,'bio','https://img.test/x.png',false,true)",
     [castId, castSlug, `ITキャスト${run}`],
   );
+  // Products are only on sale while the cast has an active contract (product_on_sale()).
+  await db.query("insert into cast_contracts(cast_id, adult_verified, starts_at, terms_ref) values ($1, true, '2025-01-01', 'IT')", [castId]);
   const t1 = await track("帰宅_A", 10, ["会話", tagUnique]);
   const t2 = await track("100%_耳かき", 10, ["耳かき"], false);
   const t3 = await track("長尺", 90, ["睡眠"]);
@@ -125,7 +127,8 @@ describe("casts", () => {
     const res = await listCasts(makeDeps().deps)(get("/v1/casts"));
     const body = await res.json();
     const mine = body.items.find((c: { slug: string }) => c.slug === castSlug);
-    expect(mine).toEqual({ slug: castSlug, name: `ITキャスト${run}`, imageUrl: null, productCount: 4 });
+    // Same rule as the catalog (product_on_sale): A, B, C. Not the delisted, ended, future or draft ones.
+    expect(mine).toEqual({ slug: castSlug, name: `ITキャスト${run}`, imageUrl: null, productCount: 3 });
     // Once approved, the same image is shown.
     await db.query("update casts set image_approved = true where id = $1", [castId]);
     try {

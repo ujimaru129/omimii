@@ -49,7 +49,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   const byId = uuid.safeParse(idOrSlug).success;
   if (!byId && !PRODUCT_SLUG.test(idOrSlug)) return null;
   const p = await deps.db.query(
-    `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, p.sale_starts_at, p.sale_end_at,
+    `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, public.product_on_sale(p.id) as on_sale,
             c.slug as cast_slug, c.name as cast_name
        from public.products p join public.casts c on c.id = p.cast_id
       where ${byId ? "p.id = $1" : "p.slug = $1"} and p.status = 'published' and c.published`,
@@ -73,9 +73,9 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   const owned = userId
     ? (await deps.db.query<{ id: string }>("select public.owned_track_ids($1,$2,$3) as id", [userId, productId, deps.environment])).rows.map((r) => r.id)
     : [];
-  const now = Date.now();
-  const onSale =
-    (!row.sale_starts_at || new Date(row.sale_starts_at).getTime() <= now) && (!row.sale_end_at || new Date(row.sale_end_at).getTime() > now);
+  // Sale window, published cast and an active contract (product_on_sale). Not on sale still shows the
+  // page (buyers can see what they own) but nothing can be bought.
+  const onSale = row.on_sale === true;
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {

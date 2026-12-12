@@ -15,6 +15,8 @@ import {
   AdminJobRetry,
   AdminMasterComplete,
   AdminMasterUpload,
+  AdminPlaybackBlock,
+  AdminPlaybackUnblock,
   MASTER_CONTENT_TYPES,
   type AdminMe,
   type AdminOverview,
@@ -209,7 +211,8 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
 
 async function loadTrack(db: Db, id: string): Promise<AdminTrack> {
   const t = (await db.query(
-    `select t.*, c.name as cast_name from public.tracks t join public.casts c on c.id = t.cast_id where t.id = $1`,
+    `select t.*, c.name as cast_name, public.track_content_locked(t.id) as content_locked
+       from public.tracks t join public.casts c on c.id = t.cast_id where t.id = $1`,
     [id],
   )).rows[0];
   if (!t) throw new AppError("not_found", "track");
@@ -227,6 +230,8 @@ async function loadTrack(db: Db, id: string): Promise<AdminTrack> {
     id: t.id, castId: t.cast_id, castName: t.cast_name, title: t.title, description: t.description, tags: t.tags,
     durationMs: t.duration_ms, status: t.status, artworkUrl: t.artwork_url, artworkApproved: t.artwork_approved,
     playbackBlocked: t.playback_blocked,
+    playbackBlockedReason: t.playback_blocked_reason ?? null,
+    contentLocked: t.content_locked,
     assets: assets.rows.map(mapAsset),
     jobs: jobs.rows.map(mapJob),
     products: products.rows.map((p) => ({ id: p.id, title: p.title, status: p.status })),
@@ -291,7 +296,10 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
     },
     {
       method: "GET", pattern: ["overview"], run: async (req) => {
-        await staff(deps, req, E, "admin.overview");
+        const viewer = await staff(deps, req, E, "admin.overview");
+        // Contract details (end date, continuing access) are for admin / finance only, as on the cast page.
+        const viewerRoles = await rolesOf(db, viewer.id);
+        const seesContracts = viewerRoles.includes("admin") || viewerRoles.includes("finance");
         const counts = await db.query<{ status: string; n: number }>("select status, count(*)::int as n from public.products group by status");
         const products = { draft: 0, review: 0, published: 0, delisted: 0 } as AdminOverview["products"];
         for (const c of counts.rows) products[c.status as keyof typeof products] = c.n;
@@ -307,8 +315,27 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
               and a.version = (select max(b.version) from public.assets b where b.track_id = a.track_id and b.kind = a.kind)
             order by a.created_at limit 50`,
         );
+        const ended = await db.query(
+          `select c.id, c.name, k.ends_at, coalesce(k.continuing_access, false) as continuing_access,
+                  (select count(distinct pt.track_id)::int from public.product_tracks pt join public.products p on p.id = pt.product_id
+                    where p.cast_id = c.id and p.status in ('published','delisted')) as track_count,
+                  (select count(distinct pt.track_id)::int from public.product_tracks pt join public.products p on p.id = pt.product_id
+                     join public.tracks t on t.id = pt.track_id
+                    where p.cast_id = c.id and p.status in ('published','delisted') and t.playback_blocked) as blocked_count
+             from public.casts c
+             left join lateral (select ends_at, continuing_access from public.cast_contracts
+                                 where cast_id = c.id order by starts_at desc limit 1) k on true
+            where $1 and not public.cast_sales_permitted(c.id)
+              and exists (select 1 from public.products p where p.cast_id = c.id and p.status in ('published','delisted'))
+            order by k.ends_at desc nulls last limit 50`,
+          [seesContracts],
+        );
         return json({
           products,
+          contractEnded: ended.rows.map((r) => ({
+            castId: r.id, castName: r.name, endedAt: iso(r.ends_at), continuingAccess: r.continuing_access,
+            trackCount: r.track_count, blockedTrackCount: r.blocked_count,
+          })),
           reviewQueue: await productSummaries(db, "where p.status = 'review'", []),
           failedJobs: failed.rows.map((j) => ({ ...mapJob(j), trackId: j.track_id, trackTitle: j.track_title })),
           pendingQc: pending.rows.map((a) => ({ assetId: a.id, kind: a.kind, trackId: a.track_id, trackTitle: a.track_title, version: a.version })),
@@ -458,6 +485,24 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           await audit(c, user.id, "track.update", id, b);
         });
         return json({ ok: true });
+      },
+    },
+
+    {
+      // Stops playback for EXISTING buyers (not the same as delisting). Admin + recorded basis (SPEC 7).
+      method: "POST", pattern: ["tracks", ":id", "playback-block"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "track.block_playback");
+        const b = await readJson(req, AdminPlaybackBlock);
+        await db.query("select public.block_track_playback($1,$2,$3)", [user.id, uuid.parse(p.id), b.basis]);
+        return json(await loadTrack(db, uuid.parse(p.id)));
+      },
+    },
+    {
+      method: "POST", pattern: ["tracks", ":id", "playback-unblock"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "track.unblock_playback");
+        const b = await readJson(req, AdminPlaybackUnblock);
+        await db.query("select public.unblock_track_playback($1,$2,$3)", [user.id, uuid.parse(p.id), b.note]);
+        return json(await loadTrack(db, uuid.parse(p.id)));
       },
     },
 

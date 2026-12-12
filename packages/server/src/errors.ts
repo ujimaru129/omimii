@@ -1,10 +1,11 @@
-import { type ErrorCode, HTTP_STATUS } from "@mimii/domain";
+import { type ErrorCode, ErrorReason, HTTP_STATUS } from "@mimii/domain";
 
 export class AppError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string,
     readonly detail?: unknown,
+    readonly reason?: ErrorReason,
   ) {
     super(message);
   }
@@ -41,7 +42,8 @@ export function fromDbError(err: unknown): AppError | null {
   const [prefix] = e.message.split(":", 1);
   const code = prefix ? DB_CODE_MAP[prefix.trim()] : undefined;
   if (!code) return null;
-  return new AppError(code, e.message);
+  const reason = ErrorReason.safeParse(prefix?.trim());
+  return new AppError(code, e.message, undefined, reason.success ? reason.data : undefined);
 }
 
 export function dbErrorKey(err: unknown): string | null {
