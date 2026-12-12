@@ -14,3 +14,4 @@ export * from "./orders";
 export * from "./insights";
 export * from "./health";
 export * from "./ratelimit";
+export * from "./playlists";

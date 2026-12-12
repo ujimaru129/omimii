@@ -12,6 +12,8 @@ import {
   MediaLicenseResponse,
   type MediaPurpose,
   type MediaTicketResponse,
+  PlaylistDetail,
+  PlaylistListResponse,
   ProductDetail,
 } from "@mimii/domain";
 import type { z } from "zod";
@@ -77,6 +79,14 @@ const realApi = {
     call("POST", "/v1/media/license", { trackId, deviceId, assetVersion }, MediaLicenseResponse),
   billingSync: (provider: "revenuecat" | "stripe") =>
     call<{ status: "verified" | "pending"; grantedTrackIds: string[] }>("POST", "/v1/billing/sync", { provider }),
+  /** Phase2 playlists (ADR-0016). 404 + reason feature_disabled while the server flag is off. */
+  playlists: () => call("GET", "/v1/playlists", undefined, PlaylistListResponse),
+  playlist: (id: string) => call("GET", `/v1/playlists/${encodeURIComponent(id)}`, undefined, PlaylistDetail),
+  createPlaylist: (name: string, trackIds: string[] = []) => call("POST", "/v1/playlists", { name, trackIds }, PlaylistDetail),
+  updatePlaylist: (id: string, body: { name: string; trackIds: string[]; expectedVersion: number }) =>
+    call("PUT", `/v1/playlists/${encodeURIComponent(id)}`, body, PlaylistDetail),
+  addToPlaylist: (id: string, trackId: string) => call("POST", `/v1/playlists/${encodeURIComponent(id)}/items`, { trackId }, PlaylistDetail),
+  deletePlaylist: (id: string) => call<undefined>("DELETE", `/v1/playlists/${encodeURIComponent(id)}`),
   /** Requires a sign-in within the last 5 minutes (server-enforced, T26). */
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
 };

@@ -1,4 +1,4 @@
-import type { CastDetail, CatalogItem, FollowItem, LibraryItem, MediaPurpose, MediaTicketResponse, ProductDetail } from "@mimii/domain";
+import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type LibraryItem, type MediaPurpose, type MediaTicketResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
@@ -37,6 +37,13 @@ export function seedPreviewAccount() {
   if (t12) previewState.progress.set(t12.id, { positionMs: 250_000, at: now - 3_600_000 });
   const c1 = casts[0];
   const c4 = casts[3];
+  const story = story1?.trackIds ?? [];
+  previewState.playlists.set("pl-preview-1", {
+    name: "寝る前に",
+    version: 1,
+    trackIds: [sleep?.id, story[0], story[1], refunded?.id].filter((x): x is string => !!x),
+    updatedAt: now - 3_600_000,
+  });
   if (c1) previewState.follows.set(c1.id, true);
   if (c4) previewState.follows.set(c4.id, false);
 }
@@ -72,6 +79,40 @@ function filterCatalog(p: CatalogParams): CatalogItem[] {
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
+function libraryItem(id: string): LibraryItem {
+  const g = previewState.grants.get(id);
+  const t = tracks.find((x) => x.id === id);
+  const c = t ? casts[t.castIndex] : undefined;
+  if (!t || !c) throw new Error("bad fixture");
+  const pr = previewState.progress.get(id);
+  return {
+    trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: null,
+    assetVersion: g?.active ? 1 : null, positionMs: pr?.positionMs ?? null, chapters: t.chapters ?? null, grant: g?.active ? "active" : "revoked",
+    purchasedAt: new Date(g?.purchasedAt ?? 0).toISOString(), lastPlayedAt: pr ? new Date(pr.at).toISOString() : null,
+  };
+}
+
+// Playlists: same rules as playlist_save / playlist_add (new tracks need an active grant).
+function playlistDetail(id: string): PlaylistDetail {
+  const p = previewState.playlists.get(id);
+  if (!p) throw new ApiError(404, "not_found", "playlist not found");
+  const items = p.trackIds.map(libraryItem);
+  return {
+    id, name: p.name, version: p.version, trackCount: items.length, playableCount: items.filter(isPlayable).length,
+    durationMs: items.reduce((n, i) => n + i.durationMs, 0), artworkUrls: [], updatedAt: new Date(p.updatedAt).toISOString(), items,
+  };
+}
+function playlistSummary(id: string): PlaylistSummary {
+  const { items: _items, ...s } = playlistDetail(id);
+  return s;
+}
+function checkNewTracks(before: string[], after: string[]) {
+  if (after.some((t) => !before.includes(t) && !previewState.grants.get(t)?.active)) throw new ApiError(403, "forbidden", "track is not in the library");
+}
+function bad(e: unknown): never {
+  throw new ApiError(400, "invalid_input", e instanceof Error ? e.message : "invalid request");
+}
+
 function page<T>(all: T[], cursor: string | null | undefined, limit = 20) {
   const start = cursor ? Number(cursor) : 0;
   const items = all.slice(start, start + limit);
@@ -103,17 +144,7 @@ export const previewApi = {
   async library(p: { cursor?: string | null; sort?: "purchased" | "played"; limit?: number } = {}) {
     await wait();
     requireSession();
-    const items: LibraryItem[] = [...previewState.grants].map(([id, g]) => {
-      const t = tracks.find((x) => x.id === id);
-      const c = t ? casts[t.castIndex] : undefined;
-      if (!t || !c) throw new Error("bad fixture");
-      const pr = previewState.progress.get(id);
-      return {
-        trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: null,
-        assetVersion: g.active ? 1 : null, positionMs: pr?.positionMs ?? null, chapters: t.chapters ?? null, grant: g.active ? "active" : "revoked",
-        purchasedAt: new Date(g.purchasedAt).toISOString(), lastPlayedAt: pr ? new Date(pr.at).toISOString() : null,
-      };
-    });
+    const items: LibraryItem[] = [...previewState.grants.keys()].map(libraryItem);
     const key = (i: LibraryItem) => (p.sort === "played" ? (i.lastPlayedAt ?? "") : i.purchasedAt);
     items.sort((a, b) => key(b).localeCompare(key(a)));
     return page(items, p.cursor);
@@ -166,6 +197,57 @@ export const previewApi = {
     await wait(900);
     requireSession();
     return { status: "verified" as const, grantedTrackIds: [...owned()] };
+  },
+  async playlists() {
+    await wait();
+    requireSession();
+    const ids = [...previewState.playlists].sort((a, b) => b[1].updatedAt - a[1].updatedAt).map(([id]) => id);
+    return { items: ids.map(playlistSummary) };
+  },
+  async playlist(id: string) {
+    await wait();
+    requireSession();
+    return playlistDetail(id);
+  },
+  async createPlaylist(name: string, trackIds: string[] = []) {
+    await wait(200);
+    requireSession();
+    const body = PlaylistCreate.safeParse({ name, trackIds });
+    if (!body.success) bad(body.error);
+    if (previewState.playlists.size >= PLAYLIST_MAX) throw new ApiError(409, "conflict", "playlist_limit", undefined, "playlist_limit");
+    checkNewTracks([], body.data.trackIds);
+    const id = `pl-preview-${Date.now()}`;
+    previewState.playlists.set(id, { name: body.data.name, version: 1, trackIds: body.data.trackIds, updatedAt: Date.now() });
+    return playlistDetail(id);
+  },
+  async updatePlaylist(id: string, input: { name: string; trackIds: string[]; expectedVersion: number }) {
+    await wait(150);
+    requireSession();
+    const p = previewState.playlists.get(id);
+    if (!p) throw new ApiError(404, "not_found", "playlist not found");
+    const body = PlaylistUpdate.safeParse(input);
+    if (!body.success) bad(body.error);
+    if (body.data.expectedVersion !== p.version) throw new ApiError(409, "conflict", "version_conflict", undefined, "version_conflict");
+    checkNewTracks(p.trackIds, body.data.trackIds);
+    previewState.playlists.set(id, { name: body.data.name, version: p.version + 1, trackIds: body.data.trackIds, updatedAt: Date.now() });
+    return playlistDetail(id);
+  },
+  async addToPlaylist(id: string, trackId: string) {
+    await wait(150);
+    requireSession();
+    const p = previewState.playlists.get(id);
+    if (!p) throw new ApiError(404, "not_found", "playlist not found");
+    if (p.trackIds.includes(trackId)) return playlistDetail(id);
+    if (p.trackIds.length >= 200) throw new ApiError(409, "conflict", "playlist_limit", undefined, "playlist_limit");
+    checkNewTracks(p.trackIds, [...p.trackIds, trackId]);
+    previewState.playlists.set(id, { ...p, version: p.version + 1, trackIds: [...p.trackIds, trackId], updatedAt: Date.now() });
+    return playlistDetail(id);
+  },
+  async deletePlaylist(id: string) {
+    await wait(150);
+    requireSession();
+    previewState.playlists.delete(id);
+    return undefined;
   },
   async deleteAccount() {
     await wait(600);

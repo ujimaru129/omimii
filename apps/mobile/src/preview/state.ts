@@ -8,6 +8,8 @@ export const previewState = {
   grants: new Map<string, { active: boolean; purchasedAt: number }>(),
   follows: new Map<string, boolean>(),
   progress: new Map<string, { positionMs: number; at: number }>(),
+  /** playlistId -> playlist (Phase2 P2-2) */
+  playlists: new Map<string, { name: string; version: number; trackIds: string[]; updatedAt: number }>(),
 };
 
 export function emitPreview() {

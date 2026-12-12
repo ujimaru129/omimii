@@ -31,7 +31,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
  * Error body. `reason` is an optional machine-readable refinement of `code` for cases a client must
  * tell apart (e.g. 409 `stale_asset` = a newer audio version exists, 409 `device_limit`).
  */
-export const ErrorReason = z.enum(["stale_asset", "device_limit", "already_owned", "not_for_sale", "not_ready", "version_conflict"]);
+export const ErrorReason = z.enum(["stale_asset", "device_limit", "already_owned", "not_for_sale", "not_ready", "version_conflict", "feature_disabled", "playlist_limit"]);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 export const ApiError = z.object({
   error: z.object({ code: ErrorCode, message: z.string(), requestId: z.string(), reason: ErrorReason.optional() }),

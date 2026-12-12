@@ -91,6 +91,7 @@ export function deps(): ApiDeps {
     revenueCatWebhookAuth: required("REVENUECAT_WEBHOOK_AUTH"),
     webBaseUrl: required("WEB_BASE_URL"),
     processInline: true,
+    playlistsEnabled: featureFlagsFromEnv(process.env).playlists,
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {

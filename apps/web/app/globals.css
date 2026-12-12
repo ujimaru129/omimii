@@ -223,3 +223,26 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
   .panel, .panel.roomy { padding: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- playlists (Phase2 P2-2, ADR-0016) ---- */
+.lib-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pl-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.pl-tools { display: inline-flex; gap: 2px; }
+.pl-tools .icon-btn:disabled { opacity: .3; cursor: default; }
+.pl-new { display: grid; gap: 6px; max-width: 560px; }
+.pl-new-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.pl-head { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; align-items: end; }
+.pl-head .art { width: 120px; border-radius: 8px; }
+dialog.sheet { width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); overflow: auto; border: 0; border-radius: 12px; padding: 20px; background: var(--surface); color: var(--text); }
+dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
+.pl-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pl-choices .btn { width: 100%; display: flex; gap: 12px; justify-content: space-between; }
+@media (max-width: 480px) {
+  .pl-head { grid-template-columns: 80px minmax(0, 1fr); gap: 14px; }
+  .pl-head .art { width: 80px; }
+  .pl-item .row { grid-template-columns: 44px minmax(0, 1fr); }
+  .pl-item .row > .icon-btn { display: none; }
+  .pl-item .row .art { width: 44px; }
+  .pl-items .pl-item { grid-template-columns: minmax(0, 1fr); gap: 0; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .pl-items .pl-tools { justify-self: end; margin-top: -6px; }
+}

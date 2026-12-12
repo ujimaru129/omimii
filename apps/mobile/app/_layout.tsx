@@ -5,6 +5,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { AuthProvider } from "../src/auth";
 import { DownloadsProvider } from "../src/downloads";
 import { PlayerProvider } from "../src/player";
+import { PlaylistsProvider } from "../src/playlists";
 import { PrefsProvider } from "../src/prefs";
 import { previewMode } from "../src/preview/mode";
 import { theme } from "../src/theme";
@@ -28,6 +29,7 @@ export default function RootLayout() {
       <AuthProvider>
         <PrefsProvider>
           <DownloadsProvider>
+            <PlaylistsProvider>
             <PlayerProvider>
               <StatusBar style="light" />
               <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -48,12 +50,15 @@ export default function RootLayout() {
                 <Stack.Screen name="purchase/[id]" options={{ presentation: "modal", title: "購入の確認" }} />
                 <Stack.Screen name="login" options={{ title: "ログイン", presentation: "modal" }} />
                 <Stack.Screen name="downloads" options={{ title: "ダウンロード" }} />
+                <Stack.Screen name="playlists/index" options={{ title: "プレイリスト" }} />
+                <Stack.Screen name="playlists/[id]" options={{ title: "" }} />
                 <Stack.Screen name="account/delete" options={{ title: "退会" }} />
                 <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
                 <Stack.Screen name="poc" options={{ title: "Phase0 PoC" }} />
               </Stack>
               </View>
             </PlayerProvider>
+            </PlaylistsProvider>
           </DownloadsProvider>
         </PrefsProvider>
       </AuthProvider>

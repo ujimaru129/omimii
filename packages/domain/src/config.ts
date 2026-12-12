@@ -50,6 +50,8 @@ export interface FeatureFlags {
   externalPaymentLink: boolean;
   /** Phase2 long-form (SLEEP): publishing sleep products and the sleep shelf (ADR-0015). */
   sleepShelf: boolean;
+  /** Phase2 playlists (ADR-0016): the playlist API answers 404 `feature_disabled` while off. */
+  playlists: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -61,5 +63,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     agencyPortal: on("FEATURE_AGENCY_PORTAL"),
     externalPaymentLink: on("FEATURE_EXTERNAL_PAYMENT_LINK"),
     sleepShelf: on("FEATURE_SLEEP_SHELF"),
+    playlists: on("FEATURE_PLAYLISTS"),
   };
 }

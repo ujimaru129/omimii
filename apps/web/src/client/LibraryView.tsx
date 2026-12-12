@@ -5,6 +5,7 @@ import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
 import { ChapterList } from "./ChapterList";
+import { AddToPlaylistDialog, PlaylistsTab, usePlaylists } from "./Playlists";
 import { useAuth } from "./auth";
 import { track } from "./track";
 
@@ -25,6 +26,9 @@ export function LibraryView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const player = usePlayer();
+  const playlists = usePlaylists(signedIn);
+  const [tab, setTab] = useState<"tracks" | "playlists">("tracks");
+  const [adding, setAdding] = useState<LibraryItem | null>(null);
 
   const load = useCallback(async (more: string | null) => {
     setLoading(true);
@@ -71,9 +75,25 @@ export function LibraryView() {
           <p className="eyebrow">ライブラリ</p>
           <h1>購入した作品</h1>
           <p className="sub">{loading && !items.length ? "読み込み中…" : `${items.length}本${cursor ? "以上" : ""}`}</p>
+          {playlists.enabled ? (
+            <nav className="lib-tabs" aria-label="ライブラリの表示">
+              <button type="button" className="chip" aria-pressed={tab === "tracks"} onClick={() => setTab("tracks")}>作品</button>
+              <button type="button" className="chip" aria-pressed={tab === "playlists"} onClick={() => setTab("playlists")}>プレイリスト{playlists.items.length ? `（${playlists.items.length}）` : ""}</button>
+            </nav>
+          ) : null}
         </div>
       </section>
       <main className="wrap" style={{ paddingTop: 8 }}>
+        {tab === "playlists" && playlists.enabled ? (
+          <PlaylistsTab
+            state={playlists}
+            onPlay={(q, i) => player.playQueue(q, i)}
+            currentTrackId={player.current?.trackId ?? null}
+            playing={player.playing}
+            onToggle={player.toggle}
+          />
+        ) : null}
+        <div hidden={tab === "playlists" && !!playlists.enabled}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {playable.length ? (
             <button className="round" type="button" aria-label="すべて再生" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={26} /></button>
@@ -106,7 +126,7 @@ export function LibraryView() {
             const current = player.current?.trackId === i.trackId;
             const resume = i.positionMs && i.positionMs < i.durationMs - 5000 ? i.positionMs : null;
             return (
-              <li key={i.trackId}>
+              <li key={i.trackId} className={playlists.enabled ? "pl-item" : undefined}>
                 <button
                   type="button"
                   className={`row${current ? " is-playing" : ""}`}
@@ -122,12 +142,19 @@ export function LibraryView() {
                   </span>
                   <span className="icon-btn" aria-hidden="true">{current && player.playing ? <Icon name="pause" /> : <Icon name="play" />}</span>
                 </button>
+                {playlists.enabled && i.grant === "active" ? (
+                  <span className="pl-tools">
+                    <button type="button" className="icon-btn" aria-haspopup="dialog" aria-label={`「${i.title}」をプレイリストに追加`} onClick={() => setAdding(i)}><Icon name="plus" size={20} /></button>
+                  </span>
+                ) : null}
               </li>
             );
           })}
         </ul>
         {cursor ? <button className="btn ghost" type="button" disabled={loading} onClick={() => void load(cursor)}>もっと見る</button> : null}
+        </div>
       </main>
+      {playlists.enabled ? <AddToPlaylistDialog item={adding} state={playlists} onClose={() => setAdding(null)} /> : null}
       <PlayerBar player={player} />
     </>
   );

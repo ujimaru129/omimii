@@ -17,3 +17,4 @@ export * from "./net";
 export * from "./download";
 export * from "./security-headers";
 export * from "./chapters";
+export * from "./playlists";

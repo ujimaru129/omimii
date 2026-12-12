@@ -87,3 +87,8 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] 実 R2 へ 3GB 級の WAV マスターをアップロード（C24）。回線が遅い場合は FLAC（約半分）を案内
 - [ ] 上の 2 点が通ってから、Web（Vercel）とサーバーの環境変数に `FEATURE_SLEEP_SHELF=true` を設定。未設定（既定）のままだと CMS で長尺作品は公開できず、公開条件に「長尺の販売が有効」が未達として出る
 - [ ] 公開前の作品ページで「内訳」の表示（例：セリフ 約16分・ASMR音 約18分・環境音 約2時間26分）が収録内容と合っているか、制作担当と確認
+
+## 10. プレイリスト（Phase2 スプリント2、ADR-0016）
+- [ ] 実機（iOS・Android）でプレイリストの連続再生を確認（verification.md C25）：画面ロック・背景のまま次の曲へ進む、機内モードでダウンロード済みの曲だけ続けて再生、VoiceOver / TalkBack で並べ替え
+- [ ] ストアの申告（App Privacy / データセーフティ）に「その他のユーザーコンテンツ（プレイリスト名）」を加えるか確認（`docs/store-checklist.md`）
+- [ ] 確認後、Web（Vercel）の環境変数に `FEATURE_PLAYLISTS=true` を設定。アプリの更新は不要（アプリはサーバーの応答で入口を出し分ける）

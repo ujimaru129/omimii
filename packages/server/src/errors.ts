@@ -33,6 +33,7 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   environment_mismatch: "invalid_input",
   order_mismatch: "conflict",
   empty_composition: "conflict",
+  playlist_limit: "conflict",
 };
 
 export function fromDbError(err: unknown): AppError | null {

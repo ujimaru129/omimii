@@ -31,6 +31,8 @@ export interface ApiDeps extends BillingDeps {
   webBaseUrl: string;
   /** Deletes the Supabase auth user (Admin API). Injected so tests do not need Supabase. */
   deleteAuthUser: (userId: string) => Promise<void>;
+  /** Phase2 playlists (FEATURE_PLAYLISTS, ADR-0016). Off unless set. */
+  playlistsEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;

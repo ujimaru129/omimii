@@ -30,6 +30,12 @@
 | GET /v1/follows | 認証必須。公開中キャストのみ |
 | PUT /v1/follows/:castId | `{notify}` の冪等 upsert。非公開・存在しないキャストは 404 |
 | DELETE /v1/follows/:castId | 常に 204（冪等） |
+| GET /v1/playlists | 認証必須。Phase2 プレイリスト（ADR-0016、`FEATURE_PLAYLISTS`。OFF の間はすべての playlists API が 404 `reason: feature_disabled`）。`{items: [{id, name, version, trackCount, playableCount, durationMs, artworkUrls(最大4), updatedAt}]}`、更新の新しい順 |
+| POST /v1/playlists | `{name(1–40), trackIds?(最大200、重複不可)}` → 201 詳細。新しく入るトラックはすべて所有（`has_track_access`）が必要で、1 つでも違えば 403 で何も作らない。21 個目は 409 `reason: playlist_limit` |
+| GET /v1/playlists/:id | 詳細。`items` はライブラリと同じ形（`grant`・`assetVersion`・`positionMs`・`chapters`）、並び順どおり。返金済みは `grant: revoked` のまま残る。他人の ID・不正な ID は 404。メディア URL は返さない |
+| PUT /v1/playlists/:id | `{name, trackIds, expectedVersion}` で名前・並び順・削除を一度に置き換え。版が古いと 409 `reason: version_conflict`。既にあるトラック（返金済みを含む）は残せるが、新しく入るトラックは所有が必要（403） |
+| POST /v1/playlists/:id/items | `{trackId}` を末尾に追加。既にあれば何もせず同じ版を返す。未所有 403、200 本目を超えると 409 `reason: playlist_limit` |
+| DELETE /v1/playlists/:id | 常に 204（他人のものは消えない）。作品・購入・ダウンロードには影響しない |
 | POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 

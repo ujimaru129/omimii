@@ -1,17 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
-import { formatClock, formatDuration, type LibraryItem } from "@mimii/domain";
+import { formatClock, formatDuration, type LibraryItem, PLAYLIST_MAX, PLAYLIST_NAME_MAX } from "@mimii/domain";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, IconButton, ProgressBar, TabHeader } from "../../src/components";
+import { Banner, Icon, IconButton, ProgressBar, Sheet, TabHeader } from "../../src/components";
 import { type DownloadEntry, useDownloads } from "../../src/downloads";
 import { usePaged } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
+import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Button, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
  * L01 ライブラリ: purchased tracks with grant state, newest purchase or recently played first.
@@ -34,6 +35,8 @@ export default function Library() {
   const player = usePlayer();
   const downloads = useDownloads();
   const net = useConnectivity();
+  const playlists = usePlaylists();
+  const [adding, setAdding] = useState<LibraryItem | null>(null);
   const list = usePaged<LibraryItem>(
     (cursor) => (signedIn ? api.library({ cursor, sort }) : Promise.resolve({ items: [], nextCursor: null })),
     [signedIn, sort],
@@ -63,6 +66,7 @@ export default function Library() {
   }
 
   return (
+    <>
     <FlatList
       style={s.screen}
       contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM }}
@@ -76,6 +80,22 @@ export default function Library() {
           right={<IconButton icon="download-outline" label="ダウンロードの管理" onPress={() => router.push("/downloads")} iconSize={24} />}
         >
           {!net.online ? <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner> : null}
+          {playlists.enabled ? (
+            <Pressable
+              style={({ pressed }) => [s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: pressed ? 0.75 : 1 }]}
+              onPress={() => router.push("/playlists")}
+              accessibilityRole="button"
+              accessibilityLabel={`プレイリスト、${playlists.items.length}件`}
+              accessibilityHint="プレイリストの一覧を開きます"
+            >
+              <Icon name="list" size={24} color={theme.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={[s.body, { fontWeight: "700" }]}>プレイリスト</Text>
+                <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => p.name).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
+              </View>
+              <Icon name="chevron-forward" size={20} color={theme.sub} />
+            </Pressable>
+          ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }}>
             <Chip label="購入順" selected={sort === "purchased"} onPress={() => setSort("purchased")} />
             <Chip label="最近再生" selected={sort === "played"} onPress={() => setSort("played")} />
@@ -131,11 +151,103 @@ export default function Library() {
                 {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{note ?? offlineNote}</Text> : null}
               </View>
             </Pressable>
+            {playlists.enabled && item.grant === "active" ? (
+              <IconButton icon="add" label={`「${item.title}」をプレイリストに追加`} size={40} onPress={() => setAdding(item)} />
+            ) : null}
             {item.grant === "active" && item.assetVersion ? <DownloadButton item={item} entry={dl} /> : null}
           </View>
         );
       }}
     />
+    <AddToPlaylistSheet item={adding} onClose={() => setAdding(null)} />
+    </>
+  );
+}
+
+/** "＋" on a library row: pick a playlist or create one with this track (server checks the grant). */
+function AddToPlaylistSheet({ item, onClose }: { item: LibraryItem | null; onClose: () => void }) {
+  const pl = usePlaylists();
+  const net = useConnectivity();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const close = () => {
+    setMsg(null);
+    setName("");
+    onClose();
+  };
+  async function run(fn: () => Promise<string>) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const text = await fn();
+      setMsg({ text, ok: true });
+      AccessibilityInfo.announceForAccessibility(text);
+    } catch (e) {
+      setMsg({ text: playlistError(e), ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const full = pl.items.length >= PLAYLIST_MAX;
+  return (
+    <Sheet visible={item !== null} title="プレイリストに追加" onClose={close}>
+      {item ? (
+        <View style={{ gap: theme.space(1) }}>
+          <Sub numberOfLines={2}>{item.title}</Sub>
+          {!net.online ? <Banner tone="warn">オフラインのため追加できません。</Banner> : null}
+          {pl.items.map((p) => (
+            <Pressable
+              key={p.id}
+              disabled={busy || !net.online}
+              onPress={() =>
+                void run(async () => {
+                  const r = await api.addToPlaylist(p.id, item.trackId);
+                  pl.remember(r);
+                  return r.version === p.version ? `「${p.name}」にはすでに入っています` : `「${p.name}」に追加しました`;
+                })
+              }
+              style={({ pressed }) => [s.row, { minHeight: 52, opacity: busy || !net.online ? 0.45 : pressed ? 0.7 : 1 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.name}、${p.trackCount}本`}
+              accessibilityHint="この作品を追加します"
+            >
+              <Icon name="list" size={20} color={theme.sub} />
+              <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{p.name}</Text>
+              <Sub>{`${p.trackCount}本`}</Sub>
+            </Pressable>
+          ))}
+          <Text style={s.sub} nativeID="sheet-new-label">新しいプレイリストを作って追加</Text>
+          <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
+            <TextInput
+              style={[s.input, { flex: 1 }]}
+              value={name}
+              onChangeText={setName}
+              maxLength={PLAYLIST_NAME_MAX}
+              placeholder="例：通勤用"
+              placeholderTextColor={theme.muted}
+              editable={!full && !busy && net.online}
+              accessibilityLabel="新しいプレイリストの名前"
+            />
+            <Button
+              label="作成"
+              disabled={full || !name.trim() || !net.online}
+              busy={busy}
+              onPress={() =>
+                void run(async () => {
+                  const r = await api.createPlaylist(name.trim(), [item.trackId]);
+                  pl.remember(r);
+                  setName("");
+                  return `「${r.name}」を作成して追加しました`;
+                })
+              }
+            />
+          </View>
+          {full ? <Sub>{`プレイリストは ${PLAYLIST_MAX} 個まで作れます。`}</Sub> : null}
+          {msg ? <Banner tone={msg.ok ? "info" : "warn"}>{msg.text}</Banner> : null}
+        </View>
+      ) : null}
+    </Sheet>
   );
 }
 

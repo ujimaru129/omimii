@@ -3,7 +3,7 @@ import { fetchWithTimeout, NETWORK_ERROR_TEXT, RequestTimeoutError, TIMEOUT_ERRO
 import { accessToken } from "./auth";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly reason?: string) {
     super(message);
   }
 }
@@ -28,8 +28,8 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
     cache: "no-store",
   });
   if (!res.ok) {
-    const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
-    throw new ApiError(res.status, j.error?.code ?? "error", j.error?.message ?? res.statusText);
+    const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string; reason?: string } };
+    throw new ApiError(res.status, j.error?.code ?? "error", j.error?.message ?? res.statusText, j.error?.reason);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
