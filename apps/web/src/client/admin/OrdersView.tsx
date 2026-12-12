@@ -1,0 +1,347 @@
+"use client";
+import {
+  type AdminBillingAttention,
+  type AdminBillingEvent,
+  type AdminOrderDetail,
+  type AdminOrderPage,
+  type AdminOrderSummary,
+  billingNoteText,
+  EVENT_STATUS_LABEL,
+  ORDER_STATE_LABEL,
+  type OrderState,
+  ORDER_PROVIDER_LABEL,
+} from "@mimii/domain";
+import { useSearchParams } from "next/navigation";
+import { type FormEvent, useEffect, useState } from "react";
+import { adm, fmtDate, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+
+const STATE_TONE: Record<OrderState, string> = {
+  created: "review", pending: "review", paid: "ok", partially_refunded: "review",
+  failed: "draft", canceled: "draft", refunded: "ng", revoked: "ng",
+};
+const EVENT_TONE: Record<AdminBillingEvent["status"], string> = { received: "review", processing: "review", done: "ok", retry: "review", dead: "ng" };
+const OrderStatus = ({ o }: { o: Pick<AdminOrderSummary, "state" | "needsReview"> }) => (
+  <span className="stack-inline">
+    <Status s={STATE_TONE[o.state]} label={ORDER_STATE_LABEL[o.state]} />
+    {o.needsReview ? <Status s="ng" label="要確認" /> : null}
+  </span>
+);
+const money = (o: Pick<AdminOrderSummary, "amount" | "currency">) => (o.amount == null ? "—" : o.currency === "JPY" ? yen(o.amount) : `${o.amount} ${o.currency}`);
+const isSupportNote = (e: AdminBillingEvent) => e.status === "done" && !!e.note && (e.note.startsWith("rejected:") || e.note === "transfer_needs_support");
+
+/** Counts that need a person; shown on the dashboard and on the orders page. */
+export function BillingAttentionCards() {
+  const { data } = useAdmin<AdminBillingAttention>("billing/attention");
+  if (!data) return null;
+  const card = (n: number, label: string, href: string, alert = n > 0) => (
+    <a className={`stat${alert ? " alert" : ""}`} href={href}><b>{n}</b><span>{label}</span></a>
+  );
+  return (
+    <div className="cards">
+      {card(data.needsReview, "要確認の注文", "/admin/orders?review=1")}
+      {card(data.deadEvents, "停止した決済通知", "/admin/orders?tab=events&status=dead")}
+      {card(data.supportEvents, "サポート対応が必要な通知", "/admin/orders?tab=events&status=support")}
+      {card(data.retryEvents, "再試行待ちの通知", "/admin/orders?tab=events&status=retry", false)}
+      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "/admin/orders?state=pending&provider=stripe", false)}
+    </div>
+  );
+}
+
+export function OrdersView() {
+  const params = useSearchParams();
+  const [tab, setTab] = useState<"orders" | "events">(params.get("tab") === "events" ? "events" : "orders");
+  return (
+    <>
+      <PageHead title="注文・返金" />
+      <p className="sub">
+        返金そのものは App Store Connect・Google Play Console・Stripe ダッシュボードで行います。返金の通知が届くと、その注文の権利は自動で止まります（返金済みの注文が復活することはありません）。
+        ここでは注文を調べ、一部返金などで「要確認」になった注文の扱いを決め、止まった通知を再実行します。
+      </p>
+      <BillingAttentionCards />
+      <div className="chips" role="group" aria-label="表示">
+        <button type="button" className="chip" aria-pressed={tab === "orders"} onClick={() => setTab("orders")}>注文</button>
+        <button type="button" className="chip" aria-pressed={tab === "events"} onClick={() => setTab("events")}>決済通知（Webhook）</button>
+      </div>
+      {tab === "orders" ? <OrderSearch initial={params} /> : <EventList initialStatus={params.get("status")} />}
+    </>
+  );
+}
+
+function OrderSearch({ initial }: { initial: URLSearchParams }) {
+  const [form, setForm] = useState({
+    q: initial.get("q") ?? "",
+    state: initial.get("state") ?? "",
+    provider: initial.get("provider") ?? "",
+    review: initial.get("review") === "1",
+  });
+  const [query, setQuery] = useState(form);
+  const [pages, setPages] = useState<AdminOrderPage[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+
+  const qs = (cursor?: string) => {
+    const p = new URLSearchParams();
+    if (query.q.trim()) p.set("q", query.q.trim());
+    if (query.state) p.set("state", query.state);
+    if (query.provider) p.set("provider", query.provider);
+    if (query.review) p.set("review", "1");
+    if (cursor) p.set("cursor", cursor);
+    const s = p.toString();
+    return s ? `orders?${s}` : "orders";
+  };
+  const load = async (cursor?: string) => {
+    setLoading(true);
+    try {
+      const page = await adm<AdminOrderPage>("GET", qs(cursor));
+      setPages((prev) => (cursor ? [...prev, page] : [page]));
+      setError(null);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, [query]);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setQuery(form);
+  };
+  const items = pages.flatMap((p) => p.items);
+  const next = pages[pages.length - 1]?.nextCursor ?? null;
+
+  return (
+    <>
+      <form className="roy-tools order-search" onSubmit={submit} role="search">
+        <label className="visually-hidden" htmlFor="order-q">注文を検索</label>
+        <input id="order-q" className="input sm" type="search" value={form.q} onChange={(e) => setForm({ ...form, q: e.target.value })}
+          placeholder="メールアドレス・問い合わせID・注文ID・取引ID（pi_… / cs_… / ストア取引ID）" />
+        <label className="visually-hidden" htmlFor="order-state">状態</label>
+        <select id="order-state" className="input sm" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })}>
+          <option value="">すべての状態</option>
+          {Object.entries(ORDER_STATE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <label className="visually-hidden" htmlFor="order-provider">決済</label>
+        <select id="order-provider" className="input sm" value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value })}>
+          <option value="">すべての決済</option>
+          <option value="apple">{ORDER_PROVIDER_LABEL.apple}</option>
+          <option value="google">{ORDER_PROVIDER_LABEL.google}</option>
+          <option value="stripe">{ORDER_PROVIDER_LABEL.stripe}</option>
+        </select>
+        <label className="toggle">
+          <input type="checkbox" checked={form.review} onChange={(e) => setForm({ ...form, review: e.target.checked })} /> 要確認のみ
+        </label>
+        <button type="submit" className="btn small">検索</button>
+      </form>
+      <p className="hint">メールは前方一致、そのほかの ID は完全一致です。問い合わせ ID はアプリの「お問い合わせ」に表示される英数字（例：1a2b3c4d-202612121530）です。検索した記録は操作ログに残ります（検索語そのものは残しません）。</p>
+      {error ? <Loading error={error} /> : !pages.length ? <Loading /> : (
+        <section className="panel">
+          <table className="t">
+            <thead>
+              <tr><th scope="col">注文日時</th><th scope="col">作品</th><th scope="col">購入者</th><th scope="col">決済</th><th scope="col" className="num">金額</th><th scope="col">状態</th></tr>
+            </thead>
+            <tbody>
+              {items.map((o) => (
+                <tr key={o.id}>
+                  <td className="sub">{fmtDate(o.createdAt)}</td>
+                  <td><a className="title" href={`/admin/orders/${o.id}`}>{o.productTitle}</a><div className="sub">{o.castName}</div></td>
+                  <td className="sub">{o.userEmail ?? (o.userId ? "—" : "退会済み")}</td>
+                  <td className="sub">{ORDER_PROVIDER_LABEL[o.provider]}</td>
+                  <td className="num">{money(o)}</td>
+                  <td><OrderStatus o={o} />{o.recheckPending ? <div className="sub">再確認待ち</div> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {items.length === 0 ? <p className="empty">該当する注文はありません。</p> : null}
+          {next ? (
+            <div className="btn-row">
+              <button type="button" className="btn ghost small" disabled={loading} onClick={() => load(next)}>{loading ? "読み込み中…" : "さらに表示"}</button>
+            </div>
+          ) : null}
+        </section>
+      )}
+    </>
+  );
+}
+
+const EVENT_FILTERS = [
+  { key: "attention", label: "対応が必要なもの" },
+  { key: "dead", label: "停止" },
+  { key: "retry", label: "再試行待ち" },
+  { key: "support", label: "サポート対応" },
+] as const;
+
+function EventList({ initialStatus }: { initialStatus: string | null }) {
+  const [status, setStatus] = useState<string>(EVENT_FILTERS.some((f) => f.key === initialStatus) ? (initialStatus as string) : "attention");
+  const { data, error, reload } = useAdmin<{ items: AdminBillingEvent[] }>(`billing-events?status=${status}`);
+  const toast = useToast();
+  const act = useAction(toast);
+  return (
+    <>
+      {toast.node}
+      <div className="chips" role="group" aria-label="通知の種類">
+        {EVENT_FILTERS.map((f) => (
+          <button key={f.key} type="button" className="chip" aria-pressed={status === f.key} onClick={() => setStatus(f.key)}>{f.label}</button>
+        ))}
+      </div>
+      <p className="hint">
+        通知は受け取った順に自動で処理し、失敗したものは間隔を空けて最大 8 回まで再試行します。それでも処理できないと「停止」になります。原因（商品 ID の登録漏れなど）を直してから「再実行」してください。
+        「サポート対応」は処理は終わったものの人の判断が要る通知です（登録のない商品、別アカウントへの移行など）。
+      </p>
+      {!data ? <Loading error={error} /> : <EventsTable events={data.items} onRequeue={(e) => act.run(`rq:${e.eventId}`, async () => {
+        await adm("POST", "billing-events/requeue", { provider: e.provider, eventId: e.eventId });
+        await reload();
+      }, "再実行の待ち行列に入れました。1 分以内に処理されます。")} busy={act.busy} />}
+    </>
+  );
+}
+
+function EventsTable({ events, onRequeue, busy, showOrder = true }: { events: AdminBillingEvent[]; onRequeue?: (e: AdminBillingEvent) => void; busy?: string | null; showOrder?: boolean }) {
+  if (events.length === 0) return <p className="empty">該当する通知はありません。</p>;
+  return (
+    <section className="panel">
+      <table className="t">
+        <thead>
+          <tr>
+            <th scope="col">受信</th><th scope="col">通知</th><th scope="col">状態</th><th scope="col">内容</th>
+            {showOrder ? <th scope="col">注文</th> : null}
+            {onRequeue ? <th scope="col"><span className="visually-hidden">操作</span></th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((e) => (
+            <tr key={`${e.provider}:${e.eventId}`}>
+              <td className="sub">{fmtDate(e.receivedAt)}</td>
+              <td><span className="mono small">{e.eventType}</span><div className="sub">{ORDER_PROVIDER_LABEL[e.provider]}・<span className="mono">{e.eventId}</span></div></td>
+              <td>
+                <Status s={isSupportNote(e) ? "ng" : EVENT_TONE[e.status]} label={isSupportNote(e) ? "要対応" : EVENT_STATUS_LABEL[e.status]} />
+                {e.attempts > 1 || e.status !== "done" ? <div className="sub">{e.attempts} 回目{e.status === "retry" ? `・次回 ${fmtDate(e.nextAttemptAt)}` : ""}</div> : null}
+              </td>
+              <td>{billingNoteText(e.note) || "—"}{e.note && billingNoteText(e.note) !== e.note ? <div className="sub mono">{e.note}</div> : null}</td>
+              {showOrder ? <td>{e.orderId ? <a href={`/admin/orders/${e.orderId}`}>開く</a> : <span className="sub">—</span>}</td> : null}
+              {onRequeue ? (
+                <td className="num">
+                  {e.status === "dead" || e.status === "retry" ? (
+                    <button type="button" className="btn ghost small" disabled={busy === `rq:${e.eventId}`} onClick={() => onRequeue(e)}>再実行</button>
+                  ) : null}
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export function OrderView({ id }: { id: string }) {
+  const me = useMe();
+  const { data, error, reload } = useAdmin<AdminOrderDetail>(`orders/${id}`);
+  const toast = useToast();
+  const act = useAction(toast);
+  if (!data) return <Loading error={error} />;
+  const o = data;
+  const canRecheck = !!o.userId && (o.provider !== "stripe" || !!o.providerSessionId);
+  return (
+    <>
+      {toast.node}
+      <PageHead title={o.productTitle} crumbs={[{ href: "/admin/orders", label: "注文・返金" }]}>
+        {canRecheck ? (
+          <button type="button" className="btn ghost" disabled={o.recheckPending || act.busy === "recheck"}
+            onClick={() => act.run("recheck", async () => { await adm("POST", `orders/${o.id}/recheck`); await reload(); }, "再確認を依頼しました。1 分以内に決済会社へ問い合わせます。")}>
+            {o.recheckPending ? "再確認待ち…" : "決済会社に再確認"}
+          </button>
+        ) : null}
+      </PageHead>
+      <div className="stack-inline order-head"><OrderStatus o={o} /><span className="sub">{o.castName}・{ORDER_PROVIDER_LABEL[o.provider]}・{o.environment === "sandbox" ? "サンドボックス" : "本番"}</span></div>
+
+      {o.needsReview ? <ReviewPanel o={o} canRevoke={hasRole(me, "finance")} onDone={reload} toast={toast} /> : null}
+
+      <div className="cols">
+        <section className="panel">
+          <div className="panel-head"><h2>注文</h2></div>
+          <dl className="kv">
+            <dt>金額</dt><dd>{money(o)}</dd>
+            <dt>購入者</dt><dd>{o.userEmail ?? (o.userId ? "—" : "退会済み（記録は匿名で保存）")}{o.userId ? <div className="sub mono">{o.userId}</div> : null}</dd>
+            <dt>注文日時</dt><dd>{fmtDate(o.createdAt)}</dd>
+            <dt>支払い</dt><dd>{fmtDate(o.paidAt)}</dd>
+            <dt>返金・取消</dt><dd>{fmtDate(o.refundedAt)}</dd>
+            <dt>注文 ID</dt><dd className="mono">{o.id}</dd>
+            <dt>取引 ID</dt><dd className="mono">{o.externalTxId ?? "—"}</dd>
+            {o.provider === "stripe" ? <><dt>決済セッション</dt><dd className="mono">{o.providerSessionId ?? "—"}</dd></> : null}
+            {o.reviewNote ? <><dt>確認メモ</dt><dd>{o.reviewNote}</dd></> : null}
+            {o.reviewedAt ? <><dt>確認</dt><dd>{fmtDate(o.reviewedAt)}・{o.reviewedByEmail ?? "—"}</dd></> : null}
+            {o.recheckedAt ? <><dt>再確認</dt><dd>{fmtDate(o.recheckedAt)}・{billingNoteText(o.recheckNote) || o.recheckNote}</dd></> : null}
+          </dl>
+        </section>
+        <section className="panel">
+          <div className="panel-head"><h2>この注文で付与した権利</h2></div>
+          <table className="t">
+            <thead><tr><th scope="col">トラック</th><th scope="col">状態</th></tr></thead>
+            <tbody>
+              {o.items.map((i) => (
+                <tr key={i.trackId}>
+                  <td>{i.title}{i.alsoOwnedElsewhere ? <div className="sub">別の注文でも所有</div> : null}</td>
+                  <td>
+                    {!i.grantedAt ? <Status s="draft" label="未付与" /> : i.revokedAt ? <Status s="ng" label={`停止 ${fmtDate(i.revokedAt)}`} /> : <Status s="ok" label="再生可" />}
+                    {i.revokedReason ? <div className="sub">{i.revokedReason}</div> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">有効なオフライン再生ライセンス：{o.activeLicenses} 件（権利を止めると、端末は次回オンライン時に失効を受け取ります）。</p>
+        </section>
+      </div>
+
+      <h2 className="section-title">決済通知の履歴</h2>
+      <EventsTable events={o.events} showOrder={false} />
+    </>
+  );
+}
+
+function ReviewPanel({ o, canRevoke, onDone, toast }: { o: AdminOrderDetail; canRevoke: boolean; onDone: () => Promise<void>; toast: ReturnType<typeof useToast> }) {
+  const act = useAction(toast);
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const why =
+    o.state === "partially_refunded"
+      ? "一部返金がありました。権利は自動では止めていません。"
+      : /ownership/.test(o.reviewNote ?? "")
+        ? "この取引は別のアカウントですでに使われています。自動では移していません。"
+        : /amount/.test(o.reviewNote ?? "")
+          ? "支払額が作品の価格と一致しません。"
+          : "自動では判断できない注文です。";
+  const send = (decision: "keep" | "revoke") =>
+    act.run(decision, async () => {
+      await adm("POST", `orders/${o.id}/review`, { decision, note });
+      setNote("");
+      setConfirm(false);
+      await onDone();
+    }, decision === "keep" ? "権利を残して確認済みにしました。" : "この注文の権利を停止しました。");
+  const noteOk = note.trim().length >= 5;
+  return (
+    <section className="panel review-panel" aria-labelledby="review-h">
+      <div className="panel-head"><h2 id="review-h">要確認：{why}</h2></div>
+      <p className="sub">決済会社側の返金額・問い合わせ内容を確認し、判断の理由を残してください。理由は操作ログに保存されます。</p>
+      <div className="form">
+        <label htmlFor="review-note">判断の理由（5 文字以上）</label>
+        <textarea id="review-note" className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：一部返金 ¥330 は付属特典分。作品の提供は継続" />
+        <div className="btn-row">
+          <button type="button" className="btn" disabled={!noteOk || act.busy !== null} onClick={() => send("keep")}>権利を残して確認済みにする</button>
+          {canRevoke ? (
+            <>
+              <label className="confirm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> 権利停止は取り消せないことを確認した</label>
+              <button type="button" className="btn danger" disabled={!noteOk || !confirm || act.busy !== null} onClick={() => send("revoke")}>この注文の権利を停止</button>
+            </>
+          ) : (
+            <span className="hint">権利の停止は経理・管理者が行います。</span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

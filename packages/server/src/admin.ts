@@ -35,6 +35,10 @@ import {
   AdminAgencyUpdate,
   AdminContact,
   AdminRoyaltyClose,
+  AdminEventQuery,
+  AdminEventRequeue,
+  AdminOrderQuery,
+  AdminOrderReview,
   AdminSettlementSettings,
   filterRoyaltyRows,
   MonthParam,
@@ -50,6 +54,8 @@ import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./au
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
 import { handle, json, readJson } from "./http";
+import { billingAttention, loadBillingEvents, loadOrder, queryKind, searchOrders } from "./orders";
+import { rateLimit } from "./ratelimit";
 import { addMonths, currentSettings, jstMonth, loadAgencies, loadMonths, loadPayees, loadStatement, monthDate } from "./royalties";
 import type { ObjectStore } from "./storage";
 
@@ -291,6 +297,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
   const db = deps.db;
   const E: StaffRole[] = ["editor"]; // admin is implied by staff_has_role
   const F: StaffRole[] = ["finance"];
+  const S: StaffRole[] = ["support", "finance"]; // order support: customer data, no payment secrets
   /** ?month=YYYY-MM, default: last month (JST), the one usually being paid. */
   const monthOf = (req: Request) => MonthParam.parse(new URL(req.url).searchParams.get("month") ?? addMonths(jstMonth(), -1));
 
@@ -455,6 +462,66 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
             b.royaltyMonths ?? null, b.royaltyBase ?? "net", b.withholding ?? false],
         );
         return json({ id: r.rows[0]?.id }, 201);
+      },
+    },
+
+    // --------------------------------------------------------------- orders / refunds (support, finance)
+    {
+      method: "GET", pattern: ["billing", "attention"], run: async (req) => {
+        await staff(deps, req, S, "billing.read");
+        return json(await billingAttention(db, deps.environment));
+      },
+    },
+    {
+      method: "GET", pattern: ["orders"], run: async (req) => {
+        const user = await staff(deps, req, S, "order.search");
+        const f = AdminOrderQuery.parse(Object.fromEntries(new URL(req.url).searchParams));
+        const page = await searchOrders(db, deps.environment, f);
+        // Customer data is being looked up: record who searched, how (not the term: it may be an e-mail).
+        if (f.q) await audit(db, user.id, "order.search", null, { kind: queryKind(f.q), results: page.items.length });
+        return json(page);
+      },
+    },
+    {
+      method: "GET", pattern: ["orders", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, S, "order.read");
+        const id = uuid.parse(p.id);
+        const o = await loadOrder(db, deps.environment, id);
+        if (!o) throw new AppError("not_found", "order");
+        await audit(db, user.id, "order.read", id, {});
+        return json(o);
+      },
+    },
+    {
+      method: "POST", pattern: ["orders", ":id", "review"], run: async (req, p) => {
+        const b = await readJson(req, AdminOrderReview);
+        // Revoking access is a money decision: finance (admin implied). Keeping access: support too.
+        const user = await staff(deps, req, b.decision === "revoke" ? F : S, `order.review.${b.decision}`);
+        const r = await db.query<{ out: string }>("select public.admin_resolve_order_review($1,$2,$3,$4) as out", [user.id, uuid.parse(p.id), b.decision, b.note]);
+        return json({ outcome: r.rows[0]?.out ?? null });
+      },
+    },
+    {
+      method: "POST", pattern: ["orders", ":id", "recheck"], run: async (req, p) => {
+        const user = await staff(deps, req, S, "order.recheck");
+        await rateLimit(db, "adminRecheck", user.id);
+        await db.query("select public.admin_request_order_recheck($1,$2)", [user.id, uuid.parse(p.id)]);
+        return json({ queued: true }, 202);
+      },
+    },
+    {
+      method: "GET", pattern: ["billing-events"], run: async (req) => {
+        await staff(deps, req, S, "billing.read");
+        const f = AdminEventQuery.parse(Object.fromEntries(new URL(req.url).searchParams));
+        return json({ items: await loadBillingEvents(db, deps.environment, f.status) });
+      },
+    },
+    {
+      method: "POST", pattern: ["billing-events", "requeue"], run: async (req) => {
+        const user = await staff(deps, req, S, "billing_event.requeue");
+        const b = await readJson(req, AdminEventRequeue);
+        await db.query("select public.admin_requeue_billing_event($1,$2,$3,$4)", [user.id, b.provider, deps.environment, b.eventId]);
+        return json({ ok: true });
       },
     },
 

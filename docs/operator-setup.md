@@ -36,6 +36,12 @@
 - [ ] Webhook エンドポイント `https://<api>/api/v1/webhooks/stripe`：`checkout.session.completed`、`checkout.session.async_payment_succeeded`、`checkout.session.async_payment_failed`、`checkout.session.expired`、`charge.refunded`、`charge.dispute.closed`
 - [ ] シークレット → `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`
 
+## 4.5 決済の定期処理と運用（Phase1 スプリント4、ADR-0012）
+- [ ] cron：`POST https://<api>/api/internal/billing-drain` を**毎分**、`Authorization: Bearer <CRON_SECRET>` 付きで呼ぶ（Vercel Cron など）。webhook の再処理と、取りこぼした Stripe 決済の照合を行う
+- [ ] ログに `billing needs attention` が出たら管理画面「注文・返金」の決済通知を確認する（アラート設定を推奨）
+- [ ] サポート担当に `support` ロールを付与（SQL、docs/local-dev.md）。権利を止める判断は `finance` が行う
+- [ ] 返金は App Store Connect / Google Play Console / Stripe ダッシュボードで行う。管理画面からは返金しない（返金通知で権利が自動で止まる）
+
 ## 5. Supabase（dev / staging / prod を別プロジェクト）
 - [ ] プロジェクト作成（リージョン：東京）、Auth：メール OTP 有効、OTP 期限・再送間隔、JWT 署名鍵は非対称（JWKS）
 - [ ] スタッフ用 MFA（TOTP）有効化

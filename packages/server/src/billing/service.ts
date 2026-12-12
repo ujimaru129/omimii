@@ -2,7 +2,7 @@ import type { BillingEnvironment } from "@mimii/domain";
 import type { Db } from "../db";
 import { AppError, dbErrorKey } from "../errors";
 import { classifyRevenueCatEvent, RevenueCatEvent, type RevenueCatVerifier } from "./revenuecat";
-import { classifyStripeEvent, type StripeGateway } from "./stripe";
+import { classifyStripeEvent, type StripeGateway, type VerifiedCheckoutSession } from "./stripe";
 import type Stripe from "stripe";
 
 export interface BillingDeps {
@@ -156,7 +156,10 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
  * delayed webhook does not keep a paid customer waiting. Idempotent via applyVerifiedPurchase.
  */
 export async function verifyStripeSession(deps: BillingDeps, env: BillingEnvironment, sessionId: string): Promise<ProcessResult> {
-  const s = await deps.stripe.retrieveCheckoutSession(sessionId);
+  return applyStripeSession(deps, env, await deps.stripe.retrieveCheckoutSession(sessionId));
+}
+
+async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s: VerifiedCheckoutSession): Promise<ProcessResult> {
   if (s.paymentStatus !== "paid" || !s.paymentIntentId) return { ok: false, retry: true, error: "session not paid yet" };
   if ((s.livemode ? "production" : "sandbox") !== env) return { ok: true, note: "environment mismatch; ignored" };
   if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
@@ -238,4 +241,126 @@ export async function syncRevenueCat(deps: BillingDeps, userId: string, env: Bil
     [userId, env],
   );
   return { status: pending ? ("pending" as const) : ("verified" as const), grantedTrackIds: tracks.rows.map((r) => r.track_id) };
+}
+
+// ----------------------------------------------------------------------------- reconciliation (cron)
+export interface ReconcileSummary {
+  /** Stripe checkouts still open after STALE_CHECKOUT that were looked up at Stripe. */
+  checked: number;
+  /** Of those, sessions Stripe reports as paid (granted through apply_verified_purchase). */
+  paid: number;
+  /** Orders closed: expired session, or no session created at all. */
+  closed: number;
+  /** Re-checks requested from the admin console that were carried out. */
+  rechecked: number;
+  errors: number;
+  attention: { deadEvents: number; retryEvents: number; supportEvents: number; needsReview: number };
+}
+
+const STALE_CHECKOUT_MINUTES = 10;
+const ORPHAN_ORDER_HOURS = 24;
+
+/**
+ * Safety net for missed or delayed webhooks (QA sprint 4 照合). Runs with the inbox drain:
+ *  - open Stripe checkouts older than 10 minutes are re-read from Stripe: paid → granted (same path
+ *    as the webhook), expired → closed as canceled;
+ *  - orders whose checkout session was never created (Stripe call failed) are closed after 24 h;
+ *  - re-checks requested by support are carried out (Stripe session, or RevenueCat for store orders).
+ * Never resurrects terminal orders: apply_verified_purchase and close_unpaid_order refuse to.
+ */
+export async function reconcileBilling(deps: BillingDeps, env: BillingEnvironment, limit = 25): Promise<ReconcileSummary> {
+  const out: ReconcileSummary = { checked: 0, paid: 0, closed: 0, rechecked: 0, errors: 0, attention: { deadEvents: 0, retryEvents: 0, supportEvents: 0, needsReview: 0 } };
+  const log = (msg: string, f: Record<string, unknown>) => deps.log?.(msg, f);
+
+  const stale = await deps.db.query<{ id: string; provider_session_id: string }>(
+    `select id, provider_session_id from public.orders
+      where provider = 'stripe' and environment = $1 and state in ('created','pending') and provider_session_id is not null
+        and updated_at < now() - make_interval(mins => $2)
+      order by updated_at limit $3`,
+    [env, STALE_CHECKOUT_MINUTES, limit],
+  );
+  for (const o of stale.rows) {
+    out.checked++;
+    try {
+      const outcome = await checkStripeOrder(deps, env, o.id, o.provider_session_id);
+      if (outcome === "paid") out.paid++;
+      if (outcome === "closed") out.closed++;
+    } catch (e) {
+      out.errors++;
+      log("reconcile: stripe lookup failed", { orderId: o.id, error: (e as Error).message });
+    }
+  }
+
+  const orphans = await deps.db.query<{ s: string }>(
+    `select public.close_unpaid_order(id, 'canceled') as s from public.orders
+      where provider = 'stripe' and environment = $1 and state = 'created' and provider_session_id is null
+        and created_at < now() - make_interval(hours => $2)
+      limit $3`,
+    [env, ORPHAN_ORDER_HOURS, limit],
+  );
+  out.closed += orphans.rows.filter((r) => r.s === "canceled").length;
+
+  const requested = await deps.db.query<{ id: string; provider: string; user_id: string | null; provider_session_id: string | null }>(
+    `select id, provider, user_id, provider_session_id from public.orders
+      where environment = $1 and recheck_requested_at is not null order by recheck_requested_at limit $2`,
+    [env, limit],
+  );
+  const syncedUsers = new Set<string>();
+  for (const o of requested.rows) {
+    let note: string;
+    try {
+      if (o.provider === "stripe") {
+        note = o.provider_session_id ? await checkStripeOrder(deps, env, o.id, o.provider_session_id) : "no checkout session";
+      } else if (o.user_id) {
+        if (!syncedUsers.has(o.user_id)) await syncRevenueCat(deps, o.user_id, env);
+        syncedUsers.add(o.user_id);
+        note = "store purchases re-synced";
+      } else {
+        note = "account deleted";
+      }
+      out.rechecked++;
+    } catch (e) {
+      out.errors++;
+      note = `error: ${(e as Error).message}`;
+      log("reconcile: requested re-check failed", { orderId: o.id, error: (e as Error).message });
+    }
+    const state = await deps.db.query<{ state: string }>(
+      `update public.orders set recheck_requested_at = null, rechecked_at = now(), recheck_note = left($2, 500)
+        where id = $1 returning state`,
+      [o.id, note],
+    );
+    await deps.db.query("select public.audit(null, 'order.recheck', $1, $2)", [o.id, JSON.stringify({ note, state: state.rows[0]?.state })]);
+  }
+
+  const att = await deps.db.query<{ dead: number; retry: number; support: number; review: number }>(
+    `select (select count(*)::int from public.billing_events where environment = $1 and status = 'dead') as dead,
+            (select count(*)::int from public.billing_events where environment = $1 and status = 'retry') as retry,
+            (select count(*)::int from public.billing_events where environment = $1 and ${SUPPORT_EVENT_SQL}) as support,
+            (select count(*)::int from public.orders where environment = $1 and needs_review) as review`,
+    [env],
+  );
+  const a = att.rows[0];
+  if (a) out.attention = { deadEvents: a.dead, retryEvents: a.retry, supportEvents: a.support, needsReview: a.review };
+  return out;
+}
+
+/** Webhook events processed without error that still need a person (rejected purchase, transfer). */
+export const SUPPORT_EVENT_SQL =
+  "status = 'done' and (last_error like 'rejected:%' or last_error = 'transfer_needs_support') and coalesce(processed_at, received_at) > now() - interval '90 days'";
+
+async function checkStripeOrder(deps: BillingDeps, env: BillingEnvironment, orderId: string, sessionId: string): Promise<"paid" | "closed" | "open" | string> {
+  const s = await deps.stripe.retrieveCheckoutSession(sessionId);
+  if (s.paymentStatus === "paid") {
+    const r = await applyStripeSession(deps, env, s);
+    if (!r.ok) return r.error;
+    return r.note === "granted" || r.note === "already_paid" ? "paid" : r.note;
+  }
+  if (s.status === "expired") {
+    const r = await deps.db.query<{ s: string }>("select public.close_unpaid_order($1, 'canceled') as s", [orderId]);
+    return r.rows[0]?.s === "canceled" ? "closed" : (r.rows[0]?.s ?? "");
+  }
+  // Still open (customer may be paying) or a delayed method awaiting payment: leave it; touch so it
+  // is not re-read every run.
+  await deps.db.query("update public.orders set updated_at = now() where id = $1 and state in ('created','pending')", [orderId]);
+  return "open";
 }

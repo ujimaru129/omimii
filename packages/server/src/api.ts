@@ -15,6 +15,7 @@ import { optionalUser, requireUser, type JwtVerifier } from "./auth";
 import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat, verifyStripeSession } from "./billing/service";
 import { checkRevenueCatAuthorization, RevenueCatWebhookBody } from "./billing/revenuecat";
 import { AppError } from "./errors";
+import { rateLimit } from "./ratelimit";
 import { handle, json, readJson, type Handler } from "./http";
 
 export interface ApiDeps extends BillingDeps {
@@ -199,6 +200,7 @@ export function billingSync(deps: ApiDeps): Handler {
   return handle(async (req) => {
     const user = await requireUser(req, deps.verifyJwt);
     const body = await readJson(req, BillingSyncRequest);
+    await rateLimit(deps.db, "billingSync", user.id);
     if (body.provider === "stripe") {
       await drainBillingInbox(deps, 10);
       const r = await deps.db.query<{ track_id: string }>(
@@ -217,6 +219,7 @@ export function checkout(deps: ApiDeps): Handler {
   return handle(async (req) => {
     const user = await requireUser(req, deps.verifyJwt);
     const body = await readJson(req, CheckoutRequest);
+    await rateLimit(deps.db, "checkout", user.id);
     const r = await deps.db.query<{ order_id: string; reused: boolean; sku_external_id: string; amount_minor: string }>(
       "select * from public.create_checkout_order($1,$2,$3,$4)",
       [user.id, body.productId, body.idempotencyKey, deps.environment],
@@ -258,6 +261,7 @@ export function getOrder(deps: ApiDeps): (req: Request, orderId: string) => Prom
     handle(async () => {
       const user = await requireUser(req, deps.verifyJwt);
       if (!uuid.safeParse(orderId).success) throw new AppError("not_found", "order not found");
+      await rateLimit(deps.db, "orderPoll", user.id);
       const read = async () => (await deps.db.query<OrderRow>(ORDER_SQL, [orderId, user.id, deps.environment])).rows[0];
       let o = await read();
       if (!o) throw new AppError("not_found", "order not found");
@@ -288,6 +292,7 @@ export function deleteAccount(deps: ApiDeps): Handler {
     const user = await requireUser(req, deps.verifyJwt);
     // Re-authentication: the session must have authenticated within the last 5 minutes (T26).
     if (!user.authTime || Date.now() / 1000 - user.authTime > 300) throw new AppError("forbidden", "recent re-authentication required");
+    await rateLimit(deps.db, "accountDelete", user.id);
     const r = await deps.db.query<{ id: string }>("select public.begin_account_deletion($1) as id", [user.id]);
     const requestId = r.rows[0]?.id;
     if (!requestId) throw new AppError("internal", "deletion not started");

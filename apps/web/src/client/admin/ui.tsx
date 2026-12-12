@@ -56,6 +56,12 @@ export function adminErrorText(e: unknown): string {
   if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
   if (/not_next_month/.test(m)) return "月は順番に確定します。前の月を先に確定してください。";
   if (/month_not_ended/.test(m)) return "月が終わってから確定できます。";
+  if (/not_flagged/.test(m)) return "この注文はすでに確認済みです。画面を読み込み直してください。";
+  if (/nothing_to_revoke/.test(m)) return "支払い済みでない注文の権利は停止できません。";
+  if (/no checkout session/.test(m)) return "決済画面が作られていない注文は再確認できません。";
+  if (/account deleted/.test(m)) return "退会済みのため再確認できません。";
+  if (/event is/.test(m)) return "この通知は処理済みのため再実行できません。";
+  if (e.status === 429) return "操作が続いたため一時的に制限しています。少し待ってからお試しください。";
   if (/agencies_name_unique/.test(m)) return "同じ名前の事務所がすでに登録されています。";
   if (/already exists/.test(m)) return "同じ ID（スラッグ・SKU）がすでに使われています。";
   if (/read-only/.test(m)) return "販売中の作品は編集できません。先に販売停止してください。";

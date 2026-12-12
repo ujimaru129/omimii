@@ -1,0 +1,23 @@
+import type { Db } from "./db";
+import { AppError } from "./errors";
+
+/**
+ * Fixed-window limits for endpoints that cost provider API calls or mutate accounts.
+ * The mobile purchase confirmation polls billing/sync up to 6 times, so the sync budget leaves room.
+ */
+export const LIMITS = {
+  billingSync: { windowSeconds: 60, max: 12 },
+  checkout: { windowSeconds: 60, max: 10 },
+  orderPoll: { windowSeconds: 60, max: 40 },
+  accountDelete: { windowSeconds: 3600, max: 5 },
+  adminRecheck: { windowSeconds: 60, max: 20 },
+} as const;
+export type LimitName = keyof typeof LIMITS;
+
+/** Throws 429 with `retryAfter` (seconds) when the user exceeded the window. */
+export async function rateLimit(db: Db, name: LimitName, subject: string): Promise<void> {
+  const l = LIMITS[name];
+  const r = await db.query<{ wait: number }>("select public.rate_limit_hit($1,$2,$3) as wait", [`${name}:${subject}`, l.windowSeconds, l.max]);
+  const wait = Number(r.rows[0]?.wait ?? 0);
+  if (wait > 0) throw new AppError("rate_limited", "too many requests", { retryAfter: wait });
+}

@@ -148,3 +148,14 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm ul.contracts dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
 .adm ul.contracts dt { color: var(--sub); font-weight: 700; }
 .adm ul.contracts dd { margin: 0; }
+
+/* orders / refunds (sprint 4) */
+.adm .stack-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.adm .order-head { margin: -6px 0 18px; }
+.adm .order-search { flex-wrap: wrap; }
+.adm .order-search input[type="search"] { flex: 1 1 320px; }
+.adm .review-panel { border: 1px solid color-mix(in srgb, var(--error) 45%, transparent); }
+.adm .review-panel .btn-row { align-items: center; flex-wrap: wrap; }
+.adm .section-title { font-size: 16px; margin: 28px 0 12px; }
+.adm .mono.small { font-size: 12px; color: var(--text); }
+.adm .chips + .roy-tools, .adm .chips + .hint, .adm .cards + .chips { margin-top: 14px; }

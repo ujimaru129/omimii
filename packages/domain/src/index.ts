@@ -9,3 +9,4 @@ export * from "./sleep-timer";
 export * from "./design";
 export * from "./admin";
 export * from "./royalty";
+export * from "./orders";

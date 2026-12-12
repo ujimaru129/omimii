@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import Purchases, { PRODUCT_CATEGORY, PURCHASES_ERROR_CODE, type PurchasesError, type PurchasesStoreProduct } from "react-native-purchases";
 import { api } from "./api";
+import { onSignOut } from "./auth";
 import { config } from "./config";
 import { grantProduct } from "./preview/api";
 import { products as previewProducts, skuFor, storePrice } from "./preview/data";
@@ -30,6 +31,22 @@ async function ensureStore(userId: string) {
   else await Purchases.logIn(userId);
   configuredFor = userId;
 }
+
+/**
+ * Sign-out: detach the store's purchase history from this account, so a purchase made after another
+ * person signs in on the same device is never attributed to the previous user (PAYMENT.md). The next
+ * ensureStore() logs the new user in. logOut fails when the SDK is already anonymous: harmless.
+ */
+onSignOut(async () => {
+  if (previewMode || !configuredFor) return;
+  try {
+    await Purchases.logOut();
+  } catch {
+    // already anonymous
+  }
+  configuredFor = "";
+  storeProducts.clear();
+});
 
 export const storeAvailable = previewMode || (Platform.OS !== "web" && Boolean(config.revenueCatKey));
 

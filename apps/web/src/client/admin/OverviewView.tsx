@@ -1,10 +1,29 @@
 "use client";
 import type { AdminOverview } from "@mimii/domain";
+import { BillingAttentionCards } from "./OrdersView";
 import { fmtDate, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
 
 export function OverviewView() {
   const me = useMe();
-  const { data, error } = useAdmin<AdminOverview>("overview");
+  const isEditor = hasRole(me, "editor");
+  const seesBilling = hasRole(me, "support") || hasRole(me, "finance");
+  // The content overview is for editors; support / finance get their own queue (no 403 page).
+  const { data, error } = useAdmin<AdminOverview>(isEditor ? "overview" : null);
+  if (!isEditor) {
+    return (
+      <>
+        <PageHead title="ダッシュボード" />
+        {seesBilling ? (
+          <>
+            <h2 className="section-title">決済の対応待ち</h2>
+            <BillingAttentionCards />
+            <p className="sub">注文の検索・一部返金の確認・止まった決済通知の再実行は <a href="/admin/orders">注文・返金</a> で行います。</p>
+          </>
+        ) : null}
+        {hasRole(me, "finance") ? <p className="sub">月ごとの売上・ロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p> : null}
+      </>
+    );
+  }
   if (!data) return <Loading error={error} />;
   const p = data.products;
   return (
@@ -19,6 +38,7 @@ export function OverviewView() {
         <div className={`stat${data.pendingQc.length ? " alert" : ""}`}><b>{data.pendingQc.length}</b><span>QC 待ちの音源</span></div>
         <div className={`stat${data.failedJobs.length ? " alert" : ""}`}><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span></div>
       </div>
+      {seesBilling ? <BillingAttentionCards /> : null}
       {hasRole(me, "finance") ? (
         <p className="sub">月ごとの売上・ロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p>
       ) : null}

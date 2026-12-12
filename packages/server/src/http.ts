@@ -25,7 +25,14 @@ export function handle(fn: Handler, log?: (msg: string, f: Record<string, unknow
       return await fn(req);
     } catch (err) {
       const app = err instanceof AppError ? err : err instanceof z.ZodError ? new AppError("invalid_input", "invalid request") : fromDbError(err);
-      if (app) return json({ error: { code: app.code, message: app.message, requestId: rid, ...(app.reason ? { reason: app.reason } : {}) } }, app.status);
+      if (app) {
+        const retryAfter = (app.detail as { retryAfter?: number } | undefined)?.retryAfter;
+        return json(
+          { error: { code: app.code, message: app.message, requestId: rid, ...(app.reason ? { reason: app.reason } : {}) } },
+          app.status,
+          retryAfter ? { "retry-after": String(retryAfter) } : {},
+        );
+      }
       log?.("unhandled error", { requestId: rid, url: redactUrl(req.url), error: err instanceof Error ? err.message : String(err) });
       return json({ error: { code: "internal", message: "internal error", requestId: rid } }, 500);
     }

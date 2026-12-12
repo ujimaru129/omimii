@@ -7,6 +7,7 @@
 - cursor は不透明な文字列（一覧の種類と並び順を含む）。別の一覧・別の並び順の cursor や改ざんされた cursor は 400。
 - 全レスポンス `Cache-Control: private, no-store`（ユーザー情報・署名 URL を共有キャッシュさせない）。
 - エラー `{error:{code,message,requestId,reason?}}`。`code`：invalid_input / unauthenticated / forbidden / not_found / conflict / rate_limited / unavailable / internal。`reason` はアプリが動作を変える必要がある場合だけ付く（`stale_asset`：新しい音源の版がある、`device_limit`：端末数の上限、`already_owned`、`not_for_sale`、`not_ready`、`version_conflict`）。付かない場合は従来どおり 3 項目。
+- レート制限：外部 API を呼ぶ・アカウントを変える操作は利用者ごとに回数を制限し、超えると `429 rate_limited` と `Retry-After`（秒）ヘッダーを返す。billing/sync 12 回／分、checkout 10 回／分、`GET /v1/orders/:id` 40 回／分、退会 5 回／時（ADR-0012）。
 - 入力は Zod の strict スキーマ（未知フィールドは 400）。**価格・金額はクライアントから受け取らない**。
 
 ## 実装済み
@@ -33,7 +34,7 @@
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
 全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。
-ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧は finance / admin、登録は admin、ロイヤリティ精算・支払先は finance / admin、操作ログは admin のみ。
+ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧は finance / admin、登録は admin、ロイヤリティ精算・支払先は finance / admin、注文・返金と決済通知は support / finance / admin（権利の停止だけは finance / admin）、操作ログは admin のみ。
 画面のボタン非表示は認可ではない：ロール・版・状態の判定はすべてサーバー（API と DB 関数）で行う。
 
 | Method/path | 備考 |
@@ -73,5 +74,23 @@
 | GET/POST agencies、PATCH agencies/:id | `{name, contactName?, contactEmail?}`。名前の重複は 409。監査ログには変更した項目名だけを残し、連絡先の値は残さない |
 | PUT casts/:id/payment-contact | `{contactName, contactEmail}`。本人に直接支払う場合の連絡先 |
 
+### 注文・返金・決済通知（support / finance / admin、型は `packages/domain/src/orders.ts`、ADR-0012）
+返金そのものは各ストア・Stripe の管理画面で行う（返金通知で権利が自動で止まる）。ここは調べる・判断する・再実行するための API。対象はサーバーの課金環境の注文だけ。
+
+| Method/path | 備考 |
+|---|---|
+| GET billing/attention | `{needsReview, deadEvents, retryEvents, supportEvents, staleCheckouts}`（要確認の注文、停止した通知、再試行待ち、人の判断が要る通知（90 日）、1 時間以上支払い待ちの Web 注文） |
+| GET orders?q=&state=&provider=&review=1&cursor= | 新しい順に 30 件。`q`：注文 ID・ユーザー ID（UUID）、アプリの問い合わせ ID（`1a2b3c4d` または `1a2b3c4d-YYYYMMDDhhmm`）、メール（`@` を含むと前方一致）、それ以外はストア取引 ID・PaymentIntent・Checkout Session の完全一致。`q` を指定した検索は監査ログに残す（検索語は残さず、種類と件数だけ） |
+| GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知。閲覧は監査ログに残す |
+| POST orders/:id/review | `{decision: keep\|revoke, note}`（note は 5〜1000 文字）。要確認の注文だけ（それ以外は 409 `not_flagged`）。keep は support / finance、revoke は finance / admin（support は 403）。revoke は支払い済み・一部返金の注文だけ（409 `nothing_to_revoke`）で、この注文の権利とライセンスを止める。`{outcome}` |
+| POST orders/:id/recheck | 202 `{queued: true}`。決済会社への再確認を依頼する（管理画面の API は決済の鍵を持たないため、照合ジョブが 1 分以内に実行し、結果を注文詳細の `recheckNote` に残す）。退会済み・Session のない Web 注文は 409。20 回／分 |
+| GET billing-events?status=attention\|dead\|retry\|support | 最大 200 件。`note` は処理結果（成功時）またはエラー（失敗時） |
+| POST billing-events/requeue | `{provider, eventId}`。`dead` / `retry` の通知の試行回数を 0 に戻し、次の cron で処理する。処理済みは 409、存在しなければ 404。監査あり |
+
+### 内部（cron）
+| Method/path | 備考 |
+|---|---|
+| POST /api/internal/billing-drain | `Authorization: Bearer <CRON_SECRET>`。毎分。受信箱の再処理（50 件）と照合（`reconcileBilling`：10 分以上動きのない Stripe 注文を Session から読み直し、支払い済みは付与・期限切れは閉じる。セッションのない注文は 24 時間で閉じる。再確認の依頼を実行）。`{drain, reconcile}`。停止した通知・エラーがあればログに `billing needs attention` |
+
 ## 未実装（Phase1）
-reports、管理売上のダッシュボード（スプリント5。月次のロイヤリティ精算は上記で先行実装）、スタッフ権限の管理画面（SQL で付与）、レート制限（429）。
+reports、管理売上のダッシュボード（スプリント5。月次のロイヤリティ精算は上記で先行実装）、スタッフ権限の管理画面（SQL で付与）。
