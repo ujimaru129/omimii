@@ -1,3 +1,4 @@
+import { type Cell, csvText } from "./csv";
 import { z } from "zod";
 import type { BillingEnvironment } from "./config";
 
@@ -12,9 +13,10 @@ export const RoyaltyBase = z.enum(["net", "gross"]);
 export type RoyaltyBase = z.infer<typeof RoyaltyBase>;
 export const ROYALTY_BASE_LABEL: Record<RoyaltyBase, string> = { net: "純売上（税抜・手数料控除後）", gross: "税抜売上（手数料控除前）" };
 
-export type RoyaltyReview = "currency" | "no_contract" | "no_rate" | "partial_refund" | "negative";
+export type RoyaltyReview = "currency" | "no_amount" | "no_contract" | "no_rate" | "partial_refund" | "negative";
 export const ROYALTY_REVIEW_LABEL: Record<RoyaltyReview, string> = {
   currency: "円以外の通貨（集計対象外）",
+  no_amount: "金額が未確定（ストアの購入通知が未着。0 円で計算）",
   no_contract: "販売時点の契約がない",
   no_rate: "契約に料率がない",
   partial_refund: "一部返金（自動控除なし・要確認）",
@@ -374,14 +376,6 @@ export function royaltyPeriodText(l: Pick<RoyaltyLine, "royaltyMonths" | "period
 }
 
 // ----------------------------------------------------------------------------------------- CSV
-type Cell = string | number | null;
-/** Text cells that a spreadsheet would run as a formula get a leading apostrophe. */
-function csvCell(v: Cell): string {
-  if (v == null) return "";
-  if (typeof v === "number") return String(v);
-  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
 
 export const ROYALTY_CSV_HEADER = [
   "対象月", "状態", "行種別", "支払先区分", "支払先", "担当者名", "担当者メール", "事務所", "タレント", "作品", "決済",
@@ -409,5 +403,5 @@ export function royaltyCsv(s: Pick<RoyaltyStatement, "month" | "state" | "settin
       r.review.map((x) => ROYALTY_REVIEW_LABEL[x]).join(" / "), castFormula(r, s.settings),
     ]);
   }
-  return "\uFEFF" + out.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  return csvText(out);
 }

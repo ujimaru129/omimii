@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icons";
 import { api, errorText } from "./api";
 import { useAuth } from "./auth";
+import { track } from "./track";
 
 type Props = { product: { id: string; slug: string; title: string; kind: string; purchasable: boolean; price: number | null; trackIds: string[] } };
 
@@ -48,6 +49,7 @@ export function CheckoutPanel({ product: p }: Props) {
   if (!p.purchasable || p.price == null) return <p className="note warn">この作品は現在販売していません。</p>;
 
   async function pay() {
+    track({ name: "checkout_start", productId: p.id });
     setBusy(true);
     setError(null);
     try {

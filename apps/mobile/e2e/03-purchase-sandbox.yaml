@@ -1,0 +1,18 @@
+# sandbox 購入 → サーバー照合 → ライブラリ。ストアの購入シートは人が承認する。未実行（README.md）
+# ログイン済み（02）が前提。
+appId: ${APP_ID}
+---
+- launchApp
+- openLink: audiopoc:///product/${PRODUCT_ID}
+- tapOn: "購入へ進む"
+- assertVisible: "お支払い金額"
+- tapOn: ".*で購入する"
+# ここでストアの購入シートが出る（Face ID / パスワード / Sandbox アカウント）
+- extendedWaitUntil:
+    visible: "購入が完了しました"
+    timeout: 120000
+- tapOn: "今すぐ聴く"
+- assertVisible:
+    text: "再生中：.*"
+- openLink: audiopoc:///product/${PRODUCT_ID}
+- assertVisible: "購入済み"

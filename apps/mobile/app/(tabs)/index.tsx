@@ -59,7 +59,7 @@ export default function Home() {
     >
       <View style={{ paddingHorizontal: theme.space(2), gap: theme.space(1.5) }}>
         <View style={{ gap: 2 }}>
-          <Text style={[s.sub, { fontWeight: "800", color: theme.accent, letterSpacing: 0.5 }]}>{brand}</Text>
+          <Text style={[s.sub, { fontWeight: "700", color: theme.accent, letterSpacing: 0.5 }]}>{brand}</Text>
           <Text style={s.h1} accessibilityRole="header">{greeting()}</Text>
           {tagline ? <Sub>{tagline}</Sub> : null}
         </View>

@@ -30,6 +30,7 @@
 | GET /v1/follows | 認証必須。公開中キャストのみ |
 | PUT /v1/follows/:castId | `{notify}` の冪等 upsert。非公開・存在しないキャストは 404 |
 | DELETE /v1/follows/:castId | 常に 204（冪等） |
+| POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
@@ -87,10 +88,18 @@
 | GET billing-events?status=attention\|dead\|retry\|support | 最大 200 件。`note` は処理結果（成功時）またはエラー（失敗時） |
 | POST billing-events/requeue | `{provider, eventId}`。`dead` / `retry` の通知の試行回数を 0 に戻し、次の cron で処理する。処理済みは 409、存在しなければ 404。監査あり |
 
+### 売上（finance / admin、型は `packages/domain/src/insights.ts`、ADR-0013）
+対象はサーバーの課金環境の確定取引だけ。日付は日本時間、期間は最大 366 日。売上は支払い日、返金・権利停止は返金日に数える。
+
+| Method/path | 備考 |
+|---|---|
+| GET sales?from=YYYY-MM-DD&to=YYYY-MM-DD&castId= | `{totals{gross, orders, refunds, refundAmount, netOfRefunds, buyers, otherCurrencyOrders, unknownAmountOrders}, funnel, daily[], byProvider[], byProduct[], byCast[], ops{needsReview, deadEvents, failedJobs, plays}}`。円のみ合計（他通貨は件数だけ）、金額未確定の注文は 0 円で数えて件数を返す。手数料・税は差し引かない |
+| GET reports/sales.csv?from=&to=&castId= | 注文単位の CSV（UTF-8 BOM・CRLF・数式になる文字列は `'` 付き）：日付・種別（売上／返金）・注文 ID・作品・キャスト・決済・金額（返金はマイナス）・通貨・現在の状態。購入者の情報は含めない。出力は監査ログ `sales.export` |
+
 ### 内部（cron）
 | Method/path | 備考 |
 |---|---|
 | POST /api/internal/billing-drain | `Authorization: Bearer <CRON_SECRET>`。毎分。受信箱の再処理（50 件）と照合（`reconcileBilling`：10 分以上動きのない Stripe 注文を Session から読み直し、支払い済みは付与・期限切れは閉じる。セッションのない注文は 24 時間で閉じる。再確認の依頼を実行）。`{drain, reconcile}`。停止した通知・エラーがあればログに `billing needs attention` |
 
 ## 未実装（Phase1）
-reports、管理売上のダッシュボード（スプリント5。月次のロイヤリティ精算は上記で先行実装）、スタッフ権限の管理画面（SQL で付与）。
+スタッフ権限の管理画面（SQL で付与）。キャスト向けの売上レポート（事務所ポータルは Phase1 対象外）。

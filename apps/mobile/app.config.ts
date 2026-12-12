@@ -20,6 +20,27 @@ const config: ExpoConfig = {
     bundleIdentifier: bundleId,
     supportsTablet: false,
     // UIBackgroundModes "audio" is added by the expo-audio config plugin (enableBackgroundPlayback).
+    // App privacy manifest (docs/store-checklist.md「App Privacy」). No tracking, no ad identifiers.
+    // Required-reason APIs: the ones React Native's own manifest declares; SDK pods (RevenueCat,
+    // Expo modules) ship their own. Confirm with Xcode's privacy report on the first EAS build
+    // (docs/phase1/verification.md) — unverified until then.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyAccessedAPITypes: [
+        { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["CA92.1"] },
+        { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons: ["C617.1"] },
+      ],
+      NSPrivacyCollectedDataTypes: [
+        // account (メール OTP ログイン)
+        { NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeEmailAddress", NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+        { NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeUserID", NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+        // purchases and the library (購入・復元・ライブラリ)
+        { NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypePurchaseHistory", NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] },
+        // 推し (follows, linked) and anonymous daily counts of views / previews / plays (not linked, analytics)
+        { NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeProductInteraction", NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false, NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeAnalytics"] },
+      ],
+    },
   },
   android: {
     package: bundleId.replace(/-/g, "_"),

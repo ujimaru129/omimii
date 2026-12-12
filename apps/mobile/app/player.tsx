@@ -60,7 +60,7 @@ export default function PlayerScreen() {
           <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: theme.font.tiny, fontWeight: "700", letterSpacing: 1 }}>
             {p.offline ? "ダウンロード済みを再生中" : "ストリーミング再生中"}
           </Text>
-          <Text style={{ color: theme.text, fontSize: theme.font.small, fontWeight: "800" }} numberOfLines={1}>{p.current.castName}</Text>
+          <Text style={{ color: theme.text, fontSize: theme.font.small, fontWeight: "700" }} numberOfLines={1}>{p.current.castName}</Text>
         </View>
         <IconButton icon="stop" label="再生を終了" onPress={() => { p.stop(); router.back(); }} iconSize={22} />
       </View>
@@ -149,7 +149,7 @@ export default function PlayerScreen() {
 
         {p.queue.length > 1 ? (
           <View style={{ backgroundColor: "rgba(0,0,0,0.32)", borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
-            <Text style={[s.body, { fontWeight: "800", marginBottom: 4 }]} accessibilityRole="header">次に再生</Text>
+            <Text style={[s.body, { fontWeight: "700", marginBottom: 4 }]} accessibilityRole="header">次に再生</Text>
             {p.queue.map((q, i) => (
               <Pressable
                 key={q.trackId}

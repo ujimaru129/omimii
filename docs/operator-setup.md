@@ -42,6 +42,11 @@
 - [ ] サポート担当に `support` ロールを付与（SQL、docs/local-dev.md）。権利を止める判断は `finance` が行う
 - [ ] 返金は App Store Connect / Google Play Console / Stripe ダッシュボードで行う。管理画面からは返金しない（返金通知で権利が自動で止まる）
 
+## 4.6 売上ダッシュボードと利用回数（Phase1 スプリント5、ADR-0013）
+- [ ] `EVENTS_RATE_LIMIT_KEY`（ランダム 32 バイト、API のみ）。`POST /v1/events` のレート制限で IP を HMAC するための鍵。未設定なら `MEDIA_TICKET_SECRET` を使う
+- [ ] 経理担当に `finance` ロールを付与（`/admin/sales` と CSV は finance / admin のみ）
+- [ ] プライバシーポリシーに「作品ページの表示・試聴・再生の回数を日ごとの合計で記録（個人と結び付けない）」を含める（項目は `/legal/privacy` に掲載済み、本文は運営者が作成）
+
 ## 5. Supabase（dev / staging / prod を別プロジェクト）
 - [ ] プロジェクト作成（リージョン：東京）、Auth：メール OTP 有効、OTP 期限・再送間隔、JWT 署名鍵は非対称（JWKS）
 - [ ] スタッフ用 MFA（TOTP）有効化
@@ -66,6 +71,6 @@
 
 ## 7. 秘密値の生成例
 ```bash
-head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_KEY, CRON_SECRET
+head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_KEY, CRON_SECRET, EVENTS_RATE_LIMIT_KEY
 # LICENSE_PUBLIC_KEY は packages/domain の publicKeyFromSecret() で導出
 ```

@@ -78,6 +78,7 @@ CMS_SINGLE_APPROVER=1     # 1 人で承認と公開をする場合のみ（prod 
 4. 画面の流れ：キャスト作成 → 画像を審査 → 契約（admin / finance）→ キャストを公開 → トラック作成 → WAV または FLAC（48kHz / 24bit / ステレオ）をアップロード（ブラウザから直接 PUT、ハッシュはブラウザで計算）→ 変換完了後に「聴いて確認」→ QC 合格（試聴は合格時に public へコピー）→ ジャケット審査 → 作品作成・収録トラック → SKU 登録・有効化 → 別の担当者が承認 → 公開
 5. ロイヤリティ精算：`/admin/royalties`（finance / admin）。dev は sandbox の注文で計算する。事務所と担当者は `/admin/payees`、料率・期間・支払先はキャストの契約欄で登録する（ADR-0011）
 6. 注文・返金：`/admin/orders`（support / finance / admin）。サポート担当は `role = 'support'` で付与する。照合ジョブは `curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/internal/billing-drain` で手動実行できる（ADR-0012）
+7. 売上：`/admin/sales`（finance / admin）。dev は sandbox の注文と、ローカルで操作した作品ページ・試聴・再生の回数（`analytics_daily`）を集計する。ブラウザの「トラッキング拒否」（GPC / DNT）が有効だと回数は送られない（ADR-0013）
 
 `/api/dev/storage/*` はローカル保存の配信用（private は署名付き URL のみ、public は誰でも）。`STORAGE_DRIVER=local` かつ `APP_ENV=dev` の時だけ動き、それ以外は 404。
 

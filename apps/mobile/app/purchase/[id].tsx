@@ -13,6 +13,7 @@ import { usePlayer } from "../../src/player";
 import { previewMode } from "../../src/preview/mode";
 import { theme } from "../../src/theme";
 import { Artwork, Body, Button, Card, Chip, H2, s, StateView, Sub } from "../../src/ui";
+import { track } from "../../src/analytics";
 
 /**
  * B01 購入確認 → B02 同期中. The store result is provisional: ownership is only shown after the
@@ -69,6 +70,7 @@ export default function PurchaseScreen() {
   async function buy() {
     if (!userId || !sku || !product) return;
     setPhase({ kind: "purchasing" });
+    track({ name: "checkout_start", productId: product.id });
     let r: { outcome: PurchaseOutcome; message?: string };
     try {
       r = await purchase(userId, sku, product.id);

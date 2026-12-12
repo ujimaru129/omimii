@@ -11,6 +11,8 @@ export const LIMITS = {
   orderPoll: { windowSeconds: 60, max: 40 },
   accountDelete: { windowSeconds: 3600, max: 5 },
   adminRecheck: { windowSeconds: 60, max: 20 },
+  /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
+  events: { windowSeconds: 60, max: 60 },
 } as const;
 export type LimitName = keyof typeof LIMITS;
 

@@ -1,0 +1,12 @@
+# 作品ページ → 試聴（ログイン不要）。未実行（README.md）
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- openLink: audiopoc:///product/${PRODUCT_ID}
+- assertVisible: "収録内容"
+- tapOn: "無料で試聴（約1分）"
+- assertVisible: "試聴を停止"
+- tapOn: "試聴を停止"
+- assertVisible: "無料で試聴（約1分）"
+- assertVisible: "ログインして購入"

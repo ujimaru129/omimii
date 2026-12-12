@@ -1,0 +1,17 @@
+# 購入の復元・規約・ログアウト（退会は破壊的なので画面表示の確認まで）。未実行（README.md）
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: "マイページ"
+- tapOn: "購入の復元"
+- extendedWaitUntil:
+    notVisible: "確認中…"
+    timeout: 60000
+- tapOn: "プライバシーポリシー"
+- assertVisible: "取得する情報"
+- back
+- tapOn: "退会"
+- assertVisible: "退会"
+- back
+- tapOn: "ログアウト"
+- assertVisible: "ログイン / 新規登録"

@@ -3,9 +3,10 @@ import { artTint, formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { track } from "../../src/analytics";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { Banner, IconButton, Wash } from "../../src/components";
@@ -37,8 +38,15 @@ export default function ProductScreen() {
 
   const preview = useAudioPlayer(null);
   const status = useAudioPlayerStatus(preview);
+  const productId = p?.id;
+  const previewCounted = useRef(false);
   useEffect(() => {
-    if (status.didJustFinish) void preview.seekTo(0);
+    if (productId) track({ name: "view_product", productId });
+  }, [productId]);
+  useEffect(() => {
+    if (!status.didJustFinish) return;
+    void preview.seekTo(0);
+    if (productId) track({ name: "preview_complete", productId });
   }, [status.didJustFinish, preview]);
   useEffect(() => () => preview.pause(), [preview]);
 
@@ -48,6 +56,8 @@ export default function ProductScreen() {
     if (player.playing) player.toggle(); // never play over the main player
     if (!status.isLoaded) preview.replace({ uri: p.previewUrl });
     preview.play();
+    if (!previewCounted.current) track({ name: "preview_start", productId: p.id });
+    previewCounted.current = true;
   }
 
   if (!p) {
@@ -93,7 +103,7 @@ export default function ProductScreen() {
               style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(1), alignSelf: "flex-start" }}
             >
               <Artwork uri={null} size={26} label="" seed={p.cast.name} round />
-              <Text style={[s.body, { fontWeight: "800" }]}>{p.cast.name}</Text>
+              <Text style={[s.body, { fontWeight: "700" }]}>{p.cast.name}</Text>
             </Pressable>
             <Sub>{`${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
           </View>
@@ -110,7 +120,7 @@ export default function ProductScreen() {
                   iconSize={24}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.body, { fontWeight: "800" }]}>{status.playing ? "試聴中" : "無料で試聴"}</Text>
+                  <Text style={[s.body, { fontWeight: "700" }]}>{status.playing ? "試聴中" : "無料で試聴"}</Text>
                   <Sub>{status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "作品の一部を約1分"}</Sub>
                 </View>
               </>
@@ -118,7 +128,7 @@ export default function ProductScreen() {
               <>
                 <IconButton icon="play" label="再生する" onPress={() => play()} primary size={56} iconSize={26} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.body, { fontWeight: "800" }]}>購入済み</Text>
+                  <Text style={[s.body, { fontWeight: "700" }]}>購入済み</Text>
                   <Sub>ライブラリからいつでも聴けます</Sub>
                 </View>
               </>

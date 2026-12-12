@@ -2,6 +2,7 @@ import { type SleepTimerChoice, tickSleepTimer } from "@mimii/domain";
 import { type AudioSource, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
+import { track } from "./analytics";
 import { api, ApiError } from "./api";
 import { onSignOut } from "./auth";
 import { useDownloads } from "./downloads";
@@ -153,12 +154,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     saveProgress(queue[index] ?? null, status.currentTime);
     setQueue(items);
     setIndex(startIndex);
+    const item = items[startIndex];
+    if (item) track({ name: "play_start", trackId: item.trackId });
     void load(items, startIndex, startMs);
   }, [load, saveProgress, queue, index, status.currentTime]);
 
   const goTo = useCallback((i: number) => {
     saveProgress(current, status.currentTime);
     setIndex(i);
+    const item = queue[i];
+    if (item) track({ name: "play_start", trackId: item.trackId });
     void load(queue, i);
   }, [current, load, queue, saveProgress, status.currentTime]);
 
@@ -207,6 +212,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // End of track: repeat / next / stop.
   useEffect(() => {
     if (!status.didJustFinish || !current) return;
+    track({ name: "play_complete", trackId: current.trackId });
     saveProgress(current, current.durationMs / 1000);
     if (sleepState?.choice.kind === "endOfTrack") {
       setSleepState(null);

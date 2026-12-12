@@ -37,7 +37,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: theme.bg },
         headerTintColor: theme.text,
-        headerTitleStyle: { fontWeight: "800" },
+        headerTitleStyle: { fontWeight: "700" },
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: theme.bg },
         tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: 60 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) },

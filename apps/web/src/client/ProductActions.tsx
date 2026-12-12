@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { api } from "./api";
 import { useAuth } from "./auth";
+import { track } from "./track";
 
 type Props = {
   product: { id: string; slug: string; title: string; kind: string; previewUrl: string | null; purchasable: boolean; price: number | null; trackIds: string[] };
@@ -20,6 +21,9 @@ export function ProductActions({ product: p }: Props) {
   const [left, setLeft] = useState<number | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const previewCounted = useRef(false);
+
+  useEffect(() => track({ name: "view_product", productId: p.id }), [p.id]);
 
   useEffect(() => {
     if (!signedIn) return setOwned(null);
@@ -50,9 +54,13 @@ export function ProductActions({ product: p }: Props) {
             ref={audio}
             src={p.previewUrl}
             preload="none"
-            onPlay={() => setPlaying(true)}
+            onPlay={() => {
+              setPlaying(true);
+              if (!previewCounted.current) track({ name: "preview_start", productId: p.id });
+              previewCounted.current = true;
+            }}
             onPause={() => setPlaying(false)}
-            onEnded={() => { setPlaying(false); setLeft(null); }}
+            onEnded={() => { setPlaying(false); setLeft(null); track({ name: "preview_complete", productId: p.id }); }}
             onTimeUpdate={(e) => setLeft(Math.max(0, Math.ceil(e.currentTarget.duration - e.currentTarget.currentTime)) || null)}
           />
           <span className="sub" aria-live="polite" style={{ minWidth: 92 }}>{previewError ? "試聴を再生できませんでした" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴"}</span>

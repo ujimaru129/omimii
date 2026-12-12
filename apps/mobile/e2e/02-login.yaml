@@ -1,0 +1,14 @@
+# メール OTP ログイン。確認コードは人が受け取って OTP_CODE で渡す。未実行（README.md）
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- tapOn: "マイページ"
+- tapOn: "ログイン / 新規登録"
+- tapOn: "メールアドレス"
+- inputText: ${EMAIL}
+- tapOn: "コードを送信"
+- tapOn: "確認コード"
+- inputText: ${OTP_CODE}
+- tapOn: "ログイン"
+- assertVisible: "ログイン中"

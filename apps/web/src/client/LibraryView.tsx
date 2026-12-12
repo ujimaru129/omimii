@@ -5,6 +5,7 @@ import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
+import { track } from "./track";
 
 /**
  * W02 Webライブラリ: purchased tracks of the signed-in account (same as the app) and a player bar.
@@ -190,6 +191,7 @@ function usePlayer() {
     const resume = it.positionMs && it.positionMs < it.durationMs - 5000 ? it.positionMs / 1000 : 0;
     setTime(resume);
     setDuration(it.durationMs / 1000);
+    track({ name: "play_start", trackId: it.trackId });
     void attach(it, resume, true);
   }, [queue, index, save, attach]);
 
@@ -200,6 +202,7 @@ function usePlayer() {
     setIndex(i);
     setTime(0);
     setDuration(it.durationMs / 1000);
+    track({ name: "play_start", trackId: it.trackId });
     void attach(it, 0, true);
   }, [queue, current, save, attach]);
 
@@ -223,6 +226,7 @@ function usePlayer() {
     const a = audio.current;
     if (!a) return;
     const ended = () => {
+      if (current) track({ name: "play_complete", trackId: current.trackId });
       save(current, 0);
       if (index + 1 < queue.length) go(index + 1);
     };

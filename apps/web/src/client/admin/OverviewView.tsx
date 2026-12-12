@@ -20,7 +20,7 @@ export function OverviewView() {
             <p className="sub">注文の検索・一部返金の確認・止まった決済通知の再実行は <a href="/admin/orders">注文・返金</a> で行います。</p>
           </>
         ) : null}
-        {hasRole(me, "finance") ? <p className="sub">月ごとの売上・ロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p> : null}
+        {hasRole(me, "finance") ? <p className="sub">日ごとの売上・試聴から購入までの流れは <a href="/admin/sales">売上</a>、月ごとのロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p> : null}
       </>
     );
   }
@@ -40,7 +40,7 @@ export function OverviewView() {
       </div>
       {seesBilling ? <BillingAttentionCards /> : null}
       {hasRole(me, "finance") ? (
-        <p className="sub">月ごとの売上・ロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p>
+        <p className="sub">日ごとの売上・試聴から購入までの流れは <a href="/admin/sales">売上</a>、月ごとのロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p>
       ) : null}
 
       {data.contractEnded.length ? (

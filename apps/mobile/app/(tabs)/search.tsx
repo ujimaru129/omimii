@@ -133,7 +133,7 @@ function BrowseTile({ label, onPress }: { label: string; onPress: () => void }) 
       onPress={onPress}
       style={({ pressed }) => ({ width: "48.4%", height: 96, borderRadius: 8, overflow: "hidden", backgroundColor: t.glow, padding: 12, opacity: pressed ? 0.8 : 1 })}
     >
-      <Text style={{ color: theme.text, fontSize: 16, fontWeight: "800" }} numberOfLines={2}>{label}</Text>
+      <Text style={{ color: theme.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>{label}</Text>
       <Artwork uri={null} size={62} label="" seed={`browse-${label}`} style={{ position: "absolute", right: -10, bottom: -6, transform: [{ rotate: "25deg" }], ...s.shadow }} />
     </Pressable>
   );

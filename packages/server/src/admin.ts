@@ -39,6 +39,8 @@ import {
   AdminEventRequeue,
   AdminOrderQuery,
   AdminOrderReview,
+  salesCsv,
+  SalesQuery,
   AdminSettlementSettings,
   filterRoyaltyRows,
   MonthParam,
@@ -54,6 +56,7 @@ import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./au
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
 import { handle, json, readJson } from "./http";
+import { loadSalesCsvRows, loadSalesReport } from "./insights";
 import { billingAttention, loadBillingEvents, loadOrder, queryKind, searchOrders } from "./orders";
 import { rateLimit } from "./ratelimit";
 import { addMonths, currentSettings, jstMonth, loadAgencies, loadMonths, loadPayees, loadStatement, monthDate } from "./royalties";
@@ -462,6 +465,30 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
             b.royaltyMonths ?? null, b.royaltyBase ?? "net", b.withholding ?? false],
         );
         return json({ id: r.rows[0]?.id }, 201);
+      },
+    },
+
+    // --------------------------------------------------------------- sales dashboard (finance; admin implied)
+    {
+      method: "GET", pattern: ["sales"], run: async (req) => {
+        await staff(deps, req, F, "sales.read");
+        const q = SalesQuery.parse(Object.fromEntries(new URL(req.url).searchParams));
+        return json(await loadSalesReport(db, deps.environment, q));
+      },
+    },
+    {
+      method: "GET", pattern: ["reports", "sales.csv"], run: async (req) => {
+        const user = await staff(deps, req, F, "sales.export");
+        const q = SalesQuery.parse(Object.fromEntries(new URL(req.url).searchParams));
+        const rows = await loadSalesCsvRows(db, deps.environment, q);
+        await audit(db, user.id, "sales.export", null, { environment: deps.environment, from: q.from, to: q.to, cast_id: q.castId ?? null, rows: rows.length });
+        return new Response(salesCsv(rows), {
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="sales-${q.from}_${q.to}${q.castId ? "-cast" : ""}.csv"`,
+            "cache-control": "private, no-store",
+          },
+        });
       },
     },
 
