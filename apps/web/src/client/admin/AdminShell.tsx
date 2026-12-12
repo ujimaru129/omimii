@@ -1,0 +1,187 @@
+"use client";
+import type { AdminMe } from "@mimii/domain";
+import { usePathname } from "next/navigation";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { ApiError } from "../api";
+import { mfaEnroll, mfaStatus, mfaVerify, signOut, useAuth, webAuthConfigured } from "../auth";
+import { adm, hasRole, MeProvider, ROLE_LABEL } from "./ui";
+
+type Gate =
+  | { s: "loading" }
+  | { s: "signed_out" }
+  | { s: "not_staff" }
+  | { s: "mfa_enroll"; factorId: string; qrSvg: string; secret: string }
+  | { s: "mfa_verify"; factorId: string }
+  | { s: "ready"; me: AdminMe }
+  | { s: "error" };
+
+/**
+ * Entry to the CMS: signed in → staff role → TOTP (aal2). The server enforces the same rules on
+ * every request; this gate only decides what to show.
+ */
+export function AdminShell({ brand, children }: { brand: string; children: ReactNode }) {
+  const { ready, signedIn, email } = useAuth();
+  const [gate, setGate] = useState<Gate>({ s: "loading" });
+  const path = usePathname();
+
+  const check = useCallback(async () => {
+    try {
+      const me = await adm<AdminMe>("GET", "me");
+      if (me.mfa) return setGate({ s: "ready", me });
+      const st = await mfaStatus();
+      if (st.verifiedFactorId) return setGate({ s: "mfa_verify", factorId: st.verifiedFactorId });
+      const e = await mfaEnroll();
+      setGate(e ? { s: "mfa_enroll", ...e } : { s: "error" });
+    } catch (err) {
+      setGate(err instanceof ApiError && err.status === 403 ? { s: "not_staff" } : err instanceof ApiError && err.status === 401 ? { s: "signed_out" } : { s: "error" });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!signedIn) {
+      setGate({ s: "signed_out" });
+      return;
+    }
+    void check();
+  }, [ready, signedIn, check]);
+
+  if (gate.s !== "ready") {
+    return (
+      <div className="adm adm-gate">
+        <main className="adm-main" style={{ maxWidth: 520, margin: "0 auto", gridColumn: "1 / -1" }}>
+          <a href="/admin" className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            {brand}
+            <small>CMS</small>
+          </a>
+          <GateBody gate={gate} email={email} onVerified={check} />
+        </main>
+      </div>
+    );
+  }
+
+  const me = gate.me;
+  const nav = [
+    { href: "/admin", label: "ダッシュボード", show: true },
+    { href: "/admin/products", label: "作品", show: true },
+    { href: "/admin/casts", label: "キャスト", show: true },
+    { href: "/admin/audit", label: "操作ログ", show: hasRole(me, "admin") },
+  ];
+  const current = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  return (
+    <MeProvider value={me}>
+      <div className="adm">
+        <a className="visually-hidden" href="#adm-main">本文へ移動</a>
+        <aside className="adm-side">
+          <a href="/admin" className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            {brand}
+            <small>CMS</small>
+          </a>
+          <nav className="adm-nav" aria-label="管理メニュー">
+            {nav.filter((n) => n.show).map((n) => (
+              <a key={n.href} href={n.href} aria-current={current(n.href) ? "page" : undefined}>
+                {n.label}
+              </a>
+            ))}
+          </nav>
+          <div className="adm-me">
+            <span className="sub" style={{ wordBreak: "break-all" }}>{email}</span>
+            <div className="roles">
+              {me.roles.map((r) => (
+                <span key={r} className="badge ok">{ROLE_LABEL[r]}</span>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={async () => {
+                await signOut();
+                location.href = "/";
+              }}
+            >
+              ログアウト
+            </button>
+          </div>
+        </aside>
+        <main className="adm-main" id="adm-main">
+          {children}
+        </main>
+      </div>
+    </MeProvider>
+  );
+}
+
+function GateBody({ gate, email, onVerified }: { gate: Gate; email: string | null; onVerified: () => Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (gate.s === "loading") return <div className="center"><div className="spinner" role="status" aria-label="確認中" /></div>;
+  if (!webAuthConfigured) return <p className="note warn">ログインが設定されていません（NEXT_PUBLIC_SUPABASE_URL / ANON_KEY）。</p>;
+  if (gate.s === "signed_out") {
+    return (
+      <section className="panel">
+        <h2>運営スタッフ用の管理画面です</h2>
+        <p className="sub">スタッフのアカウントでログインしてください。ログイン後に二段階認証を行います。</p>
+        <a className="btn" href="/login?next=/admin">ログイン</a>
+      </section>
+    );
+  }
+  if (gate.s === "not_staff") {
+    return (
+      <section className="panel">
+        <h2>権限がありません</h2>
+        <p className="sub">{email} はスタッフとして登録されていません。管理者に権限の付与を依頼してください。</p>
+        <a className="btn ghost" href="/">ストアに戻る</a>
+      </section>
+    );
+  }
+  if (gate.s === "error") return <p className="note warn">確認できませんでした。時間をおいて読み込み直してください。</p>;
+  if (gate.s === "ready") return null;
+
+  const submit = async () => {
+    setBusy(true);
+    setErr(null);
+    const ok = await mfaVerify(gate.factorId, code.trim());
+    setBusy(false);
+    if (!ok) {
+      setErr("コードが正しくないか、有効期限が切れています。新しいコードを入力してください。");
+      return;
+    }
+    await onVerified();
+  };
+
+  return (
+    <section className="panel">
+      <h2>二段階認証</h2>
+      {gate.s === "mfa_enroll" ? (
+        <>
+          <p className="sub">管理画面では認証アプリ（Google Authenticator など）のコードが必要です。QR コードを読み取り、表示された 6 桁を入力してください。</p>
+          <img className="qr" alt="認証アプリ登録用の QR コード" src={gate.qrSvg} />
+          <details>
+            <summary className="sub">QR コードを読み取れない場合</summary>
+            <p className="mono" style={{ marginTop: 8 }}>{gate.secret}</p>
+          </details>
+        </>
+      ) : (
+        <p className="sub">認証アプリに表示されている 6 桁のコードを入力してください。</p>
+      )}
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="field">
+          <label htmlFor="totp">確認コード</label>
+          <input id="totp" className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+        </div>
+        {err ? <p className="error" role="alert">{err}</p> : null}
+        <button className="btn" disabled={busy || code.length !== 6}>{busy ? "確認中…" : "確認する"}</button>
+      </form>
+    </section>
+  );
+}

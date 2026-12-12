@@ -1,8 +1,9 @@
 import { evaluateOfflineLicense, publicKeyFromSecret, verifyMediaTicket } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
-  adminPublish,
-  adminUpsertContract,
+  adminApi,
+  type ApiDeps,
+  createFileStore,
   deleteAccount,
   getProduct,
   mediaLicense,
@@ -32,8 +33,9 @@ describe("database posture (RLS default deny)", () => {
       }
       await c.query("begin");
       await c.query("set local role service_role");
+      // Other test files add products; the 30 seed products must at least be visible.
       const r = await c.query("select count(*)::int n from public.products");
-      expect(r.rows[0].n).toBe(30);
+      expect(r.rows[0].n).toBeGreaterThanOrEqual(30);
       await c.query("rollback");
     } finally {
       c.release();
@@ -154,9 +156,19 @@ describe("media tickets", () => {
   });
 });
 
+const admin = (deps: ApiDeps) =>
+  adminApi({
+    db: deps.db, verifyJwt: deps.verifyJwt, environment: deps.environment, publicBaseUrl: deps.previewBaseUrl,
+    store: createFileStore({ root: "/nonexistent", baseUrl: "https://storage.test", secret: "x" }),
+  });
+const adminUpsertContract = (deps: ApiDeps) => (req: Request) => admin(deps)(req, ["contracts"]);
+const adminPublish = (deps: ApiDeps) => (req: Request, product: string) => admin(deps)(req, ["products", product, "publish"]);
+
 describe("staff authorization and publish gate", () => {
   it("seed products satisfy every publish gate in sandbox", async () => {
-    const r = await db.query("select p.slug, b from products p cross join lateral publish_blockers(p.id, 'sandbox') b");
+    const r = await db.query(
+      "select p.slug, b from products p cross join lateral publish_blockers(p.id, 'sandbox') b where p.slug ~ '^(short|story)-[0-9]'",
+    );
     expect(r.rows).toEqual([]);
   });
 

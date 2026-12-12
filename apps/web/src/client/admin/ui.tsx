@@ -1,0 +1,176 @@
+"use client";
+import type { AdminMe, ContentStatus, StaffRole } from "@mimii/domain";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { api, ApiError } from "../api";
+
+export const adm = <T,>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown) => api<T>(method, `/v1/admin/${path}`, body);
+
+const MeCtx = createContext<AdminMe | null>(null);
+export const MeProvider = MeCtx.Provider;
+export function useMe(): AdminMe {
+  const me = useContext(MeCtx);
+  if (!me) throw new Error("useMe outside AdminGate");
+  return me;
+}
+export const hasRole = (me: AdminMe, role: StaffRole) => me.roles.includes("admin") || me.roles.includes(role);
+
+/** Loads JSON from the admin API; `reload` re-fetches; `poll` re-fetches while the predicate holds. */
+export function useAdmin<T>(path: string | null, poll?: (data: T) => boolean) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const seq = useRef(0);
+  const reload = useCallback(async () => {
+    if (!path) return;
+    const n = ++seq.current;
+    try {
+      const d = await adm<T>("GET", path);
+      if (n === seq.current) {
+        setData(d);
+        setError(null);
+      }
+    } catch (e) {
+      if (n === seq.current) setError(e);
+    }
+  }, [path]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  const shouldPoll = data != null && poll ? poll(data) : false;
+  useEffect(() => {
+    if (!shouldPoll) return;
+    const t = setInterval(() => void reload(), 3000);
+    return () => clearInterval(t);
+  }, [shouldPoll, reload]);
+  return { data, error, reload, setData };
+}
+
+/** CMS error messages (Japanese). Server messages carry machine codes such as publish_blocked. */
+export function adminErrorText(e: unknown): string {
+  if (!(e instanceof ApiError)) return "通信できませんでした。接続を確認してください。";
+  const m = e.message;
+  if (e.status === 401) return "ログインの有効期限が切れました。ログインし直してください。";
+  if (e.status === 403) return /MFA/.test(m) ? "二段階認証が必要です。" : "この操作の権限がありません（記録されました）。";
+  if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";
+  if (/publish_blocked/.test(m)) return "公開条件を満たしていません。チェックリストを確認してください。";
+  if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
+  if (/already exists/.test(m)) return "同じ ID（スラッグ・SKU）がすでに使われています。";
+  if (/read-only/.test(m)) return "販売中の作品は編集できません。先に販売停止してください。";
+  if (/under review or on sale/.test(m)) return "審査中・販売中の作品に入っているトラックは編集できません。";
+  if (/not_uploaded/.test(m)) return "ファイルがまだ保存先に届いていません。アップロードをやり直してください。";
+  if (/size/.test(m)) return "保存されたファイルのサイズが申告と一致しません。アップロードをやり直してください。";
+  if (/not a valid image/.test(m)) return "JPEG / PNG / WebP の画像ファイルを選んでください。";
+  if (/30-90|preview/.test(m) && e.status === 400) return "試聴は 30〜90 秒で指定してください。";
+  if (/job is/.test(m)) return "このジョブはすでに処理待ち、または処理中です。";
+  if (e.status === 400) return "入力内容を確認してください。";
+  if (e.status === 404) return "見つかりません（削除された可能性があります）。";
+  if (e.status === 409) return "現在の状態ではこの操作はできません。";
+  return "サーバーで問題が発生しました。時間をおいて再試行してください。";
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: "下書き", review: "承認済み・公開待ち", published: "公開中", delisted: "販売停止",
+  uploading: "アップロード中", queued: "処理待ち", processing: "処理中", ready: "完了", failed: "失敗",
+};
+export function Status({ s, label }: { s: ContentStatus | string; label?: string }) {
+  return <span className={`st ${s}`}>{label ?? STATUS_LABEL[s] ?? s}</span>;
+}
+
+export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セット", sleep: "睡眠", premium: "プレミアム" };
+export const ROLE_LABEL: Record<StaffRole, string> = { admin: "管理者", editor: "編集", finance: "経理", support: "サポート" };
+export const JOB_LABEL: Record<string, string> = { probe: "マスター検査", transcode_delivery: "配信用に変換", make_preview: "試聴を切り出し" };
+
+export const fmtDate = (s: string | null) =>
+  s ? new Date(s).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+export const fmtDur = (ms: number | null) => (ms == null ? "—" : `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`);
+export const fmtBytes = (n: number | null) =>
+  n == null ? "—" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
+export const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
+
+/** One stacking container for all toasts on the page. */
+function toastRoot(): HTMLElement {
+  let el = document.getElementById("adm-toasts");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "adm-toasts";
+    el.className = "toasts";
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+/** Small transient message (success or error). */
+export function useToast() {
+  const [toast, setToast] = useState<{ text: string; err: boolean } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const node =
+    toast && typeof document !== "undefined"
+      ? createPortal(
+          <div className={`toast${toast.err ? " err" : ""}`} role={toast.err ? "alert" : "status"}>
+            {toast.text}
+          </div>,
+          toastRoot(),
+        )
+      : null;
+  return {
+    node,
+    ok: (text: string) => setToast({ text, err: false }),
+    fail: (e: unknown) => setToast({ text: adminErrorText(e), err: true }),
+  };
+}
+
+/** Runs an async action with a busy flag; reports errors through the toast. */
+export function useAction(toast: ReturnType<typeof useToast>) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = useCallback(
+    async (key: string, fn: () => Promise<unknown>, okText?: string) => {
+      setBusy(key);
+      try {
+        await fn();
+        if (okText) toast.ok(okText);
+        return true;
+      } catch (e) {
+        toast.fail(e);
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [toast],
+  );
+  return { busy, run };
+}
+
+export function PageHead({ title, crumbs, children }: { title: ReactNode; crumbs?: { href: string; label: string }[]; children?: ReactNode }) {
+  return (
+    <div className="adm-head">
+      <div>
+        {crumbs?.length ? (
+          <nav className="crumbs" aria-label="パンくず">
+            {crumbs.map((c) => (
+              <span key={c.href}>
+                <a href={c.href}>{c.label}</a> /
+              </span>
+            ))}
+          </nav>
+        ) : null}
+        <h1>{title}</h1>
+      </div>
+      {children ? <div className="btn-row">{children}</div> : null}
+    </div>
+  );
+}
+
+export function Loading({ error }: { error?: unknown }) {
+  if (error) return <p className="note warn">{adminErrorText(error)}</p>;
+  return (
+    <div className="center" role="status">
+      <div className="spinner" />
+      <p className="sub">読み込み中…</p>
+    </div>
+  );
+}

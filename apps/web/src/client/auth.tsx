@@ -85,3 +85,50 @@ export function useAuth() {
 export function safeNext(next: string | null | undefined): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
 }
+
+// ------------------------------------------------------------------------------------- staff MFA
+/**
+ * CMS requires an aal2 session (TOTP). The server checks the `aal` claim on every admin request;
+ * these helpers only drive the enrol/verify UI.
+ */
+export interface MfaStatus {
+  level: "aal1" | "aal2" | null;
+  verifiedFactorId: string | null;
+}
+
+export async function mfaStatus(): Promise<MfaStatus> {
+  const a = auth();
+  if (!a) return { level: null, verifiedFactorId: null };
+  const [{ data: aal }, { data: factors }] = await Promise.all([a.mfa.getAuthenticatorAssuranceLevel(), a.mfa.listFactors()]);
+  return {
+    level: (aal?.currentLevel as MfaStatus["level"]) ?? null,
+    verifiedFactorId: factors?.totp.find((f) => f.status === "verified")?.id ?? null,
+  };
+}
+
+/**
+ * auth-js returns the TOTP QR as `data:image/svg+xml;utf-8,<svg…>` (raw, unencoded markup with a
+ * non-standard `;utf-8` parameter that Chromium refuses to render), while the HTTP API returns raw
+ * SVG. Accept either and return a data URL every browser can display.
+ */
+export function qrDataUrl(qr: string): string {
+  const raw = qr.replace(/^data:image\/svg\+xml(;[^,]*)?,/, "");
+  if (raw.startsWith("data:")) return raw;
+  const markup = /%3Csvg/i.test(raw.slice(0, 16)) ? decodeURIComponent(raw) : raw;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+}
+
+export async function mfaEnroll(): Promise<{ factorId: string; qrSvg: string; secret: string } | null> {
+  const a = auth();
+  if (!a) return null;
+  const { data, error } = await a.mfa.enroll({ factorType: "totp", friendlyName: `cms-${Date.now()}` });
+  if (error || !data || data.type !== "totp") return null;
+  return { factorId: data.id, qrSvg: qrDataUrl(data.totp.qr_code), secret: data.totp.secret };
+}
+
+export async function mfaVerify(factorId: string, code: string): Promise<boolean> {
+  const a = auth();
+  if (!a) return false;
+  const { error } = await a.mfa.challengeAndVerify({ factorId, code });
+  return !error;
+}

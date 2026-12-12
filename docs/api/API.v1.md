@@ -22,7 +22,6 @@
 | POST /v1/webhooks/revenuecat | Authorization 一致必須（401）。`{received, duplicate}` |
 | POST /v1/webhooks/stripe | `Stripe-Signature` 検証（400） |
 | DELETE /v1/account | 直近 5 分以内の認証が必要（403）。202 `{deletionId}` |
-| POST /v1/admin/products/:id/publish | `{expectedVersion}`。editor＋MFA。ゲート不成立は 409（理由一覧） |
 | GET /v1/catalog | 認証不要。`cursor, limit(1–50), kind, cast, tags(カンマ区切り・いずれか一致), q, duration(lte15\|16to60\|gt60)`。未知のパラメータは 400。公開中かつ販売期間内のみ、新しい順。`q` は作品名・キャスト名の部分一致（`%` `_` は文字として扱う）とタグ完全一致。`{items, nextCursor}` |
 | GET /v1/casts | 認証不要。公開キャスト一覧（H01/H02 用）。画像は承認済みのみ |
 | GET /v1/casts/:slug | 認証任意。プロフィール＋販売中作品。`following` はトークンがある時だけ true になり得る |
@@ -32,5 +31,31 @@
 | DELETE /v1/follows/:castId | 常に 204（冪等） |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 
+## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
+全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。
+ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧・登録は finance / admin、操作ログは admin のみ。
+画面のボタン非表示は認可ではない：ロール・版・状態の判定はすべてサーバー（API と DB 関数）で行う。
+
+| Method/path | 備考 |
+|---|---|
+| GET me | スタッフなら誰でも。`{userId, roles, mfa}`（MFA 前でも呼べる。画面の案内用） |
+| GET overview | 件数（下書き・承認済み・公開中・QC 待ち・失敗）と QC 待ち／公開待ち／失敗ジョブ一覧 |
+| GET audit | admin のみ。`?before=<id>` で 100 件ずつ、実行者のメールを結合 |
+| GET/POST casts、GET/PATCH casts/:id | 契約は finance / admin にだけ返す |
+| POST contracts | admin のみ。`{castId, agencyId?, adultVerified, startsAt, endsAt?, continuingAccess, termsRef, royaltyBps}` |
+| POST tracks、GET/PATCH tracks/:id | 公開中・承認済み作品に入っているトラックは 409（内容を固定） |
+| GET/POST products、GET/PATCH products/:id | `expectedVersion` 必須（楽観ロック、不一致 409）。編集すると版が上がり承認が無効になり、状態は下書きへ戻る。公開中は編集不可（409）。detail に `blockers`（公開条件の未達理由）と `approvals` |
+| PUT products/:id/tracks | `{expectedVersion, trackIds}`。同じキャストのトラックのみ。SKU 登録後（収録確定後）は 409 |
+| POST products/:id/skus、PATCH skus/:id | stripe は `environment: sandbox\|production`、ストアは `any`。作成時は無効 |
+| POST products/:id/approve | `{expectedVersion}`。版に紐づく承認 |
+| POST products/:id/publish | `{expectedVersion}`。公開条件をすべて満たし、かつ（既定で）公開者とは別の担当者の承認が必要。不成立は 409 と理由一覧 |
+| POST products/:id/delist | `{reason}`。新規販売の停止のみ（購入済みの再生は止めない） |
+| POST assets/upload | `{trackId, bytes, sha256, contentType}` → private バケットへの署名付き PUT URL（数分有効、サイズと Content-Type を署名に含む）。WAV のみ、4 GiB まで |
+| POST assets/:id/complete | `{previewStartSec?, previewSeconds?(30–90)}`。サーバーがオブジェクトを HEAD してサイズを照合し、検査ジョブを登録（冪等） |
+| GET assets/:id/listen | QC 用の署名付き GET（300 秒）。聴いた記録は監査ログへ |
+| POST assets/:id/review | `{passed, note?}`。試聴の合格時だけ public バケットへコピーして公開。差し戻し・再切り出しで public から削除 |
+| POST jobs/:id/retry | 失敗ジョブの再実行。試聴は `{startSec, seconds}` で切り出し直し（公開中の試聴は即取り下げ） |
+| POST images/upload・complete・review | キャスト画像・ジャケット。JPEG/PNG/WebP 5 MB まで。complete で先頭バイトを検査し、不正なら削除。差し替えると未審査に戻る |
+
 ## 未実装（Phase1）
-admin assets upload/complete、delist API、reports、レート制限（429）。
+reports、管理売上（スプリント5）、スタッフ権限の管理画面（SQL で付与）、レート制限（429）。

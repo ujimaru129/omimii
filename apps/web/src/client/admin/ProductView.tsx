@@ -1,0 +1,345 @@
+"use client";
+import { type AdminCastDetail, type AdminProductDetail, PUBLISH_BLOCKER_LABELS } from "@mimii/domain";
+import { useEffect, useState } from "react";
+import { adm, fmtDate, fmtDur, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
+
+/** Every publish condition (SPEC 7) in display order; the server's publish_blockers() decides. */
+const CONDITIONS: { label: string; codes: string[] }[] = [
+  { label: "トラックが 1 本以上ある", codes: ["no_tracks", "multi_cast_not_supported_in_phase1"] },
+  { label: "キャストが公開中で、画像が審査済み", codes: ["cast_not_published_or_image_unapproved"] },
+  { label: "キャストの成人確認が済んでいる", codes: ["cast_not_adult_verified"] },
+  { label: "キャストの契約が有効", codes: ["contract_not_active"] },
+  { label: "ジャケット画像が審査済み", codes: ["artwork_unapproved"] },
+  { label: "配信用音源が QC 済み", codes: ["delivery_asset_not_ready"] },
+  { label: "試聴が QC 済み", codes: ["preview_asset_not_ready"] },
+  { label: "App Store / Google Play / Stripe の SKU が有効", codes: ["sku_inactive_apple", "sku_inactive_google", "sku_inactive_stripe"] },
+  { label: "収録内容が確定している", codes: ["composition_not_frozen"] },
+  { label: "公開する人とは別の担当者が承認している", codes: ["second_approval_missing"] },
+];
+
+const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
+
+export function ProductView({ id }: { id: string }) {
+  const { data: p, error, reload } = useAdmin<AdminProductDetail>(`products/${id}`);
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  if (!p) return <Loading error={error} />;
+
+  const editable = p.status !== "published";
+  const blockers = new Set(p.blockers);
+  const publishable = p.blockers.length === 0;
+  const act = (key: string, path: string, body: unknown, ok: string) => run(key, async () => { await adm("POST", path, body); await reload(); }, ok);
+
+  return (
+    <>
+      <PageHead title={p.title} crumbs={[{ href: "/admin/products", label: "作品" }]}>
+        <Status s={p.status} />
+        {p.status === "published" ? <a className="btn ghost small" href={`/products/${p.slug}`} target="_blank" rel="noreferrer">ストアで見る</a> : null}
+      </PageHead>
+      <p className="sub">
+        {p.castName}・{KIND_LABEL[p.kind]}・{yen(p.priceJpy)}・版 {p.version}・/{p.slug}
+        {p.publishedAt ? `・初回公開 ${fmtDate(p.publishedAt)}` : ""}
+      </p>
+
+      <div className="cols">
+        <div className="stack">
+          <Details p={p} editable={editable} onSaved={reload} />
+          <Composition p={p} onSaved={reload} />
+          <Skus p={p} onSaved={reload} />
+        </div>
+
+        <div className="stack">
+          <section className="panel" aria-labelledby="gate">
+            <h2 id="gate">公開条件</h2>
+            <ul className="checks">
+              {CONDITIONS.map((c) => {
+                const failing = c.codes.filter((code) => blockers.has(code));
+                return (
+                  <li key={c.label}>
+                    <span className={failing.length ? "ng" : "ok"} aria-hidden="true">{failing.length ? "✕" : "✓"}</span>
+                    <span>
+                      {c.label}
+                      <span className="visually-hidden">{failing.length ? "：未達" : "：達成"}</span>
+                      {failing.length > 1 || (failing[0] && PUBLISH_BLOCKER_LABELS[failing[0]] !== c.label) ? (
+                        <span className="sub" style={{ display: "block" }}>{failing.map((f) => PUBLISH_BLOCKER_LABELS[f] ?? f).join(" / ")}</span>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="sub">
+              {p.status === "published" ? "公開時の承認" : "承認"}：{p.approvals.length === 0 ? "まだありません" : p.approvals.map((a) => `${a.mine ? "あなた" : "別の担当者"}（${fmtDate(a.approvedAt)}）`).join("、")}
+            </div>
+            {p.status !== "published" ? (
+              <div className="btn-row">
+                <button type="button" className="btn ghost" disabled={busy != null || p.approvals.some((a) => a.mine)} onClick={() => act("approve", `products/${id}/approve`, { expectedVersion: p.version }, "承認しました")}>
+                  {p.approvals.some((a) => a.mine) ? "承認済み" : "内容を確認して承認"}
+                </button>
+                <button type="button" className="btn" disabled={busy != null || !publishable} onClick={() => act("publish", `products/${id}/publish`, { expectedVersion: p.version }, "公開しました")}>
+                  公開する
+                </button>
+              </div>
+            ) : null}
+            {p.status !== "published" ? <p className="hint">承認は版（{p.version}）ごとです。内容を変更すると承認はやり直しになります。</p> : null}
+          </section>
+          {p.status === "published" ? <Delist id={id} onDone={reload} /> : null}
+        </div>
+      </div>
+      {toast.node}
+    </>
+  );
+}
+
+function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: boolean; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const initial = () => ({ title: p.title, description: p.description ?? "", kind: p.kind, priceJpy: p.priceJpy, saleStartsAt: toLocalInput(p.saleStartsAt), saleEndAt: toLocalInput(p.saleEndAt) });
+  const [f, setF] = useState(initial);
+  useEffect(() => setF(initial()), [p.version]);
+  return (
+    <section className="panel" aria-labelledby="details">
+      <h2 id="details">作品情報</h2>
+      {!editable ? <p className="note">販売中の作品は編集できません。変更するときは販売停止してから編集し、再度承認・公開します。</p> : null}
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("save", async () => {
+            await adm("PATCH", `products/${p.id}`, {
+              expectedVersion: p.version, title: f.title, description: f.description || null, ...(p.compositionFrozen ? {} : { kind: f.kind }),
+              priceJpy: Number(f.priceJpy), saleStartsAt: fromLocalInput(f.saleStartsAt), saleEndAt: fromLocalInput(f.saleEndAt),
+            });
+            await onSaved();
+          }, "保存しました");
+        }}
+      >
+        <fieldset disabled={!editable || busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
+          <div className="field">
+            <label htmlFor="pd-title">タイトル</label>
+            <input id="pd-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="pd-desc">説明</label>
+            <textarea id="pd-desc" className="input" maxLength={4000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+          </div>
+          <div className="two">
+            <div className="field">
+              <label htmlFor="pd-kind">種類</label>
+              <select id="pd-kind" className="input" value={f.kind} disabled={p.compositionFrozen} onChange={(e) => setF({ ...f, kind: e.target.value as typeof f.kind })}>
+                <option value="short">10分（単品）</option>
+                <option value="story">セット</option>
+                <option value="sleep">睡眠</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pd-price">参考価格（円・税込）</label>
+              <input id="pd-price" className="input" type="number" min={0} max={100000} value={f.priceJpy} onChange={(e) => setF({ ...f, priceJpy: Number(e.target.value) })} />
+            </div>
+          </div>
+          <div className="two">
+            <div className="field">
+              <label htmlFor="pd-start">販売開始（空欄＝公開と同時）</label>
+              <input id="pd-start" className="input" type="datetime-local" value={f.saleStartsAt} onChange={(e) => setF({ ...f, saleStartsAt: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="pd-end">販売終了（空欄＝期限なし）</label>
+              <input id="pd-end" className="input" type="datetime-local" value={f.saleEndAt} onChange={(e) => setF({ ...f, saleEndAt: e.target.value })} />
+            </div>
+          </div>
+          <div className="btn-row">
+            <button className="btn">{busy ? "保存中…" : "保存"}</button>
+            {editable && p.approvals.length ? <span className="hint">保存すると版が上がり、承認はやり直しになります。</span> : null}
+          </div>
+        </fieldset>
+      </form>
+      {toast.node}
+    </section>
+  );
+}
+
+function Composition({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const cast = useAdmin<AdminCastDetail>(`casts/${p.castId}`);
+  const [ids, setIds] = useState<string[]>(p.tracks.map((t) => t.id));
+  useEffect(() => setIds(p.tracks.map((t) => t.id)), [p.version]);
+  const locked = p.compositionFrozen || p.status !== "draft";
+  const all = cast.data?.tracks ?? [];
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const move = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    const a = ids[i];
+    const b = ids[j];
+    if (a === undefined || b === undefined) return;
+    const n = [...ids];
+    n[i] = b;
+    n[j] = a;
+    setIds(n);
+  };
+  const dirty = ids.join() !== p.tracks.map((t) => t.id).join();
+  return (
+    <section className="panel" aria-labelledby="comp">
+      <div className="panel-head">
+        <h2 id="comp">収録トラック</h2>
+        <a className="btn ghost small" href={`/admin/casts/${p.castId}#tracks`}>トラックを追加</a>
+      </div>
+      {locked ? (
+        <p className="note">{p.compositionFrozen ? "SKU を登録したため収録内容は確定しています（購入者に渡す内容を固定するため変更できません）。" : "下書きに戻すと変更できます。"}</p>
+      ) : null}
+      {locked ? (
+        <ul className="comp">
+          {p.tracks.map((t) => (
+            <li key={t.id}>
+              <span className="n">{t.position}</span>
+              <span><a href={`/admin/tracks/${t.id}`}>{t.title}</a> <span className="sub">{fmtDur(t.durationMs)}</span></span>
+              <span className="btn-row">
+                <Status s={t.deliveryReady ? "ok" : "ng"} label={`配信 ${t.deliveryReady ? "QC済" : "未"}`} />
+                <Status s={t.previewReady ? "ok" : "ng"} label={`試聴 ${t.previewReady ? "QC済" : "未"}`} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <ul className="comp" aria-label="収録順">
+            {ids.map((tid, i) => {
+              const t = byId.get(tid);
+              return (
+                <li key={tid}>
+                  <span className="n">{i + 1}</span>
+                  <span><a href={`/admin/tracks/${tid}`}>{t?.title ?? "…"}</a> <span className="sub">{fmtDur(t?.durationMs ?? null)}</span></span>
+                  <span className="btn-row">
+                    <button type="button" className="icon-btn" aria-label={`${t?.title} を上へ`} onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
+                    <button type="button" className="icon-btn" aria-label={`${t?.title} を下へ`} onClick={() => move(i, 1)} disabled={i === ids.length - 1}>↓</button>
+                    <button type="button" className="btn ghost small" onClick={() => setIds(ids.filter((x) => x !== tid))}>外す</button>
+                  </span>
+                </li>
+              );
+            })}
+            {all.filter((t) => !ids.includes(t.id)).map((t) => (
+              <li key={t.id} className="off">
+                <span className="n">—</span>
+                <span>{t.title} <span className="sub">{fmtDur(t.durationMs)}</span></span>
+                <button type="button" className="btn ghost small" onClick={() => setIds([...ids, t.id])}>追加</button>
+              </li>
+            ))}
+          </ul>
+          {all.length === 0 ? <p className="empty">このキャストのトラックがまだありません。</p> : null}
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn"
+              disabled={!dirty || ids.length === 0 || busy != null}
+              onClick={() => run("tracks", async () => { await adm("PUT", `products/${p.id}/tracks`, { expectedVersion: p.version, trackIds: ids }); await onSaved(); }, "収録内容を保存しました")}
+            >
+              収録内容を保存
+            </button>
+            {p.kind === "short" && ids.length > 1 ? <span className="sub">10分（単品）は通常 1 トラックです。</span> : null}
+          </div>
+        </>
+      )}
+      {toast.node}
+    </section>
+  );
+}
+
+const PROVIDERS = [
+  { v: "apple", label: "App Store", env: "any", hint: "App Store Connect の Product ID" },
+  { v: "google", label: "Google Play", env: "any", hint: "Play Console のアイテム ID" },
+  { v: "stripe", label: "Stripe", env: "sandbox", hint: "Stripe の Price ID（テスト／本番で別）" },
+] as const;
+
+function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [f, setF] = useState<{ provider: string; externalId: string; environment: string }>({ provider: "apple", externalId: "", environment: "any" });
+  const prov = PROVIDERS.find((x) => x.v === f.provider) ?? PROVIDERS[0];
+  return (
+    <section className="panel" aria-labelledby="skus">
+      <h2 id="skus">販売 ID（SKU）</h2>
+      {p.skus.length ? (
+        <table className="t">
+          <thead><tr><th>ストア</th><th>ID</th><th>環境</th><th>状態</th><th /></tr></thead>
+          <tbody>
+            {p.skus.map((s) => (
+              <tr key={s.id}>
+                <td>{PROVIDERS.find((x) => x.v === s.provider)?.label}</td>
+                <td className="mono">{s.externalId}</td>
+                <td className="sub">{s.environment === "any" ? "共通" : s.environment === "sandbox" ? "テスト" : "本番"}</td>
+                <td><Status s={s.active ? "ok" : "draft"} label={s.active ? "有効" : "無効"} /></td>
+                <td className="num">
+                  <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => run(s.id, async () => { await adm("PATCH", `skus/${s.id}`, { active: !s.active }); await onSaved(); })}>
+                    {s.active ? "無効にする" : "有効にする"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="empty">まだ登録されていません。</p>
+      )}
+      {!p.compositionFrozen && p.tracks.length > 0 ? <p className="note">最初の SKU を登録すると収録内容が確定し、以後は変更できません。</p> : null}
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("sku", async () => {
+            await adm("POST", `products/${p.id}/skus`, f);
+            setF({ ...f, externalId: "" });
+            await onSaved();
+          }, "登録しました（有効にするまで販売には使われません）");
+        }}
+      >
+        <div className="two">
+          <div className="field">
+            <label htmlFor="sku-prov">ストア</label>
+            <select id="sku-prov" className="input sm" value={f.provider} onChange={(e) => { const x = PROVIDERS.find((y) => y.v === e.target.value) ?? PROVIDERS[0]; setF({ ...f, provider: x.v, environment: x.env }); }}>
+              {PROVIDERS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
+            </select>
+          </div>
+          {f.provider === "stripe" ? (
+            <div className="field">
+              <label htmlFor="sku-env">環境</label>
+              <select id="sku-env" className="input sm" value={f.environment} onChange={(e) => setF({ ...f, environment: e.target.value })}>
+                <option value="sandbox">テスト</option>
+                <option value="production">本番</option>
+              </select>
+            </div>
+          ) : <div />}
+        </div>
+        <div className="field">
+          <label htmlFor="sku-id">ID</label>
+          <input id="sku-id" className="input sm mono" required pattern="[A-Za-z0-9._\-]{3,100}" value={f.externalId} onChange={(e) => setF({ ...f, externalId: e.target.value.trim() })} />
+          <span className="hint">{prov.hint}。ストア側で先に作成し、同じ ID を入力します。</span>
+        </div>
+        <div className="btn-row">
+          <button className="btn ghost" disabled={busy != null || p.tracks.length === 0}>SKU を登録</button>
+        </div>
+      </form>
+      {toast.node}
+    </section>
+  );
+}
+
+function Delist({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [reason, setReason] = useState("");
+  return (
+    <section className="panel" aria-labelledby="delist">
+      <h2 id="delist">販売停止</h2>
+      <p className="sub">新規の販売を止めます。購入済みの人は契約の範囲で引き続き再生できます（再生の停止は別の手続きです）。</p>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); void run("delist", async () => { await adm("POST", `products/${id}/delist`, { reason }); await onDone(); }, "販売を停止しました"); }}>
+        <div className="field">
+          <label htmlFor="delist-reason">理由（操作ログに残ります）</label>
+          <input id="delist-reason" className="input sm" required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <button className="btn danger" disabled={busy != null || reason.trim().length < 3}>販売を停止する</button>
+      </form>
+      {toast.node}
+    </section>
+  );
+}

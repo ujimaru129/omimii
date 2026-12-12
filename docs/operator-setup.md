@@ -46,7 +46,16 @@
 ## 6. Cloudflare
 - [ ] R2 バケット：`<env>-private`（非公開）、`<env>-public`（試聴・アートワークのみ、カスタムドメイン）
 - [ ] Worker：`wrangler secret put MEDIA_TICKET_SECRET --env staging`（API と同じ値）
-- [ ] R2 API トークン（管理アップロード用、最小権限）
+- [ ] R2 API トークン（CMS の署名付きアップロード・変換ジョブ用。対象 2 バケットの Object Read & Write のみ）→ `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`、`R2_BUCKET_PRIVATE` / `R2_BUCKET_PUBLIC`（サーバーと変換ジョブだけに設定）
+- [ ] R2 の CORS（ブラウザから署名付き URL へ直接 PUT するため）：private バケットに `AllowedOrigins: [CMS のオリジン]`、`AllowedMethods: [PUT, GET, HEAD]`、`AllowedHeaders: [content-type, content-length]`。public バケットは GET / HEAD のみ
+- [ ] public バケットはカスタムドメイン（例 `media-preview.<domain>`）で公開し `PREVIEW_BASE_URL` に設定。private バケットは公開アクセスを無効のまま
+- [ ] 変換ジョブ（`jobs/transcode` の `worker`）の実行環境：ffmpeg が使えるコンテナ。`DATABASE_URL` と R2 の値のみ渡す（4 GiB のマスターを扱えるディスク）
+
+## 6.5 運営 CMS（Phase1 スプリント2）
+- [ ] Supabase Auth で **MFA（TOTP）を有効化**（管理画面は aal2 必須）
+- [ ] 最初の管理者を SQL で付与（docs/local-dev.md「運営 CMS」）。以降の付与も当面 SQL（監査ログに残らないため、付与した記録を別途残す）
+- [ ] 公開は「承認者と公開者を別の人にする」が既定。1 人で運用する期間がある場合は判断を記録する（`CMS_SINGLE_APPROVER` は prod では無効）
+- [ ] 実在タレントの音源・画像のアップロードは契約・成人確認の完了後、運営者承認を得てから行う
 
 ## 7. 秘密値の生成例
 ```bash

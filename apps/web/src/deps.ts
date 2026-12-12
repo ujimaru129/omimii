@@ -1,12 +1,14 @@
 import "server-only";
 import { base64Decode, billingEnvironmentFor, parseAppEnv } from "@mimii/domain";
 import {
+  type AdminDeps,
   type ApiDeps,
   type CatalogReadDeps,
   createDb,
   createJwtVerifier,
   createRevenueCatRestVerifier,
   createStripeGateway,
+  objectStoreFromEnv,
 } from "@mimii/server";
 
 function required(name: string): string {
@@ -17,6 +19,35 @@ function required(name: string): string {
 
 let cached: ApiDeps | null = null;
 let readCached: CatalogReadDeps | null = null;
+let adminCached: AdminDeps | null = null;
+let storeCached: ReturnType<typeof objectStoreFromEnv> | null = null;
+
+/** Object storage (R2 in staging/production, file system locally). Server-only credentials. */
+export function storage(): ReturnType<typeof objectStoreFromEnv> {
+  storeCached ??= objectStoreFromEnv(process.env);
+  return storeCached;
+}
+
+/**
+ * CMS dependencies: database, JWT verification and storage only. Payment secrets are not loaded,
+ * so the admin surface cannot reach Stripe or RevenueCat.
+ */
+export function adminDeps(): AdminDeps {
+  adminCached ??= {
+    db: cached?.db ?? readCached?.db ?? createDb(required("DATABASE_URL")),
+    verifyJwt: createJwtVerifier({
+      issuer: required("SUPABASE_JWT_ISSUER"),
+      audience: process.env.SUPABASE_JWT_AUDIENCE ?? "authenticated",
+      jwksUrl: required("SUPABASE_JWKS_URL"),
+    }),
+    environment: billingEnvironmentFor(parseAppEnv(process.env.APP_ENV)),
+    publicBaseUrl: required("PREVIEW_BASE_URL"),
+    store: storage(),
+    requireDualApproval: process.env.CMS_SINGLE_APPROVER !== "1" || parseAppEnv(process.env.APP_ENV) === "prod",
+    log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
+  };
+  return adminCached;
+}
 
 /**
  * Minimal dependencies for server-rendered public pages (W01, cast pages). Needs only the database

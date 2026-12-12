@@ -7,9 +7,15 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "tone": "tsx src/cli.ts tone",
-    "process": "tsx src/cli.ts process"
+    "process": "tsx src/cli.ts process",
+    "worker": "tsx src/cli.ts worker"
   },
   "devDependencies": {
+    "@types/pg": "8.23.1",
     "tsx": "4.23.15"
+  },
+  "dependencies": {
+    "@mimii/server": "workspace:*",
+    "pg": "8.23.1"
   }
 }

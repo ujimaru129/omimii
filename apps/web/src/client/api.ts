@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 
 /** Browser → our API (same origin). Adds the user's JWT; never sends prices or grants. */
-export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const token = await accessToken();
   const res = await fetch(`/api${path}`, {
     method,

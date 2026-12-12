@@ -1,0 +1,791 @@
+import { randomUUID } from "node:crypto";
+import {
+  AdminAssetReview,
+  type AdminAsset,
+  type AdminAuditEntry,
+  type AdminCast,
+  AdminCastCreate,
+  type AdminCastDetail,
+  AdminCastUpdate,
+  AdminDelist,
+  AdminImageComplete,
+  AdminImageReview,
+  AdminImageUpload,
+  type AdminJob,
+  AdminJobRetry,
+  AdminMasterComplete,
+  AdminMasterUpload,
+  type AdminMe,
+  type AdminOverview,
+  AdminProductCreate,
+  type AdminProductDetail,
+  type AdminProductSummary,
+  AdminProductTracks,
+  AdminProductUpdate,
+  AdminSkuCreate,
+  AdminSkuUpdate,
+  type AdminTrack,
+  AdminTrackCreate,
+  AdminTrackUpdate,
+  AdminVersioned,
+  type BillingEnvironment,
+  IMAGE_MAX_BYTES,
+  type StaffRole,
+} from "@mimii/domain";
+import type pg from "pg";
+import { z } from "zod";
+import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./auth";
+import { type Db, withTx } from "./db";
+import { AppError, fromDbError } from "./errors";
+import { handle, json, readJson } from "./http";
+import type { ObjectStore } from "./storage";
+
+/**
+ * CMS API (/v1/admin/*). Authorization is decided here from staff_roles + MFA on every request;
+ * hiding buttons in the admin UI is not authorization (kit CLAUDE.md). Every write is audited in the
+ * same transaction, and denials are audited by requireStaff.
+ */
+export interface AdminDeps {
+  db: Db;
+  verifyJwt: JwtVerifier;
+  environment: BillingEnvironment;
+  /** Public bucket base URL (previews/, artwork/). */
+  publicBaseUrl: string;
+  store: ObjectStore;
+  /** Require a second approver before publishing (SPEC 7 二者承認推奨). Default true. */
+  requireDualApproval?: boolean;
+  log?: (msg: string, fields: Record<string, unknown>) => void;
+}
+
+const uuid = z.uuid();
+const MASTER_UPLOAD_TTL = 3600;
+const IMAGE_UPLOAD_TTL = 900;
+const LISTEN_TTL = 300;
+
+type Q = Pick<pg.Pool, "query"> | pg.PoolClient;
+const audit = (q: Q, actor: string, action: string, entity: string | null, detail: unknown) =>
+  q.query("select public.audit($1,$2,$3,$4)", [actor, action, entity, JSON.stringify(detail ?? {})]);
+
+/** Maps constraint violations and trigger messages to API errors. */
+function dbError(err: unknown): unknown {
+  const mapped = fromDbError(err);
+  if (mapped) return mapped;
+  const e = err as { code?: string; message?: string; constraint?: string };
+  if (e?.code === "23505") return new AppError("conflict", `already exists${e.constraint ? ` (${e.constraint})` : ""}`);
+  if (e?.code === "23514" || e?.code === "23502" || e?.code === "22P02") return new AppError("invalid_input", "value not allowed");
+  if (e?.code === "23503") return new AppError("invalid_input", "referenced row does not exist");
+  if (e?.code === "P0001" && e.message) {
+    if (/composition frozen|immutable after freeze/i.test(e.message)) return new AppError("conflict", "composition_frozen: " + e.message);
+    if (/without tracks/i.test(e.message)) return new AppError("conflict", "empty_composition: " + e.message);
+  }
+  return err;
+}
+
+async function staff(deps: AdminDeps, req: Request, roles: StaffRole[], action: string): Promise<AuthUser> {
+  const user = await requireUser(req, deps.verifyJwt);
+  await requireStaff(deps.db, user, roles, action);
+  return user;
+}
+
+/** First row of a statement that always returns one (INSERT ... RETURNING, UPDATE ... RETURNING). */
+function one<T>(rows: T[]): T {
+  const r = rows[0];
+  if (r === undefined) throw new AppError("internal", "expected a row");
+  return r;
+}
+
+const iso = (d: Date | string | null | undefined) => (d == null ? null : new Date(d).toISOString());
+
+// ------------------------------------------------------------------------------------- readers
+async function rolesOf(db: Db, userId: string): Promise<StaffRole[]> {
+  const r = await db.query<{ role: StaffRole }>("select role from public.staff_roles where user_id = $1 order by role", [userId]);
+  return r.rows.map((x) => x.role);
+}
+
+function mapAsset(a: Record<string, unknown>): AdminAsset {
+  return {
+    id: a.id as string,
+    kind: a.kind as AdminAsset["kind"],
+    version: a.version as number,
+    state: a.state as AdminAsset["state"],
+    bucket: a.bucket as AdminAsset["bucket"],
+    durationMs: (a.duration_ms as number | null) ?? null,
+    bytes: a.bytes == null ? null : Number(a.bytes),
+    codec: (a.codec as string | null) ?? null,
+    channels: (a.channels as number | null) ?? null,
+    sampleRate: (a.sample_rate as number | null) ?? null,
+    qcPassed: a.qc_passed as boolean,
+    qcAt: iso(a.qc_at as Date | null),
+    qcNote: (a.qc_note as string | null) ?? null,
+    createdAt: iso(a.created_at as Date) as string,
+  };
+}
+
+function mapJob(j: Record<string, unknown>): AdminJob {
+  return {
+    id: j.id as string,
+    kind: j.kind as AdminJob["kind"],
+    state: j.state as AdminJob["state"],
+    attempts: j.attempts as number,
+    sourceAssetId: j.source_asset_id as string,
+    sourceVersion: j.source_version as number,
+    params: (j.params as Record<string, unknown>) ?? {},
+    result: (j.result as AdminJob["result"]) ?? null,
+    lastError: (j.last_error as string | null) ?? null,
+    updatedAt: iso(j.updated_at as Date) as string,
+  };
+}
+
+/** Latest-version readiness per track: delivery and preview both ready AND reviewed. */
+const READY_SQL = (kind: "delivery" | "preview", t = "t") =>
+  `exists (select 1 from public.assets a where a.track_id = ${t}.id and a.kind = '${kind}' and a.state = 'ready' and a.qc_passed)`;
+
+async function productSummaries(db: Db, where: string, params: unknown[]): Promise<AdminProductSummary[]> {
+  const r = await db.query(
+    `select p.id, p.slug, p.title, p.kind, p.status, p.version, p.price_jpy, p.updated_at, c.name as cast_name,
+            (select count(*) from public.product_tracks pt where pt.product_id = p.id)::int as track_count
+       from public.products p join public.casts c on c.id = p.cast_id
+      ${where}
+      order by p.updated_at desc limit 200`,
+    params,
+  );
+  return r.rows.map((p) => ({
+    id: p.id, slug: p.slug, title: p.title, kind: p.kind, status: p.status, version: p.version, priceJpy: p.price_jpy,
+    castName: p.cast_name, trackCount: p.track_count, updatedAt: iso(p.updated_at) as string,
+  }));
+}
+
+async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): Promise<AdminProductDetail> {
+  const [summary] = await productSummaries(deps.db, "where p.id = $1", [id]);
+  if (!summary) throw new AppError("not_found", "product");
+  const p = (await deps.db.query(
+    "select description, cast_id, composition_frozen_at, sale_starts_at, sale_end_at, published_at from public.products where id = $1",
+    [id],
+  )).rows[0];
+  const tracks = await deps.db.query(
+    `select t.id, pt.position, t.title, t.duration_ms, t.artwork_approved,
+            ${READY_SQL("delivery")} as delivery_ready, ${READY_SQL("preview")} as preview_ready
+       from public.product_tracks pt join public.tracks t on t.id = pt.track_id
+      where pt.product_id = $1 order by pt.position`,
+    [id],
+  );
+  const skus = await deps.db.query(
+    "select id, provider, external_id, environment, active from public.skus where product_id = $1 order by provider, created_at",
+    [id],
+  );
+  // Approvals are bound to a version. Publishing bumps the version, so for a published product show
+  // the approvals of the latest approved version (the one that went live) instead of an empty list.
+  const published = summary.status === "published";
+  const approvals = await deps.db.query<{ approver: string; approved_at: Date }>(
+    published
+      ? `select approver, approved_at from public.product_approvals
+          where product_id = $1 and product_version = (
+            select max(product_version) from public.product_approvals where product_id = $1 and product_version <= $2)
+          order by approved_at`
+      : "select approver, approved_at from public.product_approvals where product_id = $1 and product_version = $2 order by approved_at",
+    [id, summary.version],
+  );
+  const blockers = (await deps.db.query<{ b: string }>("select b from public.publish_blockers($1,$2) b", [id, deps.environment])).rows.map((r) => r.b);
+  const dual = deps.requireDualApproval ?? true;
+  if (dual && !published && !approvals.rows.some((a) => a.approver !== viewer)) blockers.push("second_approval_missing");
+  return {
+    ...summary,
+    description: p.description,
+    castId: p.cast_id,
+    compositionFrozen: p.composition_frozen_at != null,
+    saleStartsAt: iso(p.sale_starts_at),
+    saleEndAt: iso(p.sale_end_at),
+    publishedAt: iso(p.published_at),
+    tracks: tracks.rows.map((t) => ({
+      id: t.id, position: t.position, title: t.title, durationMs: t.duration_ms, deliveryReady: t.delivery_ready,
+      previewReady: t.preview_ready, artworkApproved: t.artwork_approved,
+    })),
+    skus: skus.rows.map((s) => ({ id: s.id, provider: s.provider, externalId: s.external_id, environment: s.environment, active: s.active })),
+    approvals: approvals.rows.map((a) => ({ approver: a.approver, approvedAt: iso(a.approved_at) as string, mine: a.approver === viewer })),
+    blockers,
+  };
+}
+
+async function loadTrack(db: Db, id: string): Promise<AdminTrack> {
+  const t = (await db.query(
+    `select t.*, c.name as cast_name from public.tracks t join public.casts c on c.id = t.cast_id where t.id = $1`,
+    [id],
+  )).rows[0];
+  if (!t) throw new AppError("not_found", "track");
+  const assets = await db.query("select * from public.assets where track_id = $1 order by version desc, kind", [id]);
+  const jobs = await db.query(
+    `select j.*, a.version as source_version from public.media_jobs j join public.assets a on a.id = j.source_asset_id
+      where a.track_id = $1 order by a.version desc, j.created_at`,
+    [id],
+  );
+  const products = await db.query(
+    `select p.id, p.title, p.status from public.product_tracks pt join public.products p on p.id = pt.product_id where pt.track_id = $1 order by p.created_at`,
+    [id],
+  );
+  return {
+    id: t.id, castId: t.cast_id, castName: t.cast_name, title: t.title, description: t.description, tags: t.tags,
+    durationMs: t.duration_ms, status: t.status, artworkUrl: t.artwork_url, artworkApproved: t.artwork_approved,
+    playbackBlocked: t.playback_blocked,
+    assets: assets.rows.map(mapAsset),
+    jobs: jobs.rows.map(mapJob),
+    products: products.rows.map((p) => ({ id: p.id, title: p.title, status: p.status })),
+  };
+}
+
+const CAST_SQL = `
+  select c.id, c.slug, c.name, c.bio, c.image_url, c.image_approved, c.published,
+         (select count(*) from public.products p where p.cast_id = c.id)::int as product_count,
+         (select count(*) from public.tracks t where t.cast_id = c.id)::int as track_count,
+         exists (select 1 from public.cast_contracts k where k.cast_id = c.id and k.starts_at <= now() and (k.ends_at is null or k.ends_at > now())) as contract_active,
+         exists (select 1 from public.cast_contracts k where k.cast_id = c.id and k.adult_verified) as adult_verified
+    from public.casts c`;
+
+const mapCast = (c: Record<string, unknown>): AdminCast => ({
+  id: c.id as string, slug: c.slug as string, name: c.name as string, bio: (c.bio as string | null) ?? null,
+  imageUrl: (c.image_url as string | null) ?? null, imageApproved: c.image_approved as boolean, published: c.published as boolean,
+  productCount: c.product_count as number, trackCount: c.track_count as number,
+  contractActive: c.contract_active as boolean, adultVerified: c.adult_verified as boolean,
+});
+
+/** Builds "col = $n" assignments for the keys actually present in a PATCH body. */
+function assignments(body: Record<string, unknown>, columns: Record<string, string>, startAt: number) {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  for (const [field, column] of Object.entries(columns)) {
+    if (!(field in body) || body[field] === undefined) continue;
+    values.push(body[field]);
+    sets.push(`${column} = $${startAt + values.length - 1}`);
+  }
+  return { sets, values };
+}
+
+function imageSignatureOk(bytes: Uint8Array, contentType: string): boolean {
+  const b = (i: number) => bytes[i] ?? -1;
+  if (contentType === "image/jpeg") return b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff;
+  if (contentType === "image/png") return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b(i) === v);
+  if (contentType === "image/webp") return String.fromCharCode(b(0), b(1), b(2), b(3)) === "RIFF" && String.fromCharCode(b(8), b(9), b(10), b(11)) === "WEBP";
+  return false;
+}
+const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+// ------------------------------------------------------------------------------------- router
+type Route = { method: string; pattern: string[]; run: (req: Request, p: Record<string, string>) => Promise<Response> };
+
+export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Promise<Response> {
+  const db = deps.db;
+  const E: StaffRole[] = ["editor"]; // admin is implied by staff_has_role
+
+  const routes: Route[] = [
+    // --------------------------------------------------------------- session
+    {
+      method: "GET", pattern: ["me"], run: async (req) => {
+        const user = await requireUser(req, deps.verifyJwt);
+        const roles = await rolesOf(db, user.id);
+        if (roles.length === 0) {
+          await db.query("select public.audit($1,'admin.me',null,$2,'denied')", [user.id, JSON.stringify({ reason: "role" })]);
+          throw new AppError("forbidden", "not a staff member");
+        }
+        return json({ userId: user.id, roles, mfa: user.aal === "aal2" } satisfies AdminMe);
+      },
+    },
+    {
+      method: "GET", pattern: ["overview"], run: async (req) => {
+        await staff(deps, req, E, "admin.overview");
+        const counts = await db.query<{ status: string; n: number }>("select status, count(*)::int as n from public.products group by status");
+        const products = { draft: 0, review: 0, published: 0, delisted: 0 } as AdminOverview["products"];
+        for (const c of counts.rows) products[c.status as keyof typeof products] = c.n;
+        const failed = await db.query(
+          `select j.*, a.version as source_version, t.id as track_id, t.title as track_title
+             from public.media_jobs j join public.assets a on a.id = j.source_asset_id join public.tracks t on t.id = a.track_id
+            where j.state = 'failed' order by j.updated_at desc limit 50`,
+        );
+        const pending = await db.query(
+          `select a.id, a.kind, a.version, t.id as track_id, t.title as track_title
+             from public.assets a join public.tracks t on t.id = a.track_id
+            where a.kind in ('delivery','preview') and a.state = 'ready' and not a.qc_passed and a.qc_at is null
+              and a.version = (select max(b.version) from public.assets b where b.track_id = a.track_id and b.kind = a.kind)
+            order by a.created_at limit 50`,
+        );
+        return json({
+          products,
+          reviewQueue: await productSummaries(db, "where p.status = 'review'", []),
+          failedJobs: failed.rows.map((j) => ({ ...mapJob(j), trackId: j.track_id, trackTitle: j.track_title })),
+          pendingQc: pending.rows.map((a) => ({ assetId: a.id, kind: a.kind, trackId: a.track_id, trackTitle: a.track_title, version: a.version })),
+        } satisfies AdminOverview);
+      },
+    },
+    {
+      method: "GET", pattern: ["audit"], run: async (req) => {
+        await staff(deps, req, ["admin"], "audit.read");
+        const url = new URL(req.url);
+        const before = z.coerce.number().int().positive().optional().parse(url.searchParams.get("before") ?? undefined);
+        const r = await db.query(
+          `select l.id, l.actor, u.email as actor_email, l.action, l.outcome, l.entity_id, l.detail, l.created_at
+             from public.audit_logs l left join auth.users u on u.id = l.actor
+            where ($1::bigint is null or l.id < $1) order by l.id desc limit 100`,
+          [before ?? null],
+        );
+        return json({
+          items: r.rows.map((a) => ({
+            id: Number(a.id), actor: a.actor, actorEmail: a.actor_email ?? null, action: a.action, outcome: a.outcome, entityId: a.entity_id, detail: a.detail, createdAt: iso(a.created_at) as string,
+          }) satisfies AdminAuditEntry),
+        });
+      },
+    },
+
+    // --------------------------------------------------------------- casts
+    {
+      method: "GET", pattern: ["casts"], run: async (req) => {
+        await staff(deps, req, E, "cast.list");
+        const r = await db.query(`${CAST_SQL} order by c.created_at`);
+        return json({ items: r.rows.map(mapCast) });
+      },
+    },
+    {
+      method: "POST", pattern: ["casts"], run: async (req) => {
+        const user = await staff(deps, req, E, "cast.create");
+        const b = await readJson(req, AdminCastCreate);
+        const id = await withTx(db, async (c) => {
+          const r = await c.query<{ id: string }>("insert into public.casts(slug, name, bio) values ($1,$2,$3) returning id", [b.slug, b.name, b.bio ?? null]);
+          const id = one(r.rows).id;
+          await audit(c, user.id, "cast.create", id, { slug: b.slug });
+          return id;
+        });
+        return json({ id }, 201);
+      },
+    },
+    {
+      method: "GET", pattern: ["casts", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "cast.read");
+        const r = await db.query(`${CAST_SQL} where c.id = $1`, [uuid.parse(p.id)]);
+        if (!r.rows[0]) throw new AppError("not_found", "cast");
+        const canSeeContracts = (await db.query<{ ok: boolean }>("select public.staff_has_role($1, $2) as ok", [user.id, ["finance"]])).rows[0]?.ok;
+        const contracts = canSeeContracts
+          ? (await db.query(
+              `select id, adult_verified, starts_at, ends_at, continuing_access, terms_ref,
+                      (starts_at <= now() and (ends_at is null or ends_at > now())) as active
+                 from public.cast_contracts where cast_id = $1 order by starts_at desc`,
+              [p.id],
+            )).rows.map((k) => ({
+              id: k.id, adultVerified: k.adult_verified, startsAt: iso(k.starts_at) as string, endsAt: iso(k.ends_at),
+              continuingAccess: k.continuing_access, termsRef: k.terms_ref, active: k.active,
+            }))
+          : null;
+        const tracks = await db.query(
+          `select t.id, t.title, t.duration_ms, t.status, ${READY_SQL("delivery")} as delivery_ready, ${READY_SQL("preview")} as preview_ready
+             from public.tracks t where t.cast_id = $1 order by t.created_at`,
+          [p.id],
+        );
+        return json({
+          ...mapCast(r.rows[0]),
+          contracts,
+          tracks: tracks.rows.map((t) => ({
+            id: t.id, title: t.title, durationMs: t.duration_ms, status: t.status, deliveryReady: t.delivery_ready, previewReady: t.preview_ready,
+          })),
+        } satisfies AdminCastDetail);
+      },
+    },
+    {
+      method: "PATCH", pattern: ["casts", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "cast.update");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminCastUpdate);
+        const { sets, values } = assignments(b, { name: "name", bio: "bio", published: "published" }, 2);
+        if (sets.length === 0) throw new AppError("invalid_input", "nothing to update");
+        await withTx(db, async (c) => {
+          const r = await c.query(`update public.casts set ${sets.join(", ")}, updated_at = now() where id = $1`, [id, ...values]);
+          if (r.rowCount === 0) throw new AppError("not_found", "cast");
+          await audit(c, user.id, "cast.update", id, b);
+        });
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["contracts"], run: async (req) => {
+        const user = await staff(deps, req, ["admin"], "contract.upsert");
+        const b = await readJson(req, ContractBody);
+        const r = await db.query<{ id: string }>(
+          "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9) as id",
+          [user.id, b.castId, b.agencyId, b.adultVerified, b.startsAt, b.endsAt, b.continuingAccess, b.termsRef, b.royaltyBps],
+        );
+        return json({ id: r.rows[0]?.id }, 201);
+      },
+    },
+
+    // --------------------------------------------------------------- tracks
+    {
+      method: "POST", pattern: ["tracks"], run: async (req) => {
+        const user = await staff(deps, req, E, "track.create");
+        const b = await readJson(req, AdminTrackCreate);
+        const id = await withTx(db, async (c) => {
+          const r = await c.query<{ id: string }>(
+            "insert into public.tracks(cast_id, title, description, tags) values ($1,$2,$3,$4) returning id",
+            [b.castId, b.title, b.description ?? null, b.tags],
+          );
+          const id = one(r.rows).id;
+          await audit(c, user.id, "track.create", id, { cast_id: b.castId });
+          return id;
+        });
+        return json({ id }, 201);
+      },
+    },
+    {
+      method: "GET", pattern: ["tracks", ":id"], run: async (req, p) => {
+        await staff(deps, req, E, "track.read");
+        return json(await loadTrack(db, uuid.parse(p.id)));
+      },
+    },
+    {
+      method: "PATCH", pattern: ["tracks", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "track.update");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminTrackUpdate);
+        const { sets, values } = assignments(b, { title: "title", description: "description", tags: "tags" }, 2);
+        if (sets.length === 0) throw new AppError("invalid_input", "nothing to update");
+        await withTx(db, async (c) => {
+          const t = await c.query<{ status: string; locked: boolean }>(
+            `select t.status, exists (select 1 from public.product_tracks pt join public.products pr on pr.id = pt.product_id
+                                        where pt.track_id = t.id and pr.status <> 'draft') as locked
+               from public.tracks t where t.id = $1 for update`,
+            [id],
+          );
+          const row = t.rows[0];
+          if (!row) throw new AppError("not_found", "track");
+          // What buyers see must not change after review started: edit through a new draft product instead.
+          if (row.status !== "draft" || row.locked) throw new AppError("conflict", "track is in a product under review or on sale");
+          await c.query(`update public.tracks set ${sets.join(", ")}, updated_at = now() where id = $1`, [id, ...values]);
+          await audit(c, user.id, "track.update", id, b);
+        });
+        return json({ ok: true });
+      },
+    },
+
+    // --------------------------------------------------------------- products
+    {
+      method: "GET", pattern: ["products"], run: async (req) => {
+        await staff(deps, req, E, "product.list");
+        const status = z.enum(["draft", "review", "published", "delisted"]).optional().parse(new URL(req.url).searchParams.get("status") ?? undefined);
+        return json({ items: await productSummaries(db, status ? "where p.status = $1" : "", status ? [status] : []) });
+      },
+    },
+    {
+      method: "POST", pattern: ["products"], run: async (req) => {
+        const user = await staff(deps, req, E, "product.create");
+        const b = await readJson(req, AdminProductCreate);
+        const id = await withTx(db, async (c) => {
+          const r = await c.query<{ id: string }>(
+            `insert into public.products(slug, title, description, cast_id, kind, price_jpy, sale_starts_at, sale_end_at)
+             values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
+            [b.slug, b.title, b.description ?? null, b.castId, b.kind, b.priceJpy, b.saleStartsAt ?? null, b.saleEndAt ?? null],
+          );
+          const id = one(r.rows).id;
+          await audit(c, user.id, "product.create", id, { slug: b.slug, cast_id: b.castId });
+          return id;
+        });
+        return json({ id }, 201);
+      },
+    },
+    {
+      method: "GET", pattern: ["products", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.read");
+        return json(await loadProductDetail(deps, uuid.parse(p.id), user.id));
+      },
+    },
+    {
+      method: "PATCH", pattern: ["products", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.update");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminProductUpdate);
+        const { expectedVersion, ...fields } = b;
+        const { sets, values } = assignments(fields, {
+          title: "title", description: "description", kind: "kind", priceJpy: "price_jpy", saleStartsAt: "sale_starts_at", saleEndAt: "sale_end_at",
+        }, 3);
+        if (sets.length === 0) throw new AppError("invalid_input", "nothing to update");
+        const version = await withTx(db, async (c) => {
+          const cur = (await c.query<{ status: string; version: number }>("select status, version from public.products where id = $1 for update", [id])).rows[0];
+          if (!cur) throw new AppError("not_found", "product");
+          if (cur.version !== expectedVersion) throw new AppError("conflict", `version_conflict: current ${cur.version}`);
+          if (cur.status === "published") throw new AppError("conflict", "published products are read-only; delist first");
+          // Any edit invalidates approvals (they are bound to the version) and sends review back to draft.
+          const r = await c.query<{ version: number }>(
+            `update public.products set ${sets.join(", ")}, version = version + 1,
+                    status = case when status = 'review' then 'draft' else status end
+              where id = $1 and version = $2 returning version`,
+            [id, expectedVersion, ...values],
+          );
+          await audit(c, user.id, "product.update", id, { ...fields, from_version: expectedVersion });
+          return one(r.rows).version;
+        });
+        return json({ version });
+      },
+    },
+    {
+      method: "PUT", pattern: ["products", ":id", "tracks"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.tracks");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminProductTracks);
+        if (new Set(b.trackIds).size !== b.trackIds.length) throw new AppError("invalid_input", "duplicate track");
+        const version = await withTx(db, async (c) => {
+          const cur = (await c.query<{ status: string; version: number; cast_id: string }>(
+            "select status, version, cast_id from public.products where id = $1 for update", [id],
+          )).rows[0];
+          if (!cur) throw new AppError("not_found", "product");
+          if (cur.version !== b.expectedVersion) throw new AppError("conflict", `version_conflict: current ${cur.version}`);
+          const own = await c.query<{ n: number }>("select count(*)::int as n from public.tracks where id = any($1::uuid[]) and cast_id = $2", [b.trackIds, cur.cast_id]);
+          if (own.rows[0]?.n !== b.trackIds.length) throw new AppError("invalid_input", "tracks must exist and belong to the product's cast");
+          await c.query("delete from public.product_tracks where product_id = $1", [id]);
+          await c.query(
+            "insert into public.product_tracks(product_id, track_id, position) select $1, t, o from unnest($2::uuid[]) with ordinality as x(t, o)",
+            [id, b.trackIds],
+          );
+          const r = await c.query<{ version: number }>(
+            "update public.products set version = version + 1, status = case when status = 'review' then 'draft' else status end where id = $1 returning version",
+            [id],
+          );
+          await audit(c, user.id, "product.tracks", id, { track_ids: b.trackIds, from_version: b.expectedVersion });
+          return one(r.rows).version;
+        });
+        return json({ version });
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "skus"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "sku.create");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminSkuCreate);
+        // Store SKUs are shared by sandbox/production; Stripe prices differ per mode.
+        if ((b.provider === "stripe") === (b.environment === "any")) throw new AppError("invalid_input", "stripe needs sandbox|production; store SKUs use any");
+        const skuId = await withTx(db, async (c) => {
+          const r = await c.query<{ id: string }>(
+            "insert into public.skus(product_id, provider, external_id, environment, active) values ($1,$2,$3,$4,false) returning id",
+            [id, b.provider, b.externalId, b.environment],
+          );
+          await audit(c, user.id, "sku.create", one(r.rows).id, { product_id: id, ...b });
+          return one(r.rows).id;
+        });
+        return json({ id: skuId }, 201);
+      },
+    },
+    {
+      method: "PATCH", pattern: ["skus", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "sku.update");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminSkuUpdate);
+        await withTx(db, async (c) => {
+          const r = await c.query("update public.skus set active = $2 where id = $1", [id, b.active]);
+          if (r.rowCount === 0) throw new AppError("not_found", "sku");
+          await audit(c, user.id, "sku.update", id, b);
+        });
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "approve"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.approve");
+        const b = await readJson(req, AdminVersioned);
+        await db.query("select public.approve_product($1,$2,$3)", [user.id, uuid.parse(p.id), b.expectedVersion]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "publish"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.publish");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminVersioned);
+        try {
+          const r = await db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4,$5) as v", [
+            user.id, id, b.expectedVersion, deps.environment, deps.requireDualApproval ?? true,
+          ]);
+          return json({ version: r.rows[0]?.v });
+        } catch (e) {
+          await db.query("select public.audit($1,'product.publish',$2,$3,'denied')", [user.id, id, JSON.stringify({ error: (e as Error).message })]);
+          throw e;
+        }
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "delist"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.delist");
+        const b = await readJson(req, AdminDelist);
+        await db.query("select public.delist_product($1,$2,$3)", [user.id, uuid.parse(p.id), b.reason]);
+        return json({ ok: true });
+      },
+    },
+
+    // --------------------------------------------------------------- audio
+    {
+      method: "POST", pattern: ["assets", "upload"], run: async (req) => {
+        const user = await staff(deps, req, E, "asset.upload_begin");
+        const b = await readJson(req, AdminMasterUpload);
+        const r = await db.query<{ asset_id: string; asset_version: number; asset_key: string }>(
+          "select * from public.admin_begin_master_upload($1,$2,$3,$4)",
+          [user.id, b.trackId, b.bytes, b.sha256],
+        );
+        const a = one(r.rows);
+        const upload = await deps.store.presignPut("private", a.asset_key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: MASTER_UPLOAD_TTL });
+        return json({ assetId: a.asset_id, version: a.asset_version, upload }, 201);
+      },
+    },
+    {
+      method: "POST", pattern: ["assets", ":id", "complete"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "asset.upload_complete");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminMasterComplete);
+        const a = (await db.query<{ object_key: string; kind: string }>("select object_key, kind from public.assets where id = $1", [id])).rows[0];
+        if (!a || a.kind !== "master") throw new AppError("not_found", "asset");
+        // The server checks the object itself; the client's "done" is not trusted (API.md).
+        const head = await deps.store.head("private", a.object_key);
+        if (!head) throw new AppError("conflict", "not_uploaded: object not found in storage");
+        const r = await db.query<{ job: string }>("select public.admin_complete_master_upload($1,$2,$3,$4,$5) as job", [
+          user.id, id, head.bytes, b.previewStartSec, b.previewSeconds,
+        ]);
+        return json({ jobId: r.rows[0]?.job }, 202);
+      },
+    },
+    {
+      method: "GET", pattern: ["assets", ":id", "listen"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "asset.listen");
+        const id = uuid.parse(p.id);
+        const a = (await db.query<{ bucket: "private" | "public"; object_key: string; kind: string; state: string }>(
+          "select bucket, object_key, kind, state from public.assets where id = $1", [id],
+        )).rows[0];
+        if (!a || a.kind === "master") throw new AppError("not_found", "asset");
+        if (a.state !== "ready") throw new AppError("conflict", "not_ready: asset");
+        await audit(db, user.id, "asset.listen", id, { kind: a.kind });
+        const url = a.bucket === "public" ? `${deps.publicBaseUrl}/${a.object_key}` : await deps.store.presignGet("private", a.object_key, LISTEN_TTL);
+        return json({ url, expiresAt: new Date(Date.now() + LISTEN_TTL * 1000).toISOString() });
+      },
+    },
+    {
+      method: "POST", pattern: ["assets", ":id", "review"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "asset.review");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminAssetReview);
+        const a = (await db.query<{ bucket: "private" | "public"; object_key: string; kind: string; track_id: string; version: number }>(
+          "select bucket, object_key, kind, track_id, version from public.assets where id = $1", [id],
+        )).rows[0];
+        if (!a) throw new AppError("not_found", "asset");
+        let publicKey: string | null = null;
+        let copied = false;
+        if (b.passed && a.kind === "preview") {
+          publicKey = `previews/${a.track_id}/v${a.version}/${id}.m4a`;
+          if (!(a.bucket === "public" && a.object_key === publicKey)) {
+            await deps.store.copy({ bucket: a.bucket, key: a.object_key }, { bucket: "public", key: publicKey }, "audio/mp4");
+            copied = true;
+          }
+        }
+        let withdrawn: string | null;
+        try {
+          const r = await db.query<{ w: string | null }>("select public.admin_review_asset($1,$2,$3,$4,$5) as w", [user.id, id, b.passed, b.note ?? null, publicKey]);
+          withdrawn = r.rows[0]?.w ?? null;
+        } catch (e) {
+          if (copied && publicKey) await deps.store.delete("public", publicKey).catch(() => undefined);
+          throw e;
+        }
+        if (withdrawn) await deps.store.delete("public", withdrawn);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["jobs", ":id", "retry"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "media_job.retry");
+        const b = await readJson(req, AdminJobRetry);
+        const params = b.startSec != null && b.seconds != null ? JSON.stringify({ startSec: b.startSec, seconds: b.seconds }) : null;
+        if ((b.startSec == null) !== (b.seconds == null)) throw new AppError("invalid_input", "startSec and seconds go together");
+        const r = await db.query<{ w: string | null }>("select public.admin_retry_media_job($1,$2,$3) as w", [user.id, uuid.parse(p.id), params]);
+        const withdrawn = r.rows[0]?.w;
+        if (withdrawn) await deps.store.delete("public", withdrawn);
+        return json({ ok: true }, 202);
+      },
+    },
+
+    // --------------------------------------------------------------- images
+    {
+      method: "POST", pattern: ["images", "upload"], run: async (req) => {
+        const user = await staff(deps, req, E, "image.upload_begin");
+        const b = await readJson(req, AdminImageUpload);
+        const table = b.target === "cast" ? "casts" : "tracks";
+        const exists = await db.query(`select 1 from public.${table} where id = $1`, [b.id]);
+        if (!exists.rows[0]) throw new AppError("not_found", b.target);
+        const key = `artwork/${b.target}s/${b.id}/${randomUUID()}.${IMAGE_EXT[b.contentType]}`;
+        const upload = await deps.store.presignPut("public", key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: IMAGE_UPLOAD_TTL });
+        await audit(db, user.id, "image.upload_begin", b.id, { target: b.target, key });
+        return json({ key, upload }, 201);
+      },
+    },
+    {
+      method: "POST", pattern: ["images", "complete"], run: async (req) => {
+        const user = await staff(deps, req, E, "image.upload_complete");
+        const b = await readJson(req, AdminImageComplete);
+        const m = new RegExp(`^artwork/${b.target}s/${b.id}/[0-9a-f-]{36}\\.(jpg|png|webp)$`).exec(b.key);
+        if (!m) throw new AppError("invalid_input", "key");
+        const head = await deps.store.head("public", b.key);
+        if (!head) throw new AppError("conflict", "not_uploaded: object not found in storage");
+        const contentType = Object.entries(IMAGE_EXT).find(([, ext]) => ext === m[1])?.[0] ?? "";
+        const prefix = await deps.store.readPrefix("public", b.key, 16);
+        // The public bucket must never serve something that is not the declared image (e.g. HTML).
+        if (head.bytes > IMAGE_MAX_BYTES || !prefix || !imageSignatureOk(prefix, contentType)) {
+          await deps.store.delete("public", b.key);
+          throw new AppError("invalid_input", "not a valid image");
+        }
+        const url = `${deps.publicBaseUrl}/${b.key}`;
+        await withTx(db, async (c) => {
+          const sql = b.target === "cast"
+            ? "update public.casts set image_url = $2, image_approved = false, updated_at = now() where id = $1"
+            : "update public.tracks set artwork_url = $2, artwork_approved = false, updated_at = now() where id = $1";
+          const r = await c.query(sql, [b.id, url]);
+          if (r.rowCount === 0) throw new AppError("not_found", b.target);
+          await audit(c, user.id, "image.upload_complete", b.id, { target: b.target, key: b.key });
+        });
+        return json({ url });
+      },
+    },
+    {
+      method: "POST", pattern: ["images", "review"], run: async (req) => {
+        const user = await staff(deps, req, E, "image.review");
+        const b = await readJson(req, AdminImageReview);
+        await withTx(db, async (c) => {
+          const sql = b.target === "cast"
+            ? "update public.casts set image_approved = $2, updated_at = now() where id = $1 and image_url is not null"
+            : "update public.tracks set artwork_approved = $2, updated_at = now() where id = $1 and artwork_url is not null";
+          const r = await c.query(sql, [b.id, b.approved]);
+          if (r.rowCount === 0) throw new AppError("not_found", "image");
+          await audit(c, user.id, "image.review", b.id, b);
+        });
+        return json({ ok: true });
+      },
+    },
+  ];
+
+  return async (req, path) => {
+    const route = match(routes, req.method, path);
+    if (!route) return json({ error: { code: "not_found", message: "no such admin endpoint", requestId: crypto.randomUUID() } }, 404);
+    return handle(async (r) => {
+      try {
+        return await route.r.run(r, route.params);
+      } catch (e) {
+        throw dbError(e);
+      }
+    }, deps.log)(req);
+  };
+}
+
+const ContractBody = z.object({
+  castId: z.uuid(), agencyId: z.uuid().nullable(), adultVerified: z.boolean(), startsAt: z.iso.datetime({ offset: true }),
+  endsAt: z.iso.datetime({ offset: true }).nullable(), continuingAccess: z.boolean(), termsRef: z.string().min(1), royaltyBps: z.int().min(0).max(10000).nullable(),
+}).strict();
+
+function match(routes: Route[], method: string, path: string[]) {
+  for (const r of routes) {
+    if (r.method !== method || r.pattern.length !== path.length) continue;
+    const params: Record<string, string> = {};
+    let ok = true;
+    r.pattern.forEach((seg, i) => {
+      const actual = path[i] ?? "";
+      if (seg.startsWith(":")) params[seg.slice(1)] = actual;
+      else if (seg !== actual) ok = false;
+    });
+    if (ok) return { r, params };
+  }
+  return null;
+}

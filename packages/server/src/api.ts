@@ -11,7 +11,7 @@ import {
   signOfflineLicense,
 } from "@mimii/domain";
 import { z } from "zod";
-import { optionalUser, requireStaff, requireUser, type JwtVerifier } from "./auth";
+import { optionalUser, requireUser, type JwtVerifier } from "./auth";
 import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat, verifyStripeSession } from "./billing/service";
 import { checkRevenueCatAuthorization, RevenueCatWebhookBody } from "./billing/revenuecat";
 import { AppError } from "./errors";
@@ -294,42 +294,5 @@ export function deleteAccount(deps: ApiDeps): Handler {
     await deps.deleteAuthUser(user.id);
     await deps.db.query("select public.complete_account_deletion($1)", [requestId]);
     return json({ deletionId: requestId, retained: "purchase records are kept de-identified for statutory accounting retention" }, 202);
-  }, deps.log);
-}
-
-// ------------------------------------------------------------------------------------- admin
-const PublishBody = z.object({ expectedVersion: z.int().positive() }).strict();
-
-export function adminPublish(deps: ApiDeps): (req: Request, productId: string) => Promise<Response> {
-  return (req, productId) =>
-    handle(async () => {
-      const user = await requireUser(req, deps.verifyJwt);
-      await requireStaff(deps.db, user, ["editor"], "product.publish");
-      const body = await readJson(req, PublishBody);
-      try {
-        const r = await deps.db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4) as v", [user.id, uuid.parse(productId), body.expectedVersion, deps.environment]);
-        return json({ version: r.rows[0]?.v });
-      } catch (e) {
-        await deps.db.query("select public.audit($1,'product.publish',$2,$3,'denied')", [user.id, productId, JSON.stringify({ error: (e as Error).message })]);
-        throw e;
-      }
-    }, deps.log)(req);
-}
-
-const ContractBody = z.object({
-  castId: z.uuid(), agencyId: z.uuid().nullable(), adultVerified: z.boolean(), startsAt: z.iso.datetime({ offset: true }),
-  endsAt: z.iso.datetime({ offset: true }).nullable(), continuingAccess: z.boolean(), termsRef: z.string().min(1), royaltyBps: z.int().min(0).max(10000).nullable(),
-}).strict();
-
-export function adminUpsertContract(deps: ApiDeps): Handler {
-  return handle(async (req) => {
-    const user = await requireUser(req, deps.verifyJwt);
-    await requireStaff(deps.db, user, ["admin"], "contract.upsert");
-    const b = await readJson(req, ContractBody);
-    const r = await deps.db.query<{ id: string }>(
-      "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9) as id",
-      [user.id, b.castId, b.agencyId, b.adultVerified, b.startsAt, b.endsAt, b.continuingAccess, b.termsRef, b.royaltyBps],
-    );
-    return json({ id: r.rows[0]?.id }, 201);
   }, deps.log);
 }

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@mimii/domain": "workspace:*",
+    "aws4fetch": "1.0.20",
     "jose": "6.3.1",
     "pg": "8.23.1",
     "stripe": "23.3.0",

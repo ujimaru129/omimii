@@ -1,0 +1,125 @@
+"use client";
+import type { AdminCast, AdminProductSummary } from "@mimii/domain";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { adm, fmtDate, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
+
+const TABS = [
+  { v: "", label: "すべて" },
+  { v: "draft", label: "下書き" },
+  { v: "review", label: "公開待ち" },
+  { v: "published", label: "公開中" },
+  { v: "delisted", label: "販売停止" },
+];
+
+export function ProductsView() {
+  const params = useSearchParams();
+  const status = params.get("status") ?? "";
+  const [creating, setCreating] = useState(params.get("new") === "1");
+  const { data, error } = useAdmin<{ items: AdminProductSummary[] }>(`products${status ? `?status=${status}` : ""}`);
+  return (
+    <>
+      <PageHead title="作品">
+        <button type="button" className="btn" onClick={() => setCreating(true)}>作品を追加</button>
+      </PageHead>
+      {creating ? <NewProduct onClose={() => setCreating(false)} /> : null}
+      <div className="chips" role="tablist" aria-label="状態で絞り込み">
+        {TABS.map((t) => (
+          <a key={t.v} className="chip" role="tab" aria-selected={status === t.v} aria-pressed={status === t.v} href={t.v ? `/admin/products?status=${t.v}` : "/admin/products"}>
+            {t.label}
+          </a>
+        ))}
+      </div>
+      {!data ? (
+        <Loading error={error} />
+      ) : data.items.length === 0 ? (
+        <p className="empty">該当する作品はありません。</p>
+      ) : (
+        <section className="panel">
+          <table className="t">
+            <thead>
+              <tr><th>作品</th><th>種類</th><th>トラック</th><th>参考価格</th><th>状態</th><th>更新</th></tr>
+            </thead>
+            <tbody>
+              {data.items.map((p) => (
+                <tr key={p.id}>
+                  <td><a className="title" href={`/admin/products/${p.id}`}>{p.title}</a><div className="sub">{p.castName}・/{p.slug}</div></td>
+                  <td>{KIND_LABEL[p.kind]}</td>
+                  <td className="num">{p.trackCount}</td>
+                  <td className="num">{yen(p.priceJpy)}</td>
+                  <td><Status s={p.status} /></td>
+                  <td className="num sub">{fmtDate(p.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  );
+}
+
+function NewProduct({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const casts = useAdmin<{ items: AdminCast[] }>("casts");
+  const [f, setF] = useState({ slug: "", title: "", castId: "", kind: "short", priceJpy: 480 });
+  return (
+    <section className="panel" aria-labelledby="new-product">
+      <div className="panel-head">
+        <h2 id="new-product">作品を追加</h2>
+        <button type="button" className="btn ghost small" onClick={onClose}>閉じる</button>
+      </div>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("create", async () => {
+            const r = await adm<{ id: string }>("POST", "products", { ...f, priceJpy: Number(f.priceJpy) });
+            location.href = `/admin/products/${r.id}`;
+          });
+        }}
+      >
+        <div className="two">
+          <div className="field">
+            <label htmlFor="np-title">タイトル</label>
+            <input id="np-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor="np-slug">URL 用 ID（スラッグ）</label>
+            <input id="np-slug" className="input" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase() })} />
+            <span className="hint">半角英小文字・数字・ハイフン。公開後は変更できません（Web の URL になります）。</span>
+          </div>
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor="np-cast">キャスト</label>
+            <select id="np-cast" className="input" required value={f.castId} onChange={(e) => setF({ ...f, castId: e.target.value })}>
+              <option value="">選択してください</option>
+              {casts.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="two">
+            <div className="field">
+              <label htmlFor="np-kind">種類</label>
+              <select id="np-kind" className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+                <option value="short">10分（単品）</option>
+                <option value="story">セット</option>
+                <option value="sleep">睡眠</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="np-price">参考価格（円・税込）</label>
+              <input id="np-price" className="input" type="number" min={0} max={100000} required value={f.priceJpy} onChange={(e) => setF({ ...f, priceJpy: Number(e.target.value) })} />
+            </div>
+          </div>
+        </div>
+        <p className="hint">アプリ内の価格は各ストアの設定から表示されます。ここの価格は Web 表示と参考用です。</p>
+        <div className="btn-row">
+          <button className="btn" disabled={busy != null}>{busy ? "作成中…" : "下書きを作成"}</button>
+        </div>
+      </form>
+      {toast.node}
+    </section>
+  );
+}

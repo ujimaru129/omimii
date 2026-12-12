@@ -82,3 +82,13 @@ workerd（`wrangler dev --local`）＋ローカル R2 に配置し、`pnpm --fil
 | D11 | VoiceOver / TalkBack、文字拡大 | ボタン名・状態が読み上げられる | 未 | 未 |
 
 各項目は端末機種・OS 版・ビルド番号・日時・ログを本ファイルに追記する。不合格時は ADR-0005 の代替案を評価する。
+
+## 6. Phase1 で追加した未検証項目（実環境で確認する）
+Phase1 の各スプリントで作ったもののうち、この環境では確認できないもの。詳細は docs/phase1/progress.md。
+
+| ID | 項目 | 期待 | 状態 |
+|---|---|---|---|
+| C1 | CMS：実 R2 への署名付き PUT（ブラウザから、CORS 経由） | サイズ・Content-Type が違えば R2 が拒否、一致すれば保存（ADR-0010） | 未 |
+| C2 | CMS：QC 合格時の private→public コピー、差し戻し時の削除 | public ドメインで試聴が出る／消える | 未 |
+| C3 | CMS：実 Supabase の TOTP 登録・検証 | aal2 の JWT で `/api/v1/admin/me` が `mfa: true`、aal1 は 403 | 未 |
+| C4 | CMS：1 GB 超のマスター（単一 PUT の実用上限） | アップロード・検査・変換が完了 | 未 |

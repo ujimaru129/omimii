@@ -2,6 +2,7 @@
  * Usage:
  *   pnpm tone <seconds> <out.wav>                 synthetic stereo test master
  *   pnpm process <master.wav> <trackId> [version] QC → delivery m4a → preview → JSON metadata
+ *   pnpm worker                                    media_jobs queue worker (DATABASE_URL + STORAGE_* env)
  * Output goes under jobs/transcode/out/{delivery,previews}/<trackId>/v<version>/ (git-ignored).
  * In production this runs as a queue worker (media_jobs) against R2; uploading is out of scope here.
  */
@@ -35,6 +36,21 @@ if (cmd === "tone") {
   const previewLen = Math.min(60, Math.max(30, Math.floor(qc.probe.durationMs / 1000)));
   const preview = await makePreview(master, join(pDir, "preview.m4a"), 0, previewLen);
   console.info(JSON.stringify({ state: "ready", qc: { warnings: qc.warnings, loudness: qc.loudness }, delivery, preview }, null, 2));
+} else if (cmd === "worker") {
+  const { createDb, objectStoreFromEnv } = await import("@mimii/server");
+  const { runWorker } = await import("./worker");
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("missing env DATABASE_URL");
+  const ac = new AbortController();
+  process.once("SIGTERM", () => ac.abort());
+  process.once("SIGINT", () => ac.abort());
+  const db = createDb(url, 2);
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  // An idle connection dropped by the server (restart, failover) must not crash the worker.
+  db.on("error", (e) => log("db pool error", { error: e.message }));
+  log("media worker started", { storage: process.env.STORAGE_DRIVER ?? "local" });
+  await runWorker({ db, store: objectStoreFromEnv(process.env), workDir: join(OUT, "work"), log }, { signal: ac.signal, pollMs: 3000 });
+  await db.end();
 } else {
-  throw new Error("unknown command; use tone | process");
+  throw new Error("unknown command; use tone | process | worker");
 }

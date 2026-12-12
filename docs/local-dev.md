@@ -54,7 +54,30 @@ MEDIA_TICKET_SECRET=<同じ値> OBJECT_KEY=delivery/poc-600s/v1/audio.m4a DURATI
 
 ## API（Next.js）
 `apps/web/.env.local` に `.env.example` の値を設定し `pnpm --filter @mimii/web dev`。
-ルート：`/api/v1/catalog`、`/api/v1/casts`、`/api/v1/casts/:slug`、`/api/v1/library`、`/api/v1/follows`、`/api/v1/follows/:castId`、`/api/v1/products/:idOrSlug`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/orders/:id`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/products/:id/publish`、`/api/internal/billing-drain`。
+ルート：`/api/v1/catalog`、`/api/v1/casts`、`/api/v1/casts/:slug`、`/api/v1/library`、`/api/v1/follows`、`/api/v1/follows/:castId`、`/api/v1/products/:idOrSlug`、`/api/v1/media/ticket`、`/api/v1/media/license`、`/api/v1/progress/:trackId`、`/api/v1/billing/sync`、`/api/v1/checkout`、`/api/v1/orders/:id`、`/api/v1/webhooks/{revenuecat,stripe}`、`/api/v1/account`、`/api/v1/admin/*`（運営 CMS、docs/api/API.v1.md）、`/api/internal/billing-drain`。
+
+## 運営 CMS（`/admin`）
+音源アップロード → 変換 → QC → 公開までをローカルだけで通す手順。R2 の代わりにディスクを使う（`STORAGE_DRIVER=local` は `APP_ENV=dev` 以外では起動時に拒否される）。
+
+```bash
+# apps/web/.env.local に追加（値は例）
+STORAGE_DRIVER=local
+STORAGE_LOCAL_ROOT=/tmp/mimii-storage
+STORAGE_LOCAL_BASE_URL=http://127.0.0.1:3000/api/dev/storage
+STORAGE_LOCAL_SECRET=<head -c 32 /dev/urandom | base64>
+PREVIEW_BASE_URL=http://127.0.0.1:3000/api/dev/storage/public   # 審査済み試聴・画像の公開 URL
+CMS_SINGLE_APPROVER=1     # 1 人で承認と公開をする場合のみ（prod では無視）
+```
+
+1. 最初の管理者を SQL で付与する（権限管理画面はまだない。付与は service role の接続で行う）
+   ```sql
+   insert into public.staff_roles(user_id, role) values ('<auth.users.id>', 'admin');
+   ```
+2. `pnpm --filter @mimii/web dev` → `/admin` にログイン。初回は TOTP（認証アプリ）の登録を求められる。MFA（aal2）でないと API はすべて 403
+3. 変換ジョブ：別端末で同じ環境変数（`DATABASE_URL` と `STORAGE_*`）を読み込み、`pnpm --filter @mimii/transcode worker`。ジョブを取り出して検査（48kHz/24bit/ステレオ・SHA-256 照合）→ 配信用 AAC → 試聴（30〜90 秒）を作る。ffmpeg が必要
+4. 画面の流れ：キャスト作成 → 画像を審査 → 契約（admin / finance）→ キャストを公開 → トラック作成 → WAV をアップロード（ブラウザから直接 PUT、ハッシュはブラウザで計算）→ 変換完了後に「聴いて確認」→ QC 合格（試聴は合格時に public へコピー）→ ジャケット審査 → 作品作成・収録トラック → SKU 登録・有効化 → 別の担当者が承認 → 公開
+
+`/api/dev/storage/*` はローカル保存の配信用（private は署名付き URL のみ、public は誰でも）。`STORAGE_DRIVER=local` かつ `APP_ENV=dev` の時だけ動き、それ以外は 404。
 
 ## Web ストア（購入導線）
 `/`（ホーム）→ `/products/:slug`（試聴・購入ボタン）→ `/login`（メール OTP）→ `/purchase/:slug`（最終確認）→ Stripe Checkout → `/purchase/confirming?order=…`（注文状態をポーリング）→ `/library`（ブラウザで再生）。`/account`、`/legal/:doc`。
