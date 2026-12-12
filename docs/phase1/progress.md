@@ -10,6 +10,7 @@
 | 3 | grant と認可 API・メディア Worker・プレイヤー・ライブラリ | **実装済み**（2026-12-13、下記）。API・Worker は Phase0、プレイヤー・ライブラリは UI 先行で実装済み。実機未確認 |
 | 4 | RevenueCat/Stripe sandbox・webhook・照合・復元・返金 | **実装済み**（2026-12-15、下記）。受信箱・照合・付与・返金のサーバー処理は Phase0、アプリの購入確認・復元画面と Web 購入導線は先行実装済み。今回、照合ジョブ・運営の「注文・返金」画面・レート制限・ログアウト時のストア切り離しを追加。実ストア・実 Stripe の sandbox は設定待ちで未検証 |
 | 5 | DL ライセンス・推し・管理売上・プライバシー・実機 E2E・審査 | **実装済み**（2026-12-16、下記）。推し・DL 管理・退会・規約類・ロイヤリティ精算は先行実装済み。今回、売上ダッシュボード・注文単位 CSV・匿名の利用回数・プライバシー申告の下書き・実機 E2E の Maestro フロー（未実行）・UI 書体の統一を追加。実機 E2E・ストア審査そのものは運営者の環境待ち |
+| ゲート | リリースゲートの準備（QA.md「リリースゲート」。QA.md のスプリントは 5 まで） | **コンテナ内でできる範囲は実施**（2026-12-17、下記）。実機・本番環境・監視サービスの設定は運営者の環境待ち。状況は `docs/phase1/release-gate.md` |
 
 ## スプリント1 の内容
 ### API（`packages/server/src/catalog.ts`）
@@ -300,3 +301,30 @@ QA.md スプリント5の残り（管理売上・プライバシー・実機 E2E
 - 実ブラウザ・実機での利用回数の送信、iOS プライバシーマニフェストの Xcode レポート、Maestro フローの実行、売上 CSV を表計算ソフトで開く、各 OS の実ブラウザでの書体（verification.md C14〜C18）
 - ストアの審査そのもの、App Privacy / データセーフティの申告内容の最終確認、プライバシーポリシー本文（運営者）
 
+## リリースゲートの準備（2026-12-17、ADR-0014）
+QA.md に 6 番目のスプリントはないため、次の作業を「リリースゲート」の条件を満たす準備とした。条件ごとの状況は `docs/phase1/release-gate.md`。
+
+### 追加・変更
+- **受け入れテストの対応表**：`docs/phase1/acceptance.md`（T01〜T28 → 自動テスト・実機の状況）。抜けていた T27（通信の期限・容量不足）と T28（アクセシビリティ）を追加。自動テストがないのは T17（実機の購入・復元）だけ
+- **通信の期限（T27）**：アプリ・Web の API 呼び出しは 20 秒（DL は 60 秒）で打ち切り、「通信に時間がかかっています…」と再試行の案内。RevenueCat の照会は 10 秒、Stripe は 15 秒＋再試行 2 回、Supabase Auth の削除は 10 秒。ダウンロード前の確認（オフライン・Wi-Fi 限定・空き容量）を `downloadPreflight` にまとめてテスト
+- **Web のセキュリティヘッダー**：CSP（`frame-ancestors 'none'`、`object-src 'none'`、`form-action` は自サイトと Stripe Checkout のみ）、HSTS（https のときだけ）、nosniff、Referrer-Policy、Permissions-Policy、COOP。管理画面は noindex と no-referrer。Zod の eval 検査が CSP 違反になるため `jitless` に設定
+- **データベースの露出テスト**：全テーブルの RLS 強制、anon / authenticated に表・ビュー・シーケンス・関数の権限が一つもないこと、SECURITY DEFINER 関数の `search_path` 固定を、migration 全体に対して検査（`packages/server/test/security.test.ts`）
+- **監視**：`GET /api/health`（公開、DB の応答だけ）と `GET /api/internal/ops-status`（CRON_SECRET、決済通知の停止・未処理、要確認の注文、確定しない決済、変換ジョブの失敗・停滞、退会処理の停滞を数え、`page` があれば 503）。対応手順は `docs/runbook.md`
+- **バックアップの復元演習**：`scripts/restore-drill.sh`（pg_dump → 新しい DB に pg_restore → 主要 6 表の件数とハッシュの一致、関数・RLS・権限の検査 → 削除）。復元先の名前は `restore_drill_*` 以外を拒否
+- **アクセシビリティ（Web、T28）**：補助文字色のコントラスト（4.19 → 4.5 以上、アプリも同じ色）、管理画面の絞り込みの ARIA、幅 320px で横スクロールが出る 3 画面を修正。詳細は `docs/phase1/a11y.md`
+
+### 検証結果（2026-12-17）
+| 項目 | 結果 |
+|---|---|
+| lint / typecheck | 0 件 / 成功 |
+| テスト | domain 51、server 87、media worker 9、transcode 9 すべて合格（今回 domain +11、server +11） |
+| 依存関係の監査 | critical / high 0。moderate 2（expo のビルド用ツールの minimatch、受容） |
+| バンドル内の秘密情報 | Web の静的ファイルと iOS バンドルに、サーバー用の秘密の名前・値なし |
+| アクセシビリティ（axe、17 画面） | 違反 0、幅 320px で横スクロールなし、CSP 違反なし。試聴の再生も CSP 下で動作 |
+| 復元演習（ローカル dev DB） | 6 表の件数・ハッシュ一致、関数 4 件、RLS の欠落なし、クライアント権限 0。dump 0.2 秒、restore 0.3 秒 |
+| 監視の入口 | health 200。ops-status は認証なし 401、認証ありで dev DB に残る演習用の停止通知を検出して 503（想定どおり） |
+| ヘッダー | `next start` で全画面に CSP など、管理画面に no-referrer・noindex。http では HSTS・upgrade を出さない |
+
+### 未検証（成功扱いにしていないもの）
+- 実ドメインでの CSP・HSTS（C19）、本番のバックアップからの復元（C20）、VoiceOver / TalkBack（C21）、監視の通知（C22）
+- 実機両 OS・実ストアの sandbox・性能（再生開始 p95、決済反映）は従来どおり運営者の環境待ち

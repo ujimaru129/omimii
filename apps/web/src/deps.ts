@@ -95,6 +95,7 @@ export function deps(): ApiDeps {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",
         headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}` },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok && res.status !== 404) throw new Error(`auth admin delete failed: ${res.status}`);
     },

@@ -23,13 +23,13 @@ export function ProductsView() {
         <button type="button" className="btn" onClick={() => setCreating(true)}>作品を追加</button>
       </PageHead>
       {creating ? <NewProduct onClose={() => setCreating(false)} /> : null}
-      <div className="chips" role="tablist" aria-label="状態で絞り込み">
+      <nav className="chips" aria-label="状態で絞り込み">
         {TABS.map((t) => (
-          <a key={t.v} className="chip" role="tab" aria-selected={status === t.v} aria-pressed={status === t.v} href={t.v ? `/admin/products?status=${t.v}` : "/admin/products"}>
+          <a key={t.v} className="chip" aria-current={status === t.v ? "page" : undefined} href={t.v ? `/admin/products?status=${t.v}` : "/admin/products"}>
             {t.label}
           </a>
         ))}
-      </div>
+      </nav>
       {!data ? (
         <Loading error={error} />
       ) : data.items.length === 0 ? (

@@ -30,7 +30,8 @@ export interface VerifiedCheckoutSession {
 }
 
 export function createStripeGateway(opts: { secretKey: string; webhookSecret: string }): StripeGateway {
-  const stripe = new Stripe(opts.secretKey);
+  // Bounded waits: the SDK default (80 s) would hold checkout / reconciliation far too long.
+  const stripe = new Stripe(opts.secretKey, { timeout: 15_000, maxNetworkRetries: 2 });
   return {
     async constructEvent(rawBody, signature) {
       if (!signature) throw new AppError("invalid_input", "missing stripe-signature");

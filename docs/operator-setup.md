@@ -52,7 +52,7 @@
 - [ ] スタッフ用 MFA（TOTP）有効化
 - [ ] `supabase db push` で migrations 適用（dev から。**seed は dev のみ**）
 - [ ] 接続文字列（サーバー用）→ `DATABASE_URL`、service role キー → `SUPABASE_SERVICE_ROLE_KEY`
-- [ ] バックアップ（PITR）と復元演習の計画
+- [ ] バックアップ：prod は PITR を有効化（Pro プラン以上）。復元演習は `docs/runbook.md`「バックアップと復元」の手順（`scripts/restore-drill.sh`）で、PITR から新しいプロジェクトに復元して行う
 
 ## 6. Cloudflare
 - [ ] R2 バケット：`<env>-private`（非公開）、`<env>-public`（試聴・アートワークのみ、カスタムドメイン）
@@ -74,3 +74,9 @@
 head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_KEY, CRON_SECRET, EVENTS_RATE_LIMIT_KEY
 # LICENSE_PUBLIC_KEY は packages/domain の publicKeyFromSecret() で導出
 ```
+
+## 8. 監視（リリースゲート、ADR-0014）
+- [ ] 外形監視サービス（UptimeRobot・Better Stack など）で `GET https://<web>/api/health` を 1 分ごと
+- [ ] `GET https://<web>/api/internal/ops-status` を 5 分ごと、ヘッダー `Authorization: Bearer <CRON_SECRET>`。503 で通知（電話・チャット）
+- [ ] 通知先（担当者・時間帯）を決めて `docs/runbook.md` に書く
+- [ ] ログの保存先と `billing needs attention` の通知

@@ -49,6 +49,7 @@ export function useAdmin<T>(path: string | null, poll?: (data: T) => boolean) {
 export function adminErrorText(e: unknown): string {
   if (!(e instanceof ApiError)) return "通信できませんでした。接続を確認してください。";
   const m = e.message;
+  if (e.status === 0) return m;
   if (e.status === 401) return "ログインの有効期限が切れました。ログインし直してください。";
   if (e.status === 403) return /MFA/.test(m) ? "二段階認証が必要です。" : "この操作の権限がありません（記録されました）。";
   if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";

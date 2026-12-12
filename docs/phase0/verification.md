@@ -106,3 +106,7 @@ Phase1 の各スプリントで作ったもののうち、この環境では確�
 | C16 | 実機 E2E（Maestro、`apps/mobile/e2e/`） | iOS・Android の実機で 01〜04 が通る（購入はストアの sandbox、確認コードは人が入力） | 未 |
 | C17 | 売上 CSV を Excel・Google スプレッドシートで開く | 文字化けせず、返金がマイナスの数値として扱われる | 未 |
 | C18 | Web の書体（Windows / Mac / iOS / Android の実ブラウザ） | Noto Sans JP（自己ホスト）で表示され、読み込み前後で大きく崩れない | 未 |
+| C19 | 実ドメイン（https）での CSP・HSTS | 全画面で CSP 違反なし（Supabase Auth の実 URL、Stripe Checkout への移動と戻り、R2 への直接アップロード、試聴・配信の再生）。`upgrade-insecure-requests` で壊れるものがない | 未 |
+| C20 | 本番のバックアップからの復元演習 | Supabase の PITR から新しいプロジェクトに復元し、`scripts/restore-drill.sh` が ok。所要時間を記録 | 未 |
+| C21 | アプリのアクセシビリティ（実機） | VoiceOver / TalkBack で購入・再生・ダウンロードまで操作でき、価格と再生状態が読み上げられる。文字サイズ最大で崩れない（T28） | 未 |
+| C22 | 監視の通知 | ops-status の 503 と health の停止で、決めた通知先に届く | 未 |

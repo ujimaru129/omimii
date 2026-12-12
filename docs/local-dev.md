@@ -79,6 +79,7 @@ CMS_SINGLE_APPROVER=1     # 1 人で承認と公開をする場合のみ（prod 
 5. ロイヤリティ精算：`/admin/royalties`（finance / admin）。dev は sandbox の注文で計算する。事務所と担当者は `/admin/payees`、料率・期間・支払先はキャストの契約欄で登録する（ADR-0011）
 6. 注文・返金：`/admin/orders`（support / finance / admin）。サポート担当は `role = 'support'` で付与する。照合ジョブは `curl -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/internal/billing-drain` で手動実行できる（ADR-0012）
 7. 売上：`/admin/sales`（finance / admin）。dev は sandbox の注文と、ローカルで操作した作品ページ・試聴・再生の回数（`analytics_daily`）を集計する。ブラウザの「トラッキング拒否」（GPC / DNT）が有効だと回数は送られない（ADR-0013）
+8. 監視と復元演習：`curl http://127.0.0.1:3000/api/health`、`curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/internal/ops-status`。復元演習は `SOURCE_URL=postgresql://postgres@127.0.0.1:54322/mimii_dev bash scripts/restore-drill.sh`（`restore_drill_*` を作って確認後に削除。ADR-0014）
 
 `/api/dev/storage/*` はローカル保存の配信用（private は署名付き URL のみ、public は誰でも）。`STORAGE_DRIVER=local` かつ `APP_ENV=dev` の時だけ動き、それ以外は 404。
 

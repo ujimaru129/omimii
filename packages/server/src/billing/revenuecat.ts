@@ -114,14 +114,21 @@ const SubscriberResponse = z.object({
 }).loose();
 
 /** REST API v1 GET /subscribers/{app_user_id} (UNVERIFIED shape; isolated here for easy change). */
-export function createRevenueCatRestVerifier(opts: { secretApiKey: string; baseUrl?: string; fetchImpl?: typeof fetch }): RevenueCatVerifier {
+export function createRevenueCatRestVerifier(opts: { secretApiKey: string; baseUrl?: string; fetchImpl?: typeof fetch; timeoutMs?: number }): RevenueCatVerifier {
   const base = opts.baseUrl ?? "https://api.revenuecat.com/v1";
   const f = opts.fetchImpl ?? fetch;
   return {
     async listNonSubscriptionTransactions(appUserId) {
-      const res = await f(`${base}/subscribers/${encodeURIComponent(appUserId)}`, {
-        headers: { authorization: `Bearer ${opts.secretApiKey}`, accept: "application/json" },
-      });
+      let res: Response;
+      try {
+        res = await f(`${base}/subscribers/${encodeURIComponent(appUserId)}`, {
+          headers: { authorization: `Bearer ${opts.secretApiKey}`, accept: "application/json" },
+          // A hung provider must not hold the request (or the cron batch) open.
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
+        });
+      } catch {
+        throw new AppError("unavailable", "revenuecat unreachable or timed out");
+      }
       if (res.status === 404) return [];
       if (!res.ok) throw new AppError("unavailable", `revenuecat ${res.status}`);
       const body = SubscriberResponse.parse(await res.json());

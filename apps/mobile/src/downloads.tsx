@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { base64Decode, evaluateOfflineLicense } from "@mimii/domain";
+import { base64Decode, downloadPreflight, evaluateOfflineLicense } from "@mimii/domain";
 import { Directory, File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -37,8 +37,6 @@ export interface DownloadEntry extends DownloadMeta {
 
 const LICENSE_PUBLIC_KEY = process.env.EXPO_PUBLIC_LICENSE_PUBLIC_KEY ?? "";
 const RENEW_WITHIN_MS = 3 * 86_400_000;
-const SPACE_MARGIN = 200 * 1024 * 1024;
-const BYTES_PER_MS = 32; // 256 kbps AAC ≈ 32 bytes/ms
 const native = Platform.OS !== "web" && !previewMode;
 
 const indexKey = (userId: string) => `downloads.v1.${userId}`;
@@ -155,13 +153,13 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       if (!auto) setLastError(null);
       if (!userId) return;
       if (tasks.current.has(meta.trackId)) return;
-      if (!net.online) return auto ? undefined : setLastError("オフラインのためダウンロードできません。");
-      if (prefs.wifiOnlyDownloads && !net.wifi) return auto ? undefined : setLastError("Wi-Fi 接続時のみダウンロードする設定です。設定はマイページで変更できます。");
-      const expected = meta.durationMs * BYTES_PER_MS;
-      const free = native ? Paths.availableDiskSpace : null;
-      if (free !== null && free < expected + SPACE_MARGIN) {
-        return setLastError(`空き容量が不足しています（必要：約${Math.ceil((expected + SPACE_MARGIN) / 1e6)}MB）。既存のダウンロードはそのまま残っています。`);
-      }
+      const pre = downloadPreflight({
+        online: net.online, wifi: net.wifi, wifiOnly: prefs.wifiOnlyDownloads, auto,
+        durationMs: meta.durationMs, freeBytes: native ? Paths.availableDiskSpace : null,
+      });
+      if (pre.kind === "postpone") return;
+      if (pre.kind === "error") return setLastError(pre.message);
+      const expected = pre.expectedBytes;
       const prev = entriesRef.current.find((e) => e.trackId === meta.trackId && e.status === "done");
       const entry: DownloadEntry = { ...meta, status: "downloading", progress: 0, bytes: 0, error: null, licenseExpiresAt: null, createdAt: Date.now() };
       update(meta.trackId, null, entry);

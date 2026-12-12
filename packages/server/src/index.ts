@@ -12,4 +12,5 @@ export * from "./storage";
 export * from "./royalties";
 export * from "./orders";
 export * from "./insights";
+export * from "./health";
 export * from "./ratelimit";

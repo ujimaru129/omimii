@@ -99,6 +99,8 @@
 ### 内部（cron）
 | Method/path | 備考 |
 |---|---|
+| GET /api/health | 認証なし（外形監視用、ADR-0014）。`{ok, checks: {database: {ok, ms}}}`、異常時 503。版数・ホスト・エラー文は返さない |
+| GET /api/internal/ops-status | `Authorization: Bearer <CRON_SECRET>`。`{ok, environment, alerts: [{code, severity: page\|ticket, count, message}], counts}`。`page` があれば 503。対応は `docs/runbook.md` |
 | POST /api/internal/billing-drain | `Authorization: Bearer <CRON_SECRET>`。毎分。受信箱の再処理（50 件）と照合（`reconcileBilling`：10 分以上動きのない Stripe 注文を Session から読み直し、支払い済みは付与・期限切れは閉じる。セッションのない注文は 24 時間で閉じる。再確認の依頼を実行）。`{drain, reconcile}`。停止した通知・エラーがあればログに `billing needs attention` |
 
 ## 未実装（Phase1）

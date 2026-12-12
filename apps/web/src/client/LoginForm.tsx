@@ -56,7 +56,7 @@ export function LoginForm() {
   }
 
   return (
-    <div className="panel" style={{ padding: 32 }}>
+    <div className="panel roomy">
       <h1 style={{ fontSize: 32 }}>ログイン</h1>
       {step === "email" ? (
         <form onSubmit={send} style={{ display: "grid", gap: 16 }} noValidate>

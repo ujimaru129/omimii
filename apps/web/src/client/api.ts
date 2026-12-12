@@ -1,4 +1,5 @@
 "use client";
+import { fetchWithTimeout, NETWORK_ERROR_TEXT, RequestTimeoutError, TIMEOUT_ERROR_TEXT } from "@mimii/domain";
 import { accessToken } from "./auth";
 
 export class ApiError extends Error {
@@ -7,10 +8,20 @@ export class ApiError extends Error {
   }
 }
 
+/** fetch with a deadline; network failures and timeouts become retryable ApiErrors (status 0). */
+async function send(url: string, init: RequestInit, ms?: number): Promise<Response> {
+  try {
+    return await fetchWithTimeout(fetch, url, init, ms);
+  } catch (e) {
+    if (e instanceof RequestTimeoutError) throw new ApiError(0, "timeout", TIMEOUT_ERROR_TEXT);
+    throw new ApiError(0, "network", NETWORK_ERROR_TEXT);
+  }
+}
+
 /** Browser → our API (same origin). Adds the user's JWT; never sends prices or grants. */
 export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const token = await accessToken();
-  const res = await fetch(`/api${path}`, {
+  const res = await send(`/api${path}`, {
     method,
     headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -26,7 +37,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 /** Authenticated download (CSV): fetches with the JWT and saves the response as a file. */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
   const token = await accessToken();
-  const res = await fetch(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+  const res = await send(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, cache: "no-store" }, 60_000);
   if (!res.ok) {
     const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
     throw new ApiError(res.status, j.error?.code ?? "error", j.error?.message ?? res.statusText);
@@ -44,6 +55,7 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.status === 0) return e.message;
     if (e.status === 401) return "ログインの有効期限が切れました。もう一度ログインしてください。";
     if (e.code === "already_owned" || e.status === 409) return "この作品はすでに購入済みです。";
     if (e.code === "not_for_sale") return "この作品は現在販売していません。";

@@ -1,5 +1,5 @@
 /**
- * Design tokens (SPEC 3). Near-black canvas, bold type, pill buttons, color washes taken from the
+ * Design tokens (SPEC 3). Near-black canvas, plain gothic type, pill buttons, color washes taken from the
  * artwork tint (see @mimii/domain artTint), 8pt grid, 44pt/48dp minimum tap targets.
  * Shared in spirit with apps/web/app/globals.css.
  */
@@ -9,7 +9,7 @@ export const theme = {
   elevated: "#24242D",
   text: "#FFFFFF",
   sub: "#A9A9B8",
-  muted: "#6E6E7A",
+  muted: "#8E8E9A", // ≥ 4.5:1 on bg, card and elevated (WCAG AA)
   accent: "#B9A0FF",
   onAccent: "#0B0B10",
   error: "#FF8F86",

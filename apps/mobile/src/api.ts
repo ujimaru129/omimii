@@ -1,4 +1,8 @@
 import {
+  fetchWithTimeout,
+  NETWORK_ERROR_TEXT,
+  RequestTimeoutError,
+  TIMEOUT_ERROR_TEXT,
   CastDetail,
   CastListResponse,
   CatalogResponse,
@@ -33,7 +37,7 @@ async function call<T>(method: string, path: string, body?: unknown, schema?: z.
   const token = devToken ?? (await accessToken());
   let res: Response;
   try {
-    res = await fetch(`${config.apiBaseUrl}${path}`, {
+    res = await fetchWithTimeout(fetch, `${config.apiBaseUrl}${path}`, {
       method,
       headers: {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -41,8 +45,9 @@ async function call<T>(method: string, path: string, body?: unknown, schema?: z.
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  } catch {
-    throw new ApiError(0, "network", "通信できませんでした。接続を確認して再試行してください。");
+  } catch (e) {
+    if (e instanceof RequestTimeoutError) throw new ApiError(0, "timeout", TIMEOUT_ERROR_TEXT);
+    throw new ApiError(0, "network", NETWORK_ERROR_TEXT);
   }
   if (res.status === 204) return undefined as T;
   const json = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string; requestId: string; reason?: string } };
