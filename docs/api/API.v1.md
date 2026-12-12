@@ -50,7 +50,7 @@
 | POST products/:id/approve | `{expectedVersion}`。版に紐づく承認 |
 | POST products/:id/publish | `{expectedVersion}`。公開条件をすべて満たし、かつ（既定で）公開者とは別の担当者の承認が必要。不成立は 409 と理由一覧 |
 | POST products/:id/delist | `{reason}`。新規販売の停止のみ（購入済みの再生は止めない） |
-| POST assets/upload | `{trackId, bytes, sha256, contentType}` → private バケットへの署名付き PUT URL（数分有効、サイズと Content-Type を署名に含む）。WAV のみ、4 GiB まで |
+| POST assets/upload | `{trackId, bytes, sha256, contentType}` → private バケットへの署名付き PUT URL（数分有効、サイズと Content-Type を署名に含む）。`contentType` は WAV（`audio/wav` ほか）か FLAC（`audio/flac` / `audio/x-flac`）、4 GiB まで。保存キーの拡張子は申告した形式（`.wav` / `.flac`）で、検査ジョブが中身の形式との一致を確認する |
 | POST assets/:id/complete | `{previewStartSec?, previewSeconds?(30–90)}`。サーバーがオブジェクトを HEAD してサイズを照合し、検査ジョブを登録（冪等） |
 | GET assets/:id/listen | QC 用の署名付き GET（300 秒）。聴いた記録は監査ログへ |
 | POST assets/:id/review | `{passed, note?}`。試聴の合格時だけ public バケットへコピーして公開。差し戻し・再切り出しで public から削除 |

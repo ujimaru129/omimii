@@ -50,13 +50,26 @@ export const AdminSkuCreate = z.object({
 }).strict();
 export const AdminSkuUpdate = z.object({ active: z.boolean() }).strict();
 
-/** Master WAV upload (SPEC 6). The browser hashes the file; the worker verifies the hash. */
+/**
+ * Master upload (SPEC 6): lossless 48 kHz / 24-bit / stereo as WAV (PCM) or FLAC. FLAC carries the
+ * same samples in roughly half the bytes. The browser hashes the file; the worker verifies the hash
+ * and that the file really is the declared container.
+ */
 export const MASTER_MAX_BYTES = 4 * 1024 ** 3; // single PUT; long (Phase2) masters need multipart
+export const MASTER_CONTENT_TYPES = {
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/wave": "wav",
+  "audio/flac": "flac",
+  "audio/x-flac": "flac",
+} as const;
+export type MasterContentType = keyof typeof MASTER_CONTENT_TYPES;
+export type MasterFormat = (typeof MASTER_CONTENT_TYPES)[MasterContentType];
 export const AdminMasterUpload = z.object({
   trackId: z.uuid(),
   bytes: z.int().positive().max(MASTER_MAX_BYTES),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  contentType: z.enum(["audio/wav", "audio/x-wav", "audio/wave"]),
+  contentType: z.enum(Object.keys(MASTER_CONTENT_TYPES) as [MasterContentType, ...MasterContentType[]]),
 }).strict();
 export const AdminMasterComplete = z.object({
   previewStartSec: z.int().min(0).max(36_000).default(0),

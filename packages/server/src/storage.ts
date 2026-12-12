@@ -283,7 +283,7 @@ export function createFileStore(cfg: FileStoreConfig): ObjectStore & { handler: 
 
 function contentTypeOf(key: string): string | null {
   const ext = key.slice(key.lastIndexOf(".") + 1).toLowerCase();
-  return ({ m4a: "audio/mp4", wav: "audio/wav", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" } as Record<string, string>)[ext] ?? null;
+  return ({ m4a: "audio/mp4", wav: "audio/wav", flac: "audio/flac", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" } as Record<string, string>)[ext] ?? null;
 }
 
 /**

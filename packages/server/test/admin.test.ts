@@ -245,6 +245,12 @@ describe("CMS: from new cast to published product", () => {
     expect((await put(begin.body.upload, data)).status).toBe(400); // 64 bytes against a 65-byte signature
     const b2 = await call("POST", "assets/upload", ed, { trackId: track, bytes: 64, sha256: "d".repeat(64), contentType: "audio/wav" });
     expect(b2.body.version).toBe(2);
+    // FLAC masters are accepted and stored under a .flac key; lossy formats are not masters
+    const flacKey = (await db.query("select object_key from assets where id = $1", [
+      (await call("POST", "assets/upload", ed, { trackId: track, bytes: 64, sha256: "d".repeat(64), contentType: "audio/flac" })).body.assetId,
+    ])).rows[0].object_key;
+    expect(flacKey).toMatch(new RegExp(`^masters/${track}/v3/[0-9a-f-]{36}\\.flac$`));
+    expect((await call("POST", "assets/upload", ed, { trackId: track, bytes: 64, sha256: "d".repeat(64), contentType: "audio/mpeg" })).status).toBe(400);
     expect((await put(b2.body.upload, data)).status).toBe(200);
     const jobId = (await call("POST", `assets/${b2.body.assetId}/complete`, ed, {})).body.jobId;
     const j = (await db.query("select * from claim_media_job()")).rows[0];

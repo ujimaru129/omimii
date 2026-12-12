@@ -75,7 +75,7 @@ CMS_SINGLE_APPROVER=1     # 1 人で承認と公開をする場合のみ（prod 
    ```
 2. `pnpm --filter @mimii/web dev` → `/admin` にログイン。初回は TOTP（認証アプリ）の登録を求められる。MFA（aal2）でないと API はすべて 403
 3. 変換ジョブ：別端末で同じ環境変数（`DATABASE_URL` と `STORAGE_*`）を読み込み、`pnpm --filter @mimii/transcode worker`。ジョブを取り出して検査（48kHz/24bit/ステレオ・SHA-256 照合）→ 配信用 AAC → 試聴（30〜90 秒）を作る。ffmpeg が必要
-4. 画面の流れ：キャスト作成 → 画像を審査 → 契約（admin / finance）→ キャストを公開 → トラック作成 → WAV をアップロード（ブラウザから直接 PUT、ハッシュはブラウザで計算）→ 変換完了後に「聴いて確認」→ QC 合格（試聴は合格時に public へコピー）→ ジャケット審査 → 作品作成・収録トラック → SKU 登録・有効化 → 別の担当者が承認 → 公開
+4. 画面の流れ：キャスト作成 → 画像を審査 → 契約（admin / finance）→ キャストを公開 → トラック作成 → WAV または FLAC（48kHz / 24bit / ステレオ）をアップロード（ブラウザから直接 PUT、ハッシュはブラウザで計算）→ 変換完了後に「聴いて確認」→ QC 合格（試聴は合格時に public へコピー）→ ジャケット審査 → 作品作成・収録トラック → SKU 登録・有効化 → 別の担当者が承認 → 公開
 
 `/api/dev/storage/*` はローカル保存の配信用（private は署名付き URL のみ、public は誰でも）。`STORAGE_DRIVER=local` かつ `APP_ENV=dev` の時だけ動き、それ以外は 404。
 

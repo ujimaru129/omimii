@@ -28,11 +28,16 @@ async function editorAndTrack() {
 }
 
 /** What the CMS does: begin (signed PUT) → object stored → complete (server checks size). */
-async function uploadMaster(editor: string, track: string, file: string, opts: { sha?: string; previewStartSec?: number; previewSeconds?: number } = {}) {
+async function uploadMaster(
+  editor: string, track: string, file: string,
+  opts: { sha?: string; previewStartSec?: number; previewSeconds?: number; format?: "wav" | "flac" } = {},
+) {
   const { size } = await stat(file);
   const sha = opts.sha ?? (await sha256File(file));
-  const a = (await db.query("select * from admin_begin_master_upload($1,$2,$3,$4)", [editor, track, size, sha])).rows[0];
-  await store.upload("private", a.asset_key, file, "audio/wav");
+  const format = opts.format ?? "wav";
+  const a = (await db.query("select * from admin_begin_master_upload($1,$2,$3,$4,$5)", [editor, track, size, sha, format])).rows[0];
+  expect(a.asset_key).toMatch(new RegExp(`\\.${format}$`));
+  await store.upload("private", a.asset_key, file, format === "flac" ? "audio/flac" : "audio/wav");
   const head = await store.head("private", a.asset_key);
   await db.query("select admin_complete_master_upload($1,$2,$3,$4,$5)", [editor, a.asset_id, head!.bytes, opts.previewStartSec ?? 0, opts.previewSeconds ?? 60]);
   return a.asset_id as string;
@@ -80,6 +85,31 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     await store.download("private", preview.object_key, p);
     expect(Math.abs((await probe(p)).durationMs - 45_000)).toBeLessThan(200);
   });
+
+  it("a 24-bit FLAC master goes through the same pipeline; a WAV declared as FLAC fails", async () => {
+    const { editor, track } = await editorAndTrack();
+    const wav = join(dir, "fl.wav");
+    await generateTestTone(wav, 40);
+    const flac = join(dir, "fl.flac");
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", wav, "-c:a", "flac", flac]);
+    expect((await stat(flac)).size).toBeLessThan((await stat(wav)).size);
+    const master = await uploadMaster(editor, track, flac, { format: "flac", previewStartSec: 0, previewSeconds: 30 });
+    expect(await drain()).toBe(3);
+    const jobs = await jobsOf(master);
+    expect(jobs.map((j) => `${j.kind}:${j.state}`)).toEqual(["make_preview:ready", "probe:ready", "transcode_delivery:ready"]);
+    expect(jobs.find((j) => j.kind === "probe").result).toMatchObject({ format: "flac", codec: "flac", channels: 2, sampleRate: 48000 });
+    const delivery = (await db.query("select object_key from assets where track_id = $1 and kind = 'delivery'", [track])).rows[0];
+    const local = join(dir, "fl.m4a");
+    await store.download("private", delivery.object_key, local);
+    expect(Math.abs((await probe(local)).durationMs - 40_000)).toBeLessThan(200);
+
+    const t2 = (await editorAndTrack()).track;
+    const mislabeled = await uploadMaster(editor, t2, wav, { format: "flac" });
+    await drain();
+    const [probeJob] = await jobsOf(mislabeled);
+    expect(probeJob.state).toBe("failed");
+    expect(probeJob.last_error).toMatch(/file is wav, but was uploaded as flac/);
+  }, 60_000);
 
   it("a mono (fold-down) master fails QC and nothing is produced", async () => {
     const { editor, track } = await editorAndTrack();

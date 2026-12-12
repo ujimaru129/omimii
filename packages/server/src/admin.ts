@@ -15,6 +15,7 @@ import {
   AdminJobRetry,
   AdminMasterComplete,
   AdminMasterUpload,
+  MASTER_CONTENT_TYPES,
   type AdminMe,
   type AdminOverview,
   AdminProductCreate,
@@ -618,8 +619,8 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, E, "asset.upload_begin");
         const b = await readJson(req, AdminMasterUpload);
         const r = await db.query<{ asset_id: string; asset_version: number; asset_key: string }>(
-          "select * from public.admin_begin_master_upload($1,$2,$3,$4)",
-          [user.id, b.trackId, b.bytes, b.sha256],
+          "select * from public.admin_begin_master_upload($1,$2,$3,$4,$5)",
+          [user.id, b.trackId, b.bytes, b.sha256, MASTER_CONTENT_TYPES[b.contentType]],
         );
         const a = one(r.rows);
         const upload = await deps.store.presignPut("private", a.asset_key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: MASTER_UPLOAD_TTL });

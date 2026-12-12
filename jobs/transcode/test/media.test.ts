@@ -45,6 +45,29 @@ describe("transcode pipeline (ffmpeg)", () => {
     expect((await probe(sr44)).sampleRate).toBe(44100);
   }, 60_000);
 
+  it("QC accepts a 24-bit FLAC master (same samples as the WAV), rejects 16-bit and mislabeled files", async () => {
+    const wav = join(dir, "f.wav");
+    await generateTestTone(wav, 32);
+    const flac24 = join(dir, "f24.flac");
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-c:a", "flac", flac24]);
+    const qc = await qcMaster(flac24, "flac");
+    expect(qc.problems).toEqual([]);
+    expect(qc.probe).toMatchObject({ codec: "flac", formatName: "flac", channels: 2, sampleRate: 48000, bitsPerRawSample: 24 });
+    // lossless: decoded samples are bit-identical to the WAV master
+    const md5 = (f: string) => execFileSync("ffmpeg", ["-loglevel", "error", "-i", f, "-map", "0:a", "-c:a", "pcm_s24le", "-f", "md5", "-"]).toString().trim();
+    expect(md5(flac24)).toBe(md5(wav));
+    // and it transcodes like a WAV master
+    const d = await transcodeDelivery(flac24, join(dir, "fd.m4a"));
+    expect(d.probe).toMatchObject({ codec: "aac", channels: 2, sampleRate: 48000 });
+
+    const flac16 = join(dir, "f16.flac");
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-c:a", "flac", "-sample_fmt", "s16", flac16]);
+    expect((await qcMaster(flac16, "flac")).problems.join()).toMatch(/FLAC master must be 24-bit \(got 16-bit\)/);
+    // the container must match what was declared at upload
+    expect((await qcMaster(flac24, "wav")).problems.join()).toMatch(/file is flac, but was uploaded as wav/);
+    expect((await qcMaster(wav, "flac")).problems.join()).toMatch(/file is wav, but was uploaded as flac/);
+  }, 60_000);
+
   it("preview length is constrained to 30–90 s", async () => {
     await expect(makePreview("x.wav", "y.m4a", 0, 120)).rejects.toThrow(/30–90/);
   });

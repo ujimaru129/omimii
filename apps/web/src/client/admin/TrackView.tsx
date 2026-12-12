@@ -2,7 +2,7 @@
 import type { AdminAsset, AdminJob, AdminTrack } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { ImageField } from "./ImageField";
-import { inspectWav, putSigned, sha256OfFile } from "./upload";
+import { inspectMaster, type MasterCheck, putSigned, sha256OfFile } from "./upload";
 import { adm, fmtBytes, fmtDate, fmtDur, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast } from "./ui";
 
 const busyJobs = (t: AdminTrack) => t.jobs.some((j) => j.state === "queued" || j.state === "processing") || t.assets.some((a) => a.state === "uploading" || a.state === "queued");
@@ -45,15 +45,16 @@ function Upload({ trackId, onDone }: { trackId: string; onDone: () => Promise<vo
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [check, setCheck] = useState<Awaited<ReturnType<typeof inspectWav>> | null>(null);
+  const [check, setCheck] = useState<MasterCheck | null>(null);
   const [preview, setPreview] = useState({ start: 0, seconds: 60 });
   const [phase, setPhase] = useState<{ label: string; pct: number } | null>(null);
 
   const choose = async (f: File) => {
     setFile(f);
-    const c = await inspectWav(f);
+    const c = await inspectMaster(f);
     setCheck(c);
-    if (c.ok) setPreview({ start: Math.max(0, Math.min(60, c.seconds - 60)), seconds: Math.min(60, Math.max(30, c.seconds)) });
+    if (c.ok && c.seconds != null) setPreview({ start: Math.max(0, Math.min(60, c.seconds - 60)), seconds: Math.min(60, Math.max(30, c.seconds)) });
+    else setPreview({ start: 0, seconds: 60 });
   };
 
   const start = async () => {
@@ -62,7 +63,7 @@ function Upload({ trackId, onDone }: { trackId: string; onDone: () => Promise<vo
       setPhase({ label: "ファイルを確認中（ハッシュ計算）", pct: 0 });
       const sha256 = await sha256OfFile(file, (r) => setPhase({ label: "ファイルを確認中（ハッシュ計算）", pct: r }));
       const begin = await adm<{ assetId: string; upload: { url: string; headers: Record<string, string> } }>("POST", "assets/upload", {
-        trackId, bytes: file.size, sha256, contentType: "audio/wav",
+        trackId, bytes: file.size, sha256, contentType: check.contentType,
       });
       await putSigned(begin.upload, file, (r) => setPhase({ label: "アップロード中", pct: r }));
       setPhase({ label: "保存を確認中", pct: 1 });
@@ -82,17 +83,17 @@ function Upload({ trackId, onDone }: { trackId: string; onDone: () => Promise<vo
     <section className="panel" aria-labelledby="upload">
       <h2 id="upload">収録マスターをアップロード</h2>
       <div className={`drop${phase ? " busy" : ""}`}>
-        <p className="sub">WAV（PCM 48kHz / 24bit / ステレオ）。左右の入れ替え・モノラル化はしないでください。音量の自動調整は行いません。</p>
-        <input ref={input} type="file" accept=".wav,audio/wav,audio/x-wav" className="visually-hidden" aria-label="WAV ファイルを選ぶ" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void choose(f); }} />
+        <p className="sub">WAV（PCM）または FLAC、48kHz / 24bit / ステレオ。FLAC は音質が同じままサイズが約半分になり、アップロードが早く終わります。左右の入れ替え・モノラル化はしないでください。音量の自動調整は行いません。</p>
+        <input ref={input} type="file" accept=".wav,.flac,audio/wav,audio/x-wav,audio/flac,audio/x-flac" className="visually-hidden" aria-label="WAV または FLAC ファイルを選ぶ" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void choose(f); }} />
         <button type="button" className="btn ghost small" disabled={phase != null} onClick={() => input.current?.click()}>ファイルを選ぶ</button>
         {file ? (
           <div style={{ display: "grid", gap: 10, width: "100%" }}>
-            <div><b>{file.name}</b> <span className="sub">{fmtBytes(file.size)}{check?.ok ? `・約 ${fmtDur(check.seconds * 1000)}` : ""}</span></div>
+            <div><b>{file.name}</b> <span className="sub">{fmtBytes(file.size)}{check?.ok ? `・${check.format.toUpperCase()}${check.seconds != null ? `・約 ${fmtDur(check.seconds * 1000)}` : ""}` : ""}</span></div>
             {check && !check.ok ? <p className="error" role="alert">{check.reason}</p> : null}
             {check?.ok ? (
               <div className="form">
                 <div className="two">
-                  <div className="field"><label htmlFor="pv-start">試聴の開始位置（秒）</label><input id="pv-start" className="input sm" type="number" min={0} max={Math.max(0, check.seconds - 30)} value={preview.start} onChange={(e) => setPreview({ ...preview, start: Number(e.target.value) })} /></div>
+                  <div className="field"><label htmlFor="pv-start">試聴の開始位置（秒）</label><input id="pv-start" className="input sm" type="number" min={0} max={check.seconds != null ? Math.max(0, check.seconds - 30) : undefined} value={preview.start} onChange={(e) => setPreview({ ...preview, start: Number(e.target.value) })} /></div>
                   <div className="field"><label htmlFor="pv-len">試聴の長さ（30〜90 秒）</label><input id="pv-len" className="input sm" type="number" min={30} max={90} value={preview.seconds} onChange={(e) => setPreview({ ...preview, seconds: Number(e.target.value) })} /></div>
                 </div>
                 <p className="hint">試聴は本編とは別のファイルとして切り出します（本編の URL は公開されません）。</p>

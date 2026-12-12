@@ -7,7 +7,8 @@
 CMS では、キャスト・作品の登録、音源のアップロードと変換、QC、公開・販売停止を扱う。フル音源を外に出さないこと、公開条件をサーバーで強制すること、全操作を監査できることが必要になる。
 
 ## 決定
-1. **アップロードはブラウザからストレージへの直接 PUT**（API サーバーを経由しない）。API はサイズ・SHA-256・Content-Type を受け取って署名付き URL（数分有効、`content-length` と `content-type` を署名に含む）を返す。完了通知では、API が実際のオブジェクトを HEAD してサイズを照合してから検査ジョブを登録する。マスターのキーは `masters/<track>/v<n>/<asset>.wav`（private）。
+1. **アップロードはブラウザからストレージへの直接 PUT**（API サーバーを経由しない）。API はサイズ・SHA-256・Content-Type を受け取って署名付き URL（数分有効、`content-length` と `content-type` を署名に含む）を返す。完了通知では、API が実際のオブジェクトを HEAD してサイズを照合してから検査ジョブを登録する。マスターのキーは `masters/<track>/v<n>/<asset>.<wav|flac>`（private）。
+   - **入稿形式は WAV（PCM）と FLAC**（2026-12-13 追加）。どちらも 48kHz / 24bit / ステレオの可逆形式で、FLAC は同じサンプルを約半分のサイズで運べるため、アップロード時間が短くなる。MP3・AAC などの非可逆形式は受け付けない（配信用 AAC への変換で劣化が二重になるため）。申告した形式と中身のコンテナが違えば、検査で失敗にする。
 2. **変換は `jobs/transcode` の worker**（ffmpeg）が `media_jobs` を `for update skip locked` で取り出して行う。完了報告 `finish_media_job` は、取り出した時の `attempts` を照合用の値として使う。期限切れで再取得されたジョブからの古い報告は無視される（JS の Date ではマイクロ秒が欠けるため `locked_at` は使わない）。
    - probe：SHA-256 の照合と QC（48kHz / 24bit / ステレオ、モノラル化の検出）。ラウドネスは測るだけで補正しない。
    - transcode_delivery：AAC（faststart）を `delivery/<track>/v<n>/audio.m4a`（private）に保存する。

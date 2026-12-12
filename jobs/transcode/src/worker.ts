@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ObjectStore } from "@mimii/server";
 import type pg from "pg";
-import { makePreview, qcMaster, sha256File, transcodeDelivery } from "./media";
+import { makePreview, qcMaster, sha256File, transcodeDelivery, type MasterFormat } from "./media";
 
 /**
  * media_jobs queue worker (SPEC 6: queued → processing → ready/failed).
@@ -79,16 +79,18 @@ async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promi
     [job.source_asset_id],
   )).rows[0];
   if (!m) fail("source master not found");
-  const master = join(dir, "master.wav");
+  // The extension in the key comes from the declared upload format (admin_begin_master_upload).
+  const format: MasterFormat = m.object_key.endsWith(".flac") ? "flac" : "wav";
+  const master = join(dir, `master.${format}`);
   await deps.store.download("private", m.object_key, master);
 
   if (job.kind === "probe") {
     const sha = await sha256File(master);
     if (m.sha256 && sha !== m.sha256) fail("checksum mismatch: the stored file differs from the uploaded one");
-    const qc = await qcMaster(master);
+    const qc = await qcMaster(master, format);
     const measured = { loudness: qc.loudness, warnings: qc.warnings, sidePeakDb: Number.isFinite(qc.sidePeakDb) ? qc.sidePeakDb : null };
     if (!qc.ok) fail(`master QC failed: ${qc.problems.join("; ")}`, { ...measured, problems: qc.problems });
-    return { ...measured, durationMs: qc.probe.durationMs, codec: qc.probe.codec, channels: qc.probe.channels, sampleRate: qc.probe.sampleRate };
+    return { ...measured, durationMs: qc.probe.durationMs, format, codec: qc.probe.codec, channels: qc.probe.channels, sampleRate: qc.probe.sampleRate };
   }
 
   if (job.kind === "transcode_delivery") {

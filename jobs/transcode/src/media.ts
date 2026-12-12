@@ -33,13 +33,15 @@ export interface ProbeResult {
   bitRate: number | null;
   sampleFmt: string | null;
   bitsPerRawSample: number | null;
+  /** Container as ffprobe reports it, e.g. "wav", "flac", "mov,mp4,m4a,3gp,3g2,mj2". */
+  formatName: string;
 }
 
 export async function probe(file: string): Promise<ProbeResult> {
   const { stdout } = await run(FFPROBE, ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", "-select_streams", "a:0", file]);
   const j = JSON.parse(stdout) as {
     streams: { codec_name: string; channels: number; sample_rate: string; sample_fmt?: string; bits_per_raw_sample?: string; bit_rate?: string }[];
-    format: { duration: string; bit_rate?: string };
+    format: { duration: string; bit_rate?: string; format_name: string };
   };
   const s = j.streams[0];
   if (!s) throw new Error("no audio stream");
@@ -51,6 +53,7 @@ export async function probe(file: string): Promise<ProbeResult> {
     bitRate: s.bit_rate ? Number(s.bit_rate) : j.format.bit_rate ? Number(j.format.bit_rate) : null,
     sampleFmt: s.sample_fmt ?? null,
     bitsPerRawSample: s.bits_per_raw_sample ? Number(s.bits_per_raw_sample) : null,
+    formatName: j.format.format_name,
   };
 }
 
@@ -112,12 +115,30 @@ export interface MasterQc {
   sidePeakDb: number;
 }
 
+export type MasterFormat = "wav" | "flac";
+
+/**
+ * Lossless 24-bit check. WAV must be PCM s24le; FLAC (same samples, roughly half the size) must
+ * carry 24-bit samples (ffmpeg decodes them as s32 with bits_per_raw_sample = 24).
+ */
+function masterCodecProblem(p: ProbeResult, expected?: MasterFormat): string | null {
+  const container = p.formatName.split(",")[0];
+  if (expected && container !== expected) return `file is ${container ?? "unknown"}, but was uploaded as ${expected}`;
+  if (container === "wav") return p.codec === "pcm_s24le" ? null : `WAV master must be PCM 24-bit (got ${p.codec})`;
+  if (container === "flac") {
+    if (p.codec !== "flac") return `FLAC master has unexpected codec ${p.codec}`;
+    return p.bitsPerRawSample === 24 ? null : `FLAC master must be 24-bit (got ${p.bitsPerRawSample ?? "unknown"}-bit)`;
+  }
+  return `master must be WAV or FLAC (got ${p.formatName})`;
+}
+
 /** SPEC 6 master requirements. Loudness targets are internal guidance → warnings, not failures. */
-export async function qcMaster(file: string): Promise<MasterQc & { warnings: string[] }> {
+export async function qcMaster(file: string, expected?: MasterFormat): Promise<MasterQc & { warnings: string[] }> {
   const p = await probe(file);
   const problems: string[] = [];
   const warnings: string[] = [];
-  if (p.codec !== "pcm_s24le") problems.push(`master must be PCM 24-bit (got ${p.codec})`);
+  const codecProblem = masterCodecProblem(p, expected);
+  if (codecProblem) problems.push(codecProblem);
   if (p.sampleRate !== 48000) problems.push(`master must be 48 kHz (got ${p.sampleRate})`);
   if (p.channels !== 2) problems.push(`master must be stereo (got ${p.channels} ch)`);
   const side = p.channels === 2 ? await sideChannelPeakDb(file) : -Infinity;

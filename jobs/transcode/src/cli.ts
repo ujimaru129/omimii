@@ -1,7 +1,7 @@
 /**
  * Usage:
  *   pnpm tone <seconds> <out.wav>                 synthetic stereo test master
- *   pnpm process <master.wav> <trackId> [version] QC → delivery m4a → preview → JSON metadata
+ *   pnpm process <master.wav|.flac> <trackId> [version] QC → delivery m4a → preview → JSON metadata
  *   pnpm worker                                    media_jobs queue worker (DATABASE_URL + STORAGE_* env)
  * Output goes under jobs/transcode/out/{delivery,previews}/<trackId>/v<version>/ (git-ignored).
  * In production this runs as a queue worker (media_jobs) against R2; uploading is out of scope here.
