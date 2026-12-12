@@ -107,3 +107,44 @@ table.t a.title { font-weight: 700; }
 /* explicit confirmation before destructive actions */
 .adm .confirm { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--sub); line-height: 1.5; cursor: pointer; }
 .adm .confirm input { margin-top: 3px; accent-color: var(--error); width: 16px; height: 16px; flex: none; }
+
+/* Royalty statements and payees */
+.roy-months { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.roy-months select { width: auto; min-width: 180px; }
+.roy-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.roy-tools input[type="search"] { flex: 1 1 320px; max-width: 480px; }
+.adm button.sort { all: unset; cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
+.adm button.sort:focus-visible, .adm button.disclose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.adm th[aria-sort="ascending"] button.sort, .adm th[aria-sort="descending"] button.sort { color: var(--text); }
+.adm button.disclose { all: unset; cursor: pointer; font-weight: 700; color: var(--text); }
+.panel.roy { padding: 8px 0; overflow-x: auto; }
+.roy-table { min-width: 960px; }
+.roy-table th[scope="row"], .roy-table th[scope="rowgroup"] { text-align: left; font-weight: 600; }
+.roy-group + .roy-group .roy-payee > * { border-top: 2px solid var(--border); }
+.roy-payee > * { background: var(--surface-2); }
+.roy-payee .title { font-weight: 800; }
+.roy-cast.indent > th { padding-left: 28px; }
+.roy-detail > td { background: #101016; padding: 12px 16px 16px 28px; }
+.roy-lines { font-size: 13px; }
+.roy-flag { margin-left: 8px; font-size: 11px; }
+.roy-contact { display: grid; gap: 2px; }
+.adm .strong { font-weight: 800; }
+.adm .warn-text { color: var(--error); font-weight: 700; }
+.adm code.formula { font-family: inherit; font-size: 13px; background: var(--surface-2); padding: 2px 8px; border-radius: 4px; display: inline-block; line-height: 1.6; }
+.formula-total { margin: 10px 0 0; }
+.formula-total code.formula { font-weight: 700; }
+.adm tfoot th, .adm tfoot td { border-top: 2px solid var(--border); font-weight: 800; }
+.adm .unit { display: flex; align-items: center; gap: 6px; }
+.adm details summary { cursor: pointer; font-weight: 700; color: var(--sub); }
+table.t th.num { text-align: right; }
+table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); font-size: 14px; white-space: normal; border-bottom: 1px solid rgba(255,255,255,.04); }
+.roy-lines td { vertical-align: top; }
+.roy-lines td:last-child { width: 68%; }
+.roy-lines tr.refund code.formula { background: var(--warn-bg); }
+.roy-terms { margin: 0 0 8px; }
+.adm ul.contracts { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.adm ul.contracts li { background: var(--surface-2); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; }
+.contract-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm ul.contracts dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.adm ul.contracts dt { color: var(--sub); font-weight: 700; }
+.adm ul.contracts dd { margin: 0; }

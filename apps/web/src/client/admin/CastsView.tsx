@@ -1,5 +1,5 @@
 "use client";
-import type { AdminCast, AdminCastDetail } from "@mimii/domain";
+import { type AdminAgency, type AdminCast, type AdminCastDetail, pct, type RoyaltyBase } from "@mimii/domain";
 import { useEffect, useState } from "react";
 import { ImageField } from "./ImageField";
 import { adm, fmtDate, fmtDur, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
@@ -129,7 +129,9 @@ export function CastView({ id }: { id: string }) {
 function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; contracts: AdminCastDetail["contracts"]; canEdit: boolean; onSaved: () => Promise<void> }) {
   const toast = useToast();
   const { busy, run } = useAction(toast);
-  const [f, setF] = useState({ adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "" });
+  const agencies = useAdmin<{ items: AdminAgency[] }>(canEdit ? "agencies" : null);
+  const blank = { adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "", agencyId: "", royaltyPct: "", royaltyMonths: "", royaltyBase: "net" as RoyaltyBase, withholding: false };
+  const [f, setF] = useState(blank);
   return (
     <section className="panel" aria-labelledby="contracts">
       <h2 id="contracts">契約</h2>
@@ -138,37 +140,68 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
       ) : contracts.length === 0 ? (
         <p className="empty">契約が登録されていません。</p>
       ) : (
-        <table className="t">
-          <thead><tr><th>期間</th><th>成人確認</th><th>契約終了後</th><th>参照</th></tr></thead>
-          <tbody>
-            {contracts.map((k) => (
-              <tr key={k.id}>
-                <td>{fmtDate(k.startsAt).slice(0, 10)}〜{k.endsAt ? fmtDate(k.endsAt).slice(0, 10) : ""} {k.active ? <Status s="ok" label="有効" /> : null}</td>
-                <td><Status s={k.adultVerified ? "ok" : "ng"} label={k.adultVerified ? "済" : "未"} /></td>
-                <td className="sub">{k.continuingAccess ? "購入者は再生可" : "再生停止あり"}</td>
-                <td className="mono">{k.termsRef}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="contracts">
+          {contracts.map((k) => (
+            <li key={k.id}>
+              <div className="contract-head">
+                <b>{fmtDate(k.startsAt).slice(0, 10)}〜{k.endsAt ? fmtDate(k.endsAt).slice(0, 10) : ""}</b>
+                {k.active ? <Status s="ok" label="有効" /> : <Status s="draft" label="期間外" />}
+                <Status s={k.adultVerified ? "ok" : "ng"} label={k.adultVerified ? "成人確認済" : "成人確認未"} />
+              </div>
+              <dl>
+                <dt>支払先</dt><dd>{k.agencyName ?? "本人（所属なし）"}</dd>
+                <dt>ロイヤリティ</dt>
+                <dd>
+                  {k.royaltyBps == null ? <span className="warn-text">料率未設定</span> : pct(k.royaltyBps)}
+                  {"・"}{k.royaltyMonths ? `各作品の公開から${k.royaltyMonths}ヶ月` : "期間の定めなし"}・{k.royaltyBase === "gross" ? "税抜売上" : "純売上"}に対して{k.withholding ? "・源泉あり" : ""}
+                </dd>
+                <dt>契約終了後</dt><dd>{k.continuingAccess ? "購入者は再生可" : "再生停止あり"}</dd>
+                <dt>参照</dt><dd className="mono">{k.termsRef}</dd>
+              </dl>
+            </li>
+          ))}
+        </ul>
       )}
       {canEdit ? (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
           void run("contract", async () => {
             await adm("POST", "contracts", {
-              castId, agencyId: null, adultVerified: f.adultVerified, startsAt: new Date(f.startsAt).toISOString(),
-              endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null, continuingAccess: f.continuingAccess, termsRef: f.termsRef, royaltyBps: null,
+              castId, agencyId: f.agencyId || null, adultVerified: f.adultVerified, startsAt: new Date(f.startsAt).toISOString(),
+              endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null, continuingAccess: f.continuingAccess, termsRef: f.termsRef,
+              royaltyBps: f.royaltyPct === "" ? null : Math.round(Number(f.royaltyPct) * 100),
+              royaltyMonths: f.royaltyMonths === "" ? null : Number(f.royaltyMonths), royaltyBase: f.royaltyBase, withholding: f.withholding,
             });
-            setF({ adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "" });
+            setF(blank);
             await onSaved();
           }, "契約を登録しました");
         }}>
           <div className="two">
-            <div className="field"><label htmlFor="k-start">開始日</label><input id="k-start" className="input sm" type="date" required value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></div>
-            <div className="field"><label htmlFor="k-end">終了日（空欄＝定めなし）</label><input id="k-end" className="input sm" type="date" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} /></div>
+            <div className="field"><label htmlFor="k-start">販売開始日</label><input id="k-start" className="input sm" type="date" required value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></div>
+            <div className="field"><label htmlFor="k-end">販売終了日（空欄＝定めなし）</label><input id="k-end" className="input sm" type="date" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} /></div>
           </div>
           <div className="field"><label htmlFor="k-ref">契約書の参照番号</label><input id="k-ref" className="input sm" required maxLength={100} value={f.termsRef} onChange={(e) => setF({ ...f, termsRef: e.target.value })} /><span className="hint">契約書そのものは保存しません。社内の管理番号を入力します。</span></div>
+          <div className="field">
+            <label htmlFor="k-agency">支払先（所属事務所）</label>
+            <select id="k-agency" className="input sm" value={f.agencyId} onChange={(e) => setF({ ...f, agencyId: e.target.value, withholding: e.target.value ? false : f.withholding })}>
+              <option value="">所属なし（本人に支払う）</option>
+              {agencies.data?.items.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <span className="hint">事務所は <a href="/admin/payees">支払先・担当者</a> で追加できます。</span>
+          </div>
+          <div className="two">
+            <div className="field"><label htmlFor="k-rate">ロイヤリティ料率（%）</label><input id="k-rate" className="input sm" inputMode="decimal" pattern="^\d{1,3}(\.\d{1,2})?$" placeholder="例：30" value={f.royaltyPct} onChange={(e) => setF({ ...f, royaltyPct: e.target.value })} /></div>
+            <div className="field"><label htmlFor="k-months">ロイヤリティ期間（月）</label><input id="k-months" className="input sm" type="number" min={1} max={240} placeholder="空欄＝定めなし" value={f.royaltyMonths} onChange={(e) => setF({ ...f, royaltyMonths: e.target.value })} /></div>
+          </div>
+          <p className="hint">ロイヤリティ期間は各作品の公開日から数えます。販売できる期間（上の開始日・終了日）とは別で、期間を過ぎた売上の分配額は 0 円になります。</p>
+          <div className="field">
+            <label htmlFor="k-base">料率をかける金額</label>
+            <select id="k-base" className="input sm" value={f.royaltyBase} onChange={(e) => setF({ ...f, royaltyBase: e.target.value as RoyaltyBase })}>
+              <option value="net">純売上（税込売上 − 消費税 − ストア・決済手数料）</option>
+              <option value="gross">税抜売上（手数料を引かない）</option>
+            </select>
+          </div>
+          <label className="toggle"><input type="checkbox" checked={f.withholding} onChange={(e) => setF({ ...f, withholding: e.target.checked })} />支払時に源泉徴収する（個人への支払）</label>
           <label className="toggle"><input type="checkbox" checked={f.adultVerified} onChange={(e) => setF({ ...f, adultVerified: e.target.checked })} />本人確認書類で成人であることを確認した</label>
           <label className="toggle"><input type="checkbox" checked={f.continuingAccess} onChange={(e) => setF({ ...f, continuingAccess: e.target.checked })} />契約終了後も購入者の再生を認める</label>
           <p className="hint">音声の AI 学習・複製への利用は全契約で禁止です（変更不可）。</p>

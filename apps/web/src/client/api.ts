@@ -23,6 +23,25 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/** Authenticated download (CSV): fetches with the JWT and saves the response as a file. */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const token = await accessToken();
+  const res = await fetch(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string } };
+    throw new ApiError(res.status, j.error?.code ?? "error", j.error?.message ?? res.statusText);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 401) return "ログインの有効期限が切れました。もう一度ログインしてください。";

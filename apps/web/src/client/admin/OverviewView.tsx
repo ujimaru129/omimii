@@ -1,8 +1,9 @@
 "use client";
 import type { AdminOverview } from "@mimii/domain";
-import { fmtDate, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin } from "./ui";
+import { fmtDate, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
 
 export function OverviewView() {
+  const me = useMe();
   const { data, error } = useAdmin<AdminOverview>("overview");
   if (!data) return <Loading error={error} />;
   const p = data.products;
@@ -18,7 +19,9 @@ export function OverviewView() {
         <div className={`stat${data.pendingQc.length ? " alert" : ""}`}><b>{data.pendingQc.length}</b><span>QC 待ちの音源</span></div>
         <div className={`stat${data.failedJobs.length ? " alert" : ""}`}><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span></div>
       </div>
-      <p className="sub">売上・返金の集計はスプリント5（管理売上）で追加します。</p>
+      {hasRole(me, "finance") ? (
+        <p className="sub">月ごとの売上・ロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p>
+      ) : null}
 
       {data.contractEnded.length ? (
         <section className="panel" aria-labelledby="contract-ended">

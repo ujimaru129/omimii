@@ -164,6 +164,14 @@ export interface AdminContract {
   continuingAccess: boolean;
   termsRef: string;
   active: boolean;
+  agencyId: string | null;
+  agencyName: string | null;
+  /** Royalty rate in basis points (3000 = 30%); null = not agreed. */
+  royaltyBps: number | null;
+  /** Months from each product's first publication; null = no limit. */
+  royaltyMonths: number | null;
+  royaltyBase: "net" | "gross";
+  withholding: boolean;
 }
 
 export interface AdminCast {

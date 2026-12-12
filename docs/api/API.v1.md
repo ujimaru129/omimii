@@ -33,7 +33,7 @@
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
 全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。
-ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧・登録は finance / admin、操作ログは admin のみ。
+ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧は finance / admin、登録は admin、ロイヤリティ精算・支払先は finance / admin、操作ログは admin のみ。
 画面のボタン非表示は認可ではない：ロール・版・状態の判定はすべてサーバー（API と DB 関数）で行う。
 
 | Method/path | 備考 |
@@ -42,7 +42,7 @@
 | GET overview | 件数（下書き・承認済み・公開中・QC 待ち・失敗）と QC 待ち／公開待ち／失敗ジョブ一覧。`contractEnded`：販売中・販売停止の作品があるのに有効な契約がないキャスト（admin / finance のみ。他のロールには空配列） |
 | GET audit | admin のみ。`?before=<id>` で 100 件ずつ、実行者のメールを結合 |
 | GET/POST casts、GET/PATCH casts/:id | 契約は finance / admin にだけ返す |
-| POST contracts | admin のみ。`{castId, agencyId?, adultVerified, startsAt, endsAt?, continuingAccess, termsRef, royaltyBps}` |
+| POST contracts | admin のみ。`{castId, agencyId?, adultVerified, startsAt, endsAt?, continuingAccess, termsRef, royaltyBps, royaltyMonths?, royaltyBase?, withholding?}`。`endsAt` は**販売できる期間**、`royaltyMonths`（1〜240、null＝定めなし）は**各作品の初回公開から数えるロイヤリティ期間**で別物。`royaltyBase`：`net`（純売上、既定）/ `gross`（税抜売上）。`withholding`：個人への支払で源泉徴収する |
 | POST tracks、GET/PATCH tracks/:id | 公開中・承認済み作品に入っているトラックは 409（内容を固定）。detail に `contentLocked`、`playbackBlocked`、`playbackBlockedReason` |
 | POST tracks/:id/playback-block | admin のみ。`{basis}`（法的・契約上の根拠、10 文字以上）。**購入済みの人の再生を止める**（販売停止とは別）。チケット・ライセンスは 403、ライブラリは `blocked`。二重に止めても監査ログは 1 件 |
 | POST tracks/:id/playback-unblock | admin のみ。`{note}`。監査ログに直前の根拠も残す |
@@ -59,5 +59,19 @@
 | POST jobs/:id/retry | 失敗ジョブの再実行。試聴は `{startSec, seconds}` で切り出し直し（公開中の試聴は即取り下げ） |
 | POST images/upload・complete・review | キャスト画像・ジャケット。JPEG/PNG/WebP 5 MB まで。complete で先頭バイトを検査し、不正なら削除。差し替えると未審査に戻る |
 
+### ロイヤリティ精算（finance / admin、型は `packages/domain/src/royalty.ts`、ADR-0011）
+金額は円の整数。分配額だけ 1/10000 円単位（`royaltyE4` = 分配対象額 × 料率 bps）で持ち、タレントごとの月合計で 1 回だけ切り捨てる。月は日本時間。集計対象はサーバーの課金環境（dev / staging は sandbox、prod は production）の注文だけ。
+
+| Method/path | 備考 |
+|---|---|
+| GET royalties/months | 直近 12 か月と確定済みの月、`firstOpenMonth`（次に確定する月）、`currentMonth` |
+| GET royalties/statement?month=YYYY-MM | 既定は先月。`state: open`（見込み、現在の契約と率で毎回計算）/ `closed`（確定時の明細と率で固定）。`closeBlocked`：`closed` / `not_next`（前の月が未確定）/ `not_ended`。`casts[]`：タレント（＋支払先）ごとの行。`payee` は事務所があれば事務所、なければ本人で、担当者名・メールを含む。`lines[]` は作品 × 決済 × 売上／返金。返金は返金した月に、元の売上の金額（確定済みならその値）を逆符号で計上する |
+| GET royalties/statement.csv?month=&q=&castId=&agencyId= | UTF-8（BOM 付き）・CRLF。`q` は画面の検索と同じ条件（タレント・事務所・担当者・メール・作品、ひらがな／カタカナ・全角／半角を区別しない）。明細行・返金行・タレント計の行、計算式の列を含む。`=`・`+`・`-`・`@` で始まる文字列セルは先頭に `'` を付けて数式として実行されないようにする。書き出しは監査ログに残す |
+| POST royalties/close | `{month}`。次に確定すべき月（`firstOpenMonth`）で、かつ日本時間でその月が終わっている場合だけ。それ以外は 409（`not_next_month` / `month_not_ended`）。その月と、確定済みの月に遅れて届いた注文・返金を明細として固定する。取り消しはできない |
+| GET/PUT royalties/settings | 消費税率・手数料（App Store / Google Play / Stripe、概算）・源泉徴収率（基準額以下／超過部分）・基準額。bps で指定。変更は未確定の月にだけ反映され、変更前後の値を監査ログに残す |
+| GET payees | 事務所（所属タレント付き）と、事務所に所属しないタレント。担当者名・メールと現在の契約条件 |
+| GET/POST agencies、PATCH agencies/:id | `{name, contactName?, contactEmail?}`。名前の重複は 409。監査ログには変更した項目名だけを残し、連絡先の値は残さない |
+| PUT casts/:id/payment-contact | `{contactName, contactEmail}`。本人に直接支払う場合の連絡先 |
+
 ## 未実装（Phase1）
-reports、管理売上（スプリント5）、スタッフ権限の管理画面（SQL で付与）、レート制限（429）。
+reports、管理売上のダッシュボード（スプリント5。月次のロイヤリティ精算は上記で先行実装）、スタッフ権限の管理画面（SQL で付与）、レート制限（429）。

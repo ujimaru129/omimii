@@ -9,3 +9,4 @@ export * from "./errors";
 export * from "./http";
 export * from "./admin";
 export * from "./storage";
+export * from "./royalties";

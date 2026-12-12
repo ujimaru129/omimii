@@ -54,6 +54,9 @@ export function adminErrorText(e: unknown): string {
   if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";
   if (/publish_blocked/.test(m)) return "公開条件を満たしていません。チェックリストを確認してください。";
   if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
+  if (/not_next_month/.test(m)) return "月は順番に確定します。前の月を先に確定してください。";
+  if (/month_not_ended/.test(m)) return "月が終わってから確定できます。";
+  if (/agencies_name_unique/.test(m)) return "同じ名前の事務所がすでに登録されています。";
   if (/already exists/.test(m)) return "同じ ID（スラッグ・SKU）がすでに使われています。";
   if (/read-only/.test(m)) return "販売中の作品は編集できません。先に販売停止してください。";
   if (/under review or on sale/.test(m)) return "審査中・販売中の作品に入っているトラックは編集できません。";

@@ -66,6 +66,8 @@ export function AdminShell({ brand, children }: { brand: string; children: React
     { href: "/admin", label: "ダッシュボード", show: true },
     { href: "/admin/products", label: "作品", show: true },
     { href: "/admin/casts", label: "キャスト", show: true },
+    { href: "/admin/royalties", label: "ロイヤリティ精算", show: hasRole(me, "finance") },
+    { href: "/admin/payees", label: "支払先・担当者", show: hasRole(me, "finance") },
     { href: "/admin/audit", label: "操作ログ", show: hasRole(me, "admin") },
   ];
   const current = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));

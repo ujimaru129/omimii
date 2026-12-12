@@ -8,3 +8,4 @@ export * from "./range";
 export * from "./sleep-timer";
 export * from "./design";
 export * from "./admin";
+export * from "./royalty";

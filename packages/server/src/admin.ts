@@ -31,6 +31,15 @@ import {
   AdminTrackCreate,
   AdminTrackUpdate,
   AdminVersioned,
+  AdminAgencyCreate,
+  AdminAgencyUpdate,
+  AdminContact,
+  AdminRoyaltyClose,
+  AdminSettlementSettings,
+  filterRoyaltyRows,
+  MonthParam,
+  royaltyCsv,
+  RoyaltyBase,
   type BillingEnvironment,
   IMAGE_MAX_BYTES,
   type StaffRole,
@@ -41,6 +50,7 @@ import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./au
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
 import { handle, json, readJson } from "./http";
+import { addMonths, currentSettings, jstMonth, loadAgencies, loadMonths, loadPayees, loadStatement, monthDate } from "./royalties";
 import type { ObjectStore } from "./storage";
 
 /**
@@ -280,6 +290,9 @@ type Route = { method: string; pattern: string[]; run: (req: Request, p: Record<
 export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Promise<Response> {
   const db = deps.db;
   const E: StaffRole[] = ["editor"]; // admin is implied by staff_has_role
+  const F: StaffRole[] = ["finance"];
+  /** ?month=YYYY-MM, default: last month (JST), the one usually being paid. */
+  const monthOf = (req: Request) => MonthParam.parse(new URL(req.url).searchParams.get("month") ?? addMonths(jstMonth(), -1));
 
   const routes: Route[] = [
     // --------------------------------------------------------------- session
@@ -390,13 +403,17 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const canSeeContracts = (await db.query<{ ok: boolean }>("select public.staff_has_role($1, $2) as ok", [user.id, ["finance"]])).rows[0]?.ok;
         const contracts = canSeeContracts
           ? (await db.query(
-              `select id, adult_verified, starts_at, ends_at, continuing_access, terms_ref,
-                      (starts_at <= now() and (ends_at is null or ends_at > now())) as active
-                 from public.cast_contracts where cast_id = $1 order by starts_at desc`,
+              `select k.id, k.adult_verified, k.starts_at, k.ends_at, k.continuing_access, k.terms_ref, k.agency_id, a.name as agency_name,
+                      k.royalty_bps, k.royalty_months, k.royalty_base, k.withholding,
+                      (k.starts_at <= now() and (k.ends_at is null or k.ends_at > now())) as active
+                 from public.cast_contracts k left join public.agencies a on a.id = k.agency_id
+                where k.cast_id = $1 order by k.starts_at desc`,
               [p.id],
             )).rows.map((k) => ({
               id: k.id, adultVerified: k.adult_verified, startsAt: iso(k.starts_at) as string, endsAt: iso(k.ends_at),
               continuingAccess: k.continuing_access, termsRef: k.terms_ref, active: k.active,
+              agencyId: k.agency_id, agencyName: k.agency_name, royaltyBps: k.royalty_bps, royaltyMonths: k.royalty_months,
+              royaltyBase: k.royalty_base, withholding: k.withholding,
             }))
           : null;
         const tracks = await db.query(
@@ -433,10 +450,135 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, ["admin"], "contract.upsert");
         const b = await readJson(req, ContractBody);
         const r = await db.query<{ id: string }>(
-          "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9) as id",
-          [user.id, b.castId, b.agencyId, b.adultVerified, b.startsAt, b.endsAt, b.continuingAccess, b.termsRef, b.royaltyBps],
+          "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as id",
+          [user.id, b.castId, b.agencyId, b.adultVerified, b.startsAt, b.endsAt, b.continuingAccess, b.termsRef, b.royaltyBps,
+            b.royaltyMonths ?? null, b.royaltyBase ?? "net", b.withholding ?? false],
         );
         return json({ id: r.rows[0]?.id }, 201);
+      },
+    },
+
+    // --------------------------------------------------------------- royalties (finance; admin implied)
+    {
+      method: "GET", pattern: ["royalties", "months"], run: async (req) => {
+        await staff(deps, req, F, "royalty.read");
+        return json(await loadMonths(db, deps.environment));
+      },
+    },
+    {
+      method: "GET", pattern: ["royalties", "statement"], run: async (req) => {
+        await staff(deps, req, F, "royalty.read");
+        return json(await loadStatement(db, deps.environment, monthOf(req)));
+      },
+    },
+    {
+      method: "GET", pattern: ["royalties", "statement.csv"], run: async (req) => {
+        const user = await staff(deps, req, F, "royalty.export");
+        const url = new URL(req.url);
+        const month = monthOf(req);
+        const st = await loadStatement(db, deps.environment, month);
+        const castId = url.searchParams.get("castId");
+        const agencyId = url.searchParams.get("agencyId");
+        const q = (url.searchParams.get("q") ?? "").slice(0, 200);
+        const rows = filterRoyaltyRows(st.casts, q).filter((r) => (!castId || r.castId === castId) && (!agencyId || r.agencyId === agencyId));
+        await audit(db, user.id, "royalty.export", month, { environment: deps.environment, state: st.state, q, cast_id: castId, agency_id: agencyId, rows: rows.length });
+        const suffix = castId ? `-${rows[0]?.castSlug || "cast"}` : agencyId ? "-agency" : "";
+        return new Response(royaltyCsv(st, rows), {
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="royalty-${month}${suffix.replace(/[^a-z0-9-]/gi, "")}-${st.state === "closed" ? "final" : "estimate"}.csv"`,
+            "cache-control": "private, no-store",
+          },
+        });
+      },
+    },
+    {
+      method: "POST", pattern: ["royalties", "close"], run: async (req) => {
+        const user = await staff(deps, req, F, "royalty.close");
+        const b = await readJson(req, AdminRoyaltyClose);
+        const r = await db.query<{ n: number }>("select public.admin_close_royalty_month($1,$2,$3::date) as n", [user.id, deps.environment, monthDate(b.month)]);
+        return json({ month: b.month, entries: r.rows[0]?.n ?? 0 });
+      },
+    },
+    {
+      method: "GET", pattern: ["royalties", "settings"], run: async (req) => {
+        await staff(deps, req, F, "royalty.read");
+        return json(await currentSettings(db));
+      },
+    },
+    {
+      method: "PUT", pattern: ["royalties", "settings"], run: async (req) => {
+        const user = await staff(deps, req, F, "royalty.settings");
+        const b = await readJson(req, AdminSettlementSettings);
+        await withTx(db, async (c) => {
+          const before = await currentSettings(c);
+          await c.query(
+            `update public.settlement_settings set tax_rate_bps = $1, fee_apple_bps = $2, fee_google_bps = $3, fee_stripe_bps = $4,
+                    withholding_bps = $5, withholding_high_bps = $6, withholding_threshold = $7, updated_at = now(), updated_by = $8 where id`,
+            [b.taxRateBps, b.feeBps.apple, b.feeBps.google, b.feeBps.stripe, b.withholdingBps, b.withholdingHighBps, b.withholdingThreshold, user.id],
+          );
+          await audit(c, user.id, "royalty.settings", null, { before, after: b });
+        });
+        return json(await currentSettings(db));
+      },
+    },
+    {
+      method: "GET", pattern: ["payees"], run: async (req) => {
+        await staff(deps, req, F, "payee.read");
+        return json({ items: await loadPayees(db) });
+      },
+    },
+    {
+      method: "GET", pattern: ["agencies"], run: async (req) => {
+        await staff(deps, req, F, "agency.read");
+        return json({ items: await loadAgencies(db) });
+      },
+    },
+    {
+      method: "POST", pattern: ["agencies"], run: async (req) => {
+        const user = await staff(deps, req, F, "agency.create");
+        const b = await readJson(req, AdminAgencyCreate);
+        const id = await withTx(db, async (c) => {
+          const r = await c.query<{ id: string }>(
+            "insert into public.agencies(name, contact_name, contact_email) values ($1,$2,$3) returning id",
+            [b.name, b.contactName ?? null, b.contactEmail ?? null],
+          );
+          await audit(c, user.id, "agency.create", one(r.rows).id, { name: b.name, contact_set: b.contactName != null || b.contactEmail != null });
+          return one(r.rows).id;
+        });
+        return json({ id }, 201);
+      },
+    },
+    {
+      method: "PATCH", pattern: ["agencies", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "agency.update");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminAgencyUpdate);
+        const { sets, values } = assignments(b, { name: "name", contactName: "contact_name", contactEmail: "contact_email" }, 2);
+        if (sets.length === 0) throw new AppError("invalid_input", "nothing to update");
+        await withTx(db, async (c) => {
+          const r = await c.query(`update public.agencies set ${sets.join(", ")}, updated_at = now() where id = $1`, [id, ...values]);
+          if (r.rowCount === 0) throw new AppError("not_found", "agency");
+          // Contact details are personal data: the audit records which fields changed, not the values.
+          await audit(c, user.id, "agency.update", id, { fields: Object.keys(b), ...(b.name ? { name: b.name } : {}) });
+        });
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "PUT", pattern: ["casts", ":id", "payment-contact"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "cast.payment_contact");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminContact);
+        await withTx(db, async (c) => {
+          await c.query(
+            `insert into public.cast_payment_contacts(cast_id, contact_name, contact_email) values ($1,$2,$3)
+             on conflict (cast_id) do update set contact_name = excluded.contact_name, contact_email = excluded.contact_email, updated_at = now()`,
+            [id, b.contactName, b.contactEmail],
+          );
+          await audit(c, user.id, "cast.payment_contact", id, { fields: ["contactName", "contactEmail"] });
+        });
+        return json({ ok: true });
       },
     },
 
@@ -819,6 +961,8 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
 const ContractBody = z.object({
   castId: z.uuid(), agencyId: z.uuid().nullable(), adultVerified: z.boolean(), startsAt: z.iso.datetime({ offset: true }),
   endsAt: z.iso.datetime({ offset: true }).nullable(), continuingAccess: z.boolean(), termsRef: z.string().min(1), royaltyBps: z.int().min(0).max(10000).nullable(),
+  // Royalty period counted from each product's first publication; separate from the sales permission (endsAt).
+  royaltyMonths: z.int().min(1).max(240).nullable().optional(), royaltyBase: RoyaltyBase.optional(), withholding: z.boolean().optional(),
 }).strict();
 
 function match(routes: Route[], method: string, path: string[]) {
