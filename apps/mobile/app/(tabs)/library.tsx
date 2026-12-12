@@ -25,7 +25,7 @@ const GRANT_LABEL: Record<LibraryItem["grant"], string | null> = {
   blocked: "権利者の都合により再生を停止しています",
 };
 
-const toQueue = (i: LibraryItem): QueueItem => ({ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs });
+const toQueue = (i: LibraryItem): QueueItem => ({ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs, chapters: i.chapters });
 
 export default function Library() {
   const { signedIn, ready } = useAuth();
@@ -163,7 +163,7 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
       icon={entry?.status === "failed" ? "refresh" : "arrow-down-circle-outline"}
       label={entry?.status === "failed" ? `${item.title}のダウンロードを再試行` : `${item.title}をダウンロード`}
       onPress={() =>
-        void downloads.start({ trackId: item.trackId, title: item.title, castName: item.cast.name, durationMs: item.durationMs, assetVersion: item.assetVersion ?? 1 })
+        void downloads.start({ trackId: item.trackId, title: item.title, castName: item.cast.name, durationMs: item.durationMs, assetVersion: item.assetVersion ?? 1, chapters: item.chapters })
       }
     />
   );

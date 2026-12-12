@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { artTint, formatClock, SLEEP_TIMER_MINUTES, type SleepTimerChoice } from "@mimii/domain";
+import { artTint, chapterIndexAt, formatClock, SLEEP_TIMER_MINUTES, type SleepTimerChoice } from "@mimii/domain";
 import Slider from "@react-native-community/slider";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChapterList } from "../src/chapters";
 import { Banner, formatRemaining, IconButton, Sheet, withAlpha } from "../src/components";
 import { type RepeatMode, usePlayer } from "../src/player";
 import { theme } from "../src/theme";
@@ -45,6 +46,9 @@ export default function PlayerScreen() {
     : "スリープタイマー";
 
   const tint = artTint(p.current.title);
+  const chapters = p.current.chapters ?? null;
+  const chapterIdx = chapters ? chapterIndexAt(chapters, pos * 1000) : -1;
+  const chapter = chapters?.[chapterIdx];
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
@@ -73,6 +77,7 @@ export default function PlayerScreen() {
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[s.h1, { fontSize: 23 }]} accessibilityRole="header" numberOfLines={2}>{p.current.title}</Text>
             <Text style={[s.body, { color: "rgba(255,255,255,0.72)" }]} numberOfLines={1}>{p.current.castName}</Text>
+            {chapter ? <Text style={[s.sub, { color: theme.accent, fontWeight: "700" }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{chapter.label}</Text> : null}
           </View>
         </View>
 
@@ -146,6 +151,13 @@ export default function PlayerScreen() {
             <Text style={[s.sub, { color: p.sleep ? theme.accent : "rgba(255,255,255,0.8)", fontWeight: "700" }]} numberOfLines={1}>{timerLabel}</Text>
           </Pressable>
         </View>
+
+        {chapters ? (
+          <View style={{ backgroundColor: "rgba(0,0,0,0.32)", borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
+            <Text style={[s.body, { fontWeight: "700", marginBottom: 4 }]} accessibilityRole="header">チャプター</Text>
+            <ChapterList chapters={chapters} durationMs={p.current.durationMs} current={chapterIdx} onJump={(ms) => p.seekTo(ms / 1000)} />
+          </View>
+        ) : null}
 
         {p.queue.length > 1 ? (
           <View style={{ backgroundColor: "rgba(0,0,0,0.32)", borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>

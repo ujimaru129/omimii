@@ -60,7 +60,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   if (!row) return null;
   const productId: string = row.id;
   const tracks = await deps.db.query(
-    `select t.id, t.title, t.duration_ms, pt.position, t.tags, case when t.artwork_approved then t.artwork_url end as artwork_url,
+    `select t.id, t.title, t.duration_ms, pt.position, t.tags, t.chapters, case when t.artwork_approved then t.artwork_url end as artwork_url,
             (select a.object_key from public.assets a where a.track_id = t.id and a.kind = 'preview'
                and a.bucket = 'public' and a.state = 'ready' and a.qc_passed order by a.version desc limit 1) as preview_key
        from public.product_tracks pt join public.tracks t on t.id = pt.track_id
@@ -87,7 +87,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     kind: row.kind,
     artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? null,
     cast: { slug: row.cast_slug, name: row.cast_name },
-    tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags })),
+    tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags, chapters: t.chapters ?? null })),
     durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
     skuIds: { apple: sku("apple"), google: sku("google") },
     webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,

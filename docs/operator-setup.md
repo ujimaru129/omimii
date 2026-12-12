@@ -80,3 +80,10 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] `GET https://<web>/api/internal/ops-status` を 5 分ごと、ヘッダー `Authorization: Bearer <CRON_SECRET>`。503 で通知（電話・チャット）
 - [ ] 通知先（担当者・時間帯）を決めて `docs/runbook.md` に書く
 - [ ] ログの保存先と `billing needs attention` の通知
+
+## 9. 長尺（睡眠）作品（Phase2 スプリント1、ADR-0015）
+- [ ] 価格帯を決める（B3）。App Store / Google Play の価格ポイントと合わせ、ストア側で商品を先に作る
+- [ ] 実機（iOS・Android）で 180 分作品を確認（verification.md C23）：再生・チャプターの頭出し・スリープタイマー・約 350MB のダウンロード・オフライン再生・画面オフでの連続再生
+- [ ] 実 R2 へ 3GB 級の WAV マスターをアップロード（C24）。回線が遅い場合は FLAC（約半分）を案内
+- [ ] 上の 2 点が通ってから、Web（Vercel）とサーバーの環境変数に `FEATURE_SLEEP_SHELF=true` を設定。未設定（既定）のままだと CMS で長尺作品は公開できず、公開条件に「長尺の販売が有効」が未達として出る
+- [ ] 公開前の作品ページで「内訳」の表示（例：セリフ 約16分・ASMR音 約18分・環境音 約2時間26分）が収録内容と合っているか、制作担当と確認

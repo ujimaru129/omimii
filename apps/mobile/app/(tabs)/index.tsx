@@ -149,7 +149,7 @@ function ContinueGrid() {
   if (!items.length) return null;
 
   const play = (i: LibraryItem) =>
-    player.playQueue([{ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs }], 0, i.positionMs ?? undefined);
+    player.playQueue([{ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs, chapters: i.chapters }], 0, i.positionMs ?? undefined);
 
   return (
     <View style={{ gap: theme.space(1.5) }}>

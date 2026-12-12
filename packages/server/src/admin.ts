@@ -49,6 +49,7 @@ import {
   type BillingEnvironment,
   IMAGE_MAX_BYTES,
   type StaffRole,
+  chapterProblems,
 } from "@mimii/domain";
 import type pg from "pg";
 import { z } from "zod";
@@ -76,6 +77,8 @@ export interface AdminDeps {
   store: ObjectStore;
   /** Require a second approver before publishing (SPEC 7 二者承認推奨). Default true. */
   requireDualApproval?: boolean;
+  /** Phase2 long-form (FEATURE_SLEEP_SHELF, default off): without it, sleep products cannot be published (ADR-0015). */
+  longFormEnabled?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -210,6 +213,7 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
   const blockers = (await deps.db.query<{ b: string }>("select b from public.publish_blockers($1,$2) b", [id, deps.environment])).rows.map((r) => r.b);
   const dual = deps.requireDualApproval ?? true;
   if (dual && !published && !approvals.rows.some((a) => a.approver !== viewer)) blockers.push("second_approval_missing");
+  if (summary.kind === "sleep" && !published && !deps.longFormEnabled) blockers.push("sleep_not_enabled");
   return {
     ...summary,
     description: p.description,
@@ -247,6 +251,7 @@ async function loadTrack(db: Db, id: string): Promise<AdminTrack> {
   );
   return {
     id: t.id, castId: t.cast_id, castName: t.cast_name, title: t.title, description: t.description, tags: t.tags,
+    chapters: t.chapters ?? null,
     durationMs: t.duration_ms, status: t.status, artworkUrl: t.artwork_url, artworkApproved: t.artwork_approved,
     playbackBlocked: t.playback_blocked,
     playbackBlockedReason: t.playback_blocked_reason ?? null,
@@ -704,11 +709,16 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, E, "track.update");
         const id = uuid.parse(p.id);
         const b = await readJson(req, AdminTrackUpdate);
-        const { sets, values } = assignments(b, { title: "title", description: "description", tags: "tags" }, 2);
+        const { chapters, ...plain } = b;
+        const { sets, values } = assignments(plain, { title: "title", description: "description", tags: "tags" }, 2);
+        if (chapters !== undefined) {
+          values.push(chapters === null ? null : JSON.stringify(chapters));
+          sets.push(`chapters = $${values.length + 1}::jsonb`);
+        }
         if (sets.length === 0) throw new AppError("invalid_input", "nothing to update");
         await withTx(db, async (c) => {
-          const t = await c.query<{ status: string; locked: boolean }>(
-            `select t.status, exists (select 1 from public.product_tracks pt join public.products pr on pr.id = pt.product_id
+          const t = await c.query<{ status: string; locked: boolean; duration_ms: number | null }>(
+            `select t.status, t.duration_ms, exists (select 1 from public.product_tracks pt join public.products pr on pr.id = pt.product_id
                                         where pt.track_id = t.id and pr.status <> 'draft') as locked
                from public.tracks t where t.id = $1 for update`,
             [id],
@@ -717,6 +727,9 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           if (!row) throw new AppError("not_found", "track");
           // What buyers see must not change after review started: edit through a new draft product instead.
           if (row.status !== "draft" || row.locked) throw new AppError("conflict", "track is in a product under review or on sale");
+          // With ready audio the breakdown must fit inside it; before that only the shape is checked.
+          const problems = chapters ? chapterProblems(chapters, row.duration_ms) : [];
+          if (problems.length) throw new AppError("invalid_input", `chapters: ${problems.join("; ")}`);
           await c.query(`update public.tracks set ${sets.join(", ")}, updated_at = now() where id = $1`, [id, ...values]);
           await audit(c, user.id, "track.update", id, b);
         });
@@ -875,6 +888,10 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const id = uuid.parse(p.id);
         const b = await readJson(req, AdminVersioned);
         try {
+          if (!deps.longFormEnabled) {
+            const k = await db.query<{ kind: string }>("select kind from public.products where id = $1", [id]);
+            if (k.rows[0]?.kind === "sleep") throw new AppError("conflict", "publish_blocked: sleep_not_enabled");
+          }
           const r = await db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4,$5) as v", [
             user.id, id, b.expectedVersion, deps.environment, deps.requireDualApproval ?? true,
           ]);

@@ -186,3 +186,14 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm .cols > .panel { margin-top: 0; }
 /* wide tables scroll inside their panel on narrow screens instead of widening the page */
 .adm .panel:has(> table.t), .adm .table-scroll { overflow-x: auto; position: relative; }
+/* 内訳（チャプター）編集：右カラム（狭い）では 2 段（開始・種類・削除 / 名前）に折り返す */
+.chapter-rows { container-type: inline-size; min-width: 0; }
+.chapter-rows ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.chapter-row { display: grid; grid-template-columns: 96px 128px minmax(0, 1fr) auto; grid-template-areas: "start kind label del"; gap: 8px; align-items: center; }
+.chapter-row .c-start { grid-area: start; } .chapter-row .c-kind { grid-area: kind; } .chapter-row .c-label { grid-area: label; } .chapter-row .c-del { grid-area: del; }
+.chapter-row .input { width: 100%; min-width: 0; }
+.chapter-head { color: var(--sub); font-size: 12px; font-weight: 700; padding-bottom: 4px; }
+@container (max-width: 560px) {
+  .chapter-row { grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-areas: "start kind del" "label label label"; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .chapter-head .c-label { display: none; }
+}

@@ -141,6 +141,18 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
 .track .d { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 14px; }
 .track.is-playing .ti b, .track.is-playing .n { color: var(--accent); }
 .track-head { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 16px; padding: 0 16px 8px; color: var(--sub); font-size: 12px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+/* long-form breakdown (ADR-0015) */
+.breakdown { margin: 0 0 12px; font-weight: 500; }
+.chapters { list-style: none; margin: 0; padding: 0; display: grid; }
+.chapters li, .chapters li > button { display: grid; grid-template-columns: 64px 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 44px; }
+.chapters li { padding: 0 16px; border-radius: 6px; }
+.chapters li > button { grid-column: 1 / -1; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chapters li:hover { background: var(--surface-2); }
+.chapters .at, .chapters .len { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 14px; }
+.chapters .kind { color: var(--sub); font-size: 13px; }
+.chapters .label { min-width: 0; overflow-wrap: anywhere; }
+.chapters li.is-current .label, .chapters li.is-current .at { color: var(--accent); }
+@media (max-width: 480px) { .chapters li, .chapters li > button { grid-template-columns: 56px minmax(0, 1fr) auto; } .chapters .kind { display: none; } }
 .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: var(--pill); background: var(--surface-2); color: var(--sub); }
 .badge.ok { color: var(--accent); }
 

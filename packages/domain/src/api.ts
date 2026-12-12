@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Chapter } from "./chapters";
 import { MediaPurpose } from "./media-ticket";
 
 /** API contract v1 (docs/api/API.v1.md). Shared by server (validation) and clients (typing). */
@@ -108,6 +109,8 @@ export const TrackSummary = z.object({
   durationMs: z.int().positive(),
   position: z.int().positive(),
   tags: z.array(z.string()),
+  /** Breakdown / jump points (long-form, ADR-0015). Null when the editor did not add any. */
+  chapters: z.array(Chapter).nullable(),
 });
 
 export const ProductDetail = z.object({
@@ -188,6 +191,8 @@ export const LibraryItem = z.object({
   artworkUrl: z.string().nullable(),
   assetVersion: z.int().positive().nullable(),
   positionMs: z.int().nonnegative().nullable(),
+  /** Jump points for the player (ADR-0015). */
+  chapters: z.array(Chapter).nullable(),
   grant: z.enum(["active", "revoked", "blocked"]),
   purchasedAt: z.iso.datetime(),
   lastPlayedAt: z.iso.datetime().nullable(),

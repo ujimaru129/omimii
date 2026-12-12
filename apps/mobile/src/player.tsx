@@ -1,4 +1,4 @@
-import { type SleepTimerChoice, tickSleepTimer } from "@mimii/domain";
+import { type Chapter, type SleepTimerChoice, tickSleepTimer } from "@mimii/domain";
 import { type AudioSource, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -21,6 +21,8 @@ export interface QueueItem {
   castName: string;
   artworkUrl: string | null;
   durationMs: number;
+  /** Long-form breakdown / jump points (ADR-0015). */
+  chapters?: Chapter[] | null;
 }
 export type RepeatMode = "off" | "all" | "one";
 

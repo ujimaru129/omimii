@@ -48,6 +48,7 @@ export interface FeatureFlags {
   photobookViewer: boolean;
   agencyPortal: boolean;
   externalPaymentLink: boolean;
+  /** Phase2 long-form (SLEEP): publishing sleep products and the sleep shelf (ADR-0015). */
   sleepShelf: boolean;
 }
 

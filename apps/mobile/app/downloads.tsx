@@ -114,7 +114,7 @@ function EntryRow({ entry }: { entry: DownloadEntry }) {
           icon="play-circle"
           label={`${entry.title}を再生`}
           disabled={Boolean(license && !license.ok)}
-          onPress={() => player.playQueue([{ trackId: entry.trackId, title: entry.title, castName: entry.castName, artworkUrl: null, durationMs: entry.durationMs }], 0)}
+          onPress={() => player.playQueue([{ trackId: entry.trackId, title: entry.title, castName: entry.castName, artworkUrl: null, durationMs: entry.durationMs, chapters: entry.chapters }], 0)}
         />
       )}
       {entry.status !== "downloading" ? (

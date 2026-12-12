@@ -3,6 +3,7 @@ import { loadProduct } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { ChapterList } from "../../../src/client/ChapterList";
 import { ProductActions } from "../../../src/client/ProductActions";
 import { Art, tintVars } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
@@ -93,6 +94,19 @@ export default async function ProductPage({ params }: Props) {
             </div>
             {p.kind === "story" ? <p className="sub">セットの収録内容は発売時に確定し、後から変わりません。単品をお持ちの場合も差額の精算はありません。</p> : null}
           </section>
+
+          {p.tracks.some((t) => t.chapters) ? (
+            <section className="section" aria-labelledby="breakdown" style={{ maxWidth: 720 }}>
+              <h2 id="breakdown">内訳</h2>
+              {p.tracks.map((t) => (t.chapters ? (
+                <div key={t.id}>
+                  {p.tracks.length > 1 ? <h3 style={{ fontSize: 15, margin: "12px 0 4px" }}>{t.title}</h3> : null}
+                  <ChapterList chapters={t.chapters} durationMs={t.durationMs} />
+                </div>
+              ) : null))}
+              {p.kind === "sleep" ? <p className="sub">購入後はプレイヤーでチャプターごとに頭出しできます。スリープタイマー（15〜90 分・曲の終わり）と組み合わせて使えます。</p> : null}
+            </section>
+          ) : null}
         </main>
       </div>
     </div>

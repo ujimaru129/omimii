@@ -1,6 +1,7 @@
 "use client";
 import type { AdminAsset, AdminJob, AdminTrack } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
+import { ChaptersPanel } from "./Chapters";
 import { ImageField } from "./ImageField";
 import { inspectMaster, type MasterCheck, putSigned, sha256OfFile } from "./upload";
 import { adm, fmtBytes, fmtDate, fmtDur, hasRole, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
@@ -40,6 +41,7 @@ export function TrackView({ id }: { id: string }) {
         </div>
         <div className="stack">
           <Meta t={t} locked={locked} onSaved={reload} />
+          <ChaptersPanel key={JSON.stringify(t.chapters)} t={t} locked={locked} onSaved={reload} />
           <section className="panel"><h2>ジャケット画像</h2><ImageField target="track" id={id} url={t.artworkUrl} approved={t.artworkApproved} onChanged={reload} /></section>
           {t.products.some((p) => p.status === "published" || p.status === "delisted") || t.playbackBlocked ? <Playback t={t} onChanged={reload} /> : null}
         </div>

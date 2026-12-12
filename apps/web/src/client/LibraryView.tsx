@@ -1,9 +1,10 @@
 "use client";
-import { formatClock, formatDuration, type LibraryItem, type LibraryResponse, type MediaTicketResponse } from "@mimii/domain";
+import { chapterIndexAt, formatClock, formatDuration, type LibraryItem, type LibraryResponse, type MediaTicketResponse } from "@mimii/domain";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
+import { ChapterList } from "./ChapterList";
 import { useAuth } from "./auth";
 import { track } from "./track";
 
@@ -82,6 +83,17 @@ export function LibraryView() {
           <button className="chip" type="button" aria-pressed={sort === "played"} onClick={() => setSort("played")}>最近再生</button>
         </div>
         {error ? <p className="note warn" role="alert">{error}</p> : null}
+        {player.current?.chapters ? (
+          <section className="panel" aria-labelledby="now-chapters" style={{ marginTop: 16 }}>
+            <h2 id="now-chapters" style={{ fontSize: 17, margin: "0 0 8px" }}>{`再生中：${player.current.title}`}</h2>
+            <ChapterList
+              chapters={player.current.chapters}
+              durationMs={player.current.durationMs}
+              current={chapterIndexAt(player.current.chapters, player.time * 1000)}
+              onJump={(ms) => player.seek(ms / 1000)}
+            />
+          </section>
+        ) : null}
         {!loading && !items.length && !error ? (
           <div className="panel">
             <p>購入した作品はまだありません。</p>
@@ -257,13 +269,14 @@ function usePlayer() {
 function PlayerBar({ player: p }: { player: Player }) {
   if (!p.current) return null;
   const c = p.current;
+  const chapter = c.chapters ? c.chapters[chapterIndexAt(c.chapters, p.time * 1000)] : undefined;
   return (
     <div className="player" role="region" aria-label="プレイヤー">
       <div className="now">
         <Art src={c.artworkUrl} alt="" seed={c.title} />
         <div style={{ minWidth: 0 }}>
           <b>{c.title}</b>
-          <span className="sub">{p.error ?? c.cast.name}</span>
+          <span className="sub">{p.error ?? (chapter ? `${c.cast.name}・${chapter.label}` : c.cast.name)}</span>
         </div>
       </div>
       <div className="ctl">

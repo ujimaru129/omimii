@@ -13,7 +13,7 @@
 ## 実装済み
 | Method/path | 備考 |
 |---|---|
-| GET /v1/products/:idOrSlug | 認証任意。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット） |
+| GET /v1/products/:idOrSlug | 認証任意。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
 | POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, stream:{url, headers:{authorization}}, expiresAt, assetVersion}`。`stream` を優先（チケットを URL に載せない）。未所有と存在しない ID はどちらも 403（推測不可、T02） |
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409 `reason: stale_asset`（新しい版を DL し直す）、未所有・再生停止中は 403、端末上限は 409 `reason: device_limit` |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
@@ -26,7 +26,7 @@
 | GET /v1/catalog | 認証不要。キャストの契約が有効な作品だけ（契約終了で自動的に販売停止）。`cursor, limit(1–50), kind, cast, tags(カンマ区切り・いずれか一致), q, duration(lte15\|16to60\|gt60)`。未知のパラメータは 400。公開中かつ販売期間内のみ、新しい順。`q` は作品名・キャスト名の部分一致（`%` `_` は文字として扱う）とタグ完全一致。`{items, nextCursor}` |
 | GET /v1/casts | 認証不要。公開キャスト一覧（H01/H02 用）。画像は承認済みのみ |
 | GET /v1/casts/:slug | 認証任意。プロフィール＋販売中作品。`following` はトークンがある時だけ true になり得る |
-| GET /v1/library | 認証必須。`cursor, limit, sort(purchased\|played)`。トラック単位で 1 行（単品とセットの重複は 1 行）。`grant: active\|revoked\|blocked`。**メディア URL は返さない**（再生は都度 /media/ticket）。返金済みは `revoked`・`assetVersion: null` |
+| GET /v1/library | 認証必須。`cursor, limit, sort(purchased\|played)`。トラック単位で 1 行（単品とセットの重複は 1 行）。`grant: active\|revoked\|blocked`。**メディア URL は返さない**（再生は都度 /media/ticket）。返金済みは `revoked`・`assetVersion: null`。`chapters`（作品ページと同じ形、プレイヤーの頭出し用） |
 | GET /v1/follows | 認証必須。公開中キャストのみ |
 | PUT /v1/follows/:castId | `{notify}` の冪等 upsert。非公開・存在しないキャストは 404 |
 | DELETE /v1/follows/:castId | 常に 204（冪等） |
@@ -45,14 +45,14 @@
 | GET audit | admin のみ。`?before=<id>` で 100 件ずつ、実行者のメールを結合 |
 | GET/POST casts、GET/PATCH casts/:id | 契約は finance / admin にだけ返す |
 | POST contracts | admin のみ。`{castId, agencyId?, adultVerified, startsAt, endsAt?, continuingAccess, termsRef, royaltyBps, royaltyMonths?, royaltyBase?, withholding?}`。`endsAt` は**販売できる期間**、`royaltyMonths`（1〜240、null＝定めなし）は**各作品の初回公開から数えるロイヤリティ期間**で別物。`royaltyBase`：`net`（純売上、既定）/ `gross`（税抜売上）。`withholding`：個人への支払で源泉徴収する |
-| POST tracks、GET/PATCH tracks/:id | 公開中・承認済み作品に入っているトラックは 409（内容を固定）。detail に `contentLocked`、`playbackBlocked`、`playbackBlockedReason` |
+| POST tracks、GET/PATCH tracks/:id | 公開中・承認済み作品に入っているトラックは 409（内容を固定）。detail に `contentLocked`、`playbackBlocked`、`playbackBlockedReason`、`chapters`。PATCH は `chapters`（1〜50 件、最初は 0:00、時刻順で 10 秒以上の間隔、名前 1〜40 文字。null で削除）も受け付け、変換済みの音源があれば長さとの整合も確認（400） |
 | POST tracks/:id/playback-block | admin のみ。`{basis}`（法的・契約上の根拠、10 文字以上）。**購入済みの人の再生を止める**（販売停止とは別）。チケット・ライセンスは 403、ライブラリは `blocked`。二重に止めても監査ログは 1 件 |
 | POST tracks/:id/playback-unblock | admin のみ。`{note}`。監査ログに直前の根拠も残す |
 | GET/POST products、GET/PATCH products/:id | `expectedVersion` 必須（楽観ロック、不一致 409）。編集すると版が上がり承認が無効になり、状態は下書きへ戻る。公開中は編集不可（409）。detail に `blockers`（公開条件の未達理由）と `approvals` |
 | PUT products/:id/tracks | `{expectedVersion, trackIds}`。同じキャストのトラックのみ。SKU 登録後（収録確定後）は 409 |
 | POST products/:id/skus、PATCH skus/:id | stripe は `environment: sandbox\|production`、ストアは `any`。作成時は無効 |
 | POST products/:id/approve | `{expectedVersion}`。版に紐づく承認 |
-| POST products/:id/publish | `{expectedVersion}`。公開条件をすべて満たし、かつ（既定で）公開者とは別の担当者の承認が必要。不成立は 409 と理由一覧 |
+| POST products/:id/publish | `{expectedVersion}`。公開条件をすべて満たし、かつ（既定で）公開者とは別の担当者の承認が必要。不成立は 409 と理由一覧。長尺（`kind: sleep`）はさらにトラック 1 本・60〜180 分・内訳が音源と合うこと（`sleep_*`）と、`FEATURE_SLEEP_SHELF` が有効であること（`sleep_not_enabled`）が必要 |
 | POST products/:id/delist | `{reason}`。新規販売の停止のみ（購入済みの再生は止めない） |
 | POST assets/upload | 審査中・販売中・販売停止の作品に入っているトラックは 409（作品を編集して下書きに戻してから）。`{trackId, bytes, sha256, contentType}` → private バケットへの署名付き PUT URL（数分有効、サイズと Content-Type を署名に含む）。`contentType` は WAV（`audio/wav` ほか）か FLAC（`audio/flac` / `audio/x-flac`）、4 GiB まで。保存キーの拡張子は申告した形式（`.wav` / `.flac`）で、検査ジョブが中身の形式との一致を確認する |
 | POST assets/:id/complete | `{previewStartSec?, previewSeconds?(30–90)}`。サーバーがオブジェクトを HEAD してサイズを照合し、検査ジョブを登録（冪等） |

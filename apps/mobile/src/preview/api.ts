@@ -28,6 +28,11 @@ export function seedPreviewAccount() {
   if (t21) previewState.grants.set(t21.id, { active: true, purchasedAt: now - 2 * 86_400_000 });
   const refunded = tracks.find((t) => t.title.startsWith("膝枕耳かき（テスト03"));
   if (refunded) previewState.grants.set(refunded.id, { active: false, purchasedAt: now - 5 * 86_400_000 });
+  const sleep = tracks.find((t) => t.chapters);
+  if (sleep) {
+    previewState.grants.set(sleep.id, { active: true, purchasedAt: now - 1 * 86_400_000 });
+    previewState.progress.set(sleep.id, { positionMs: 40 * 60_000, at: now - 7_200_000 });
+  }
   const t12 = tracks.find((t) => t.title.startsWith("膝枕耳かき（テスト01"));
   if (t12) previewState.progress.set(t12.id, { positionMs: 250_000, at: now - 3_600_000 });
   const c1 = casts[0];
@@ -105,7 +110,7 @@ export const previewApi = {
       const pr = previewState.progress.get(id);
       return {
         trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: null,
-        assetVersion: g.active ? 1 : null, positionMs: pr?.positionMs ?? null, grant: g.active ? "active" : "revoked",
+        assetVersion: g.active ? 1 : null, positionMs: pr?.positionMs ?? null, chapters: t.chapters ?? null, grant: g.active ? "active" : "revoked",
         purchasedAt: new Date(g.purchasedAt).toISOString(), lastPlayedAt: pr ? new Date(pr.at).toISOString() : null,
       };
     });

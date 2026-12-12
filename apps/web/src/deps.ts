@@ -1,5 +1,5 @@
 import "server-only";
-import { base64Decode, billingEnvironmentFor, parseAppEnv } from "@mimii/domain";
+import { base64Decode, billingEnvironmentFor, featureFlagsFromEnv, parseAppEnv } from "@mimii/domain";
 import {
   type AdminDeps,
   type ApiDeps,
@@ -44,6 +44,7 @@ export function adminDeps(): AdminDeps {
     publicBaseUrl: required("PREVIEW_BASE_URL"),
     store: storage(),
     requireDualApproval: process.env.CMS_SINGLE_APPROVER !== "1" || parseAppEnv(process.env.APP_ENV) === "prod",
+    longFormEnabled: featureFlagsFromEnv(process.env).sleepShelf,
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;

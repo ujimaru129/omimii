@@ -1,4 +1,4 @@
-import type { CastSummary, CatalogItem, ProductDetail } from "@mimii/domain";
+import type { CastSummary, CatalogItem, Chapter, ProductDetail } from "@mimii/domain";
 import { previewMediaBase } from "./mode";
 
 /**
@@ -38,6 +38,7 @@ export interface PreviewTrack {
   title: string;
   durationMs: number;
   tags: string[];
+  chapters?: Chapter[];
 }
 
 export const casts = [1, 2, 3, 4, 5].map((i) => ({
@@ -58,12 +59,28 @@ export const tracks: PreviewTrack[] = casts.flatMap((_, ci) =>
   })),
 );
 
+/** One long-form (SLEEP) sample, 120 minutes, with its breakdown (ADR-0015). */
+const MIN = 60_000;
+tracks.push({
+  id: pid("track-sleep-5"),
+  castIndex: 4,
+  title: "雨音と添い寝 120分（テスト05）",
+  durationMs: 120 * MIN,
+  tags: ["睡眠", "環境音", "寝息"],
+  chapters: [
+    { startMs: 0, kind: "voice", label: "おやすみ前のおしゃべり" },
+    { startMs: 9 * MIN, kind: "asmr", label: "寝息と布の音" },
+    { startMs: 24 * MIN, kind: "ambient", label: "雨音（声なし）" },
+    { startMs: 114 * MIN, kind: "voice", label: "おはようのひとこと" },
+  ],
+});
+
 export interface PreviewProduct {
   id: string;
   slug: string;
   title: string;
   description: string;
-  kind: "short" | "story";
+  kind: "short" | "story" | "sleep";
   castIndex: number;
   trackIds: string[];
   priceJpy: number;
@@ -97,6 +114,17 @@ export const products: PreviewProduct[] = [
     priceJpy: 1650,
     publishedAt: new Date(base + ci * day).toISOString(),
   })),
+  {
+    id: pid("product-sleep-5"),
+    slug: "sleep-5",
+    title: "雨音と添い寝 120分（テスト05）",
+    description: "最初の9分はおしゃべり、そのあと寝息と雨音が続きます。最後の6分は目覚まし代わりのひとこと。",
+    kind: "sleep" as const,
+    castIndex: 4,
+    trackIds: [pid("track-sleep-5")],
+    priceJpy: 1320,
+    publishedAt: new Date(base + 6 * day).toISOString(),
+  },
 ];
 
 export const skuFor = (p: PreviewProduct) => `jp.example.audio.${p.slug.replace(/-/g, "_")}`;
@@ -131,7 +159,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
   const ts = p.trackIds.map((id, i) => {
     const t = tracks.find((x) => x.id === id);
     if (!t) throw new Error("bad fixture");
-    return { id: t.id, title: t.title, durationMs: t.durationMs, position: i + 1, tags: t.tags };
+    return { id: t.id, title: t.title, durationMs: t.durationMs, position: i + 1, tags: t.tags, chapters: t.chapters ?? null };
   });
   const ownedIds = ts.filter((t) => owned.has(t.id)).map((t) => t.id);
   return {

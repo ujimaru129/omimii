@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { base64Decode, downloadPreflight, evaluateOfflineLicense } from "@mimii/domain";
+import { base64Decode, type Chapter, downloadPreflight, evaluateOfflineLicense } from "@mimii/domain";
 import { Directory, File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +25,8 @@ export interface DownloadMeta {
   castName: string;
   durationMs: number;
   assetVersion: number;
+  /** Kept with the file so the player can jump between chapters offline (ADR-0015). */
+  chapters?: Chapter[] | null;
 }
 export interface DownloadEntry extends DownloadMeta {
   status: DownloadStatus;

@@ -5,6 +5,7 @@ import {
   type CastSummary,
   CatalogQuery,
   type CatalogItem,
+  type Chapter,
   FollowRequest,
   LibraryQuery,
   type LibraryItem,
@@ -210,6 +211,7 @@ interface LibraryRow {
   artwork_url: string | null;
   asset_version: number | null;
   position_ms: number | null;
+  chapters: Chapter[] | null;
   last_played_at: Date | null;
   grant_state: LibraryItem["grant"];
   purchased_at: Date;
@@ -227,7 +229,7 @@ const LIBRARY_SQL = `
      where g.user_id = $1 and o.environment = $2
      group by g.track_id
   ), rows as (
-    select t.id as track_id, t.title, c.slug as cast_slug, c.name as cast_name, t.duration_ms,
+    select t.id as track_id, t.title, c.slug as cast_slug, c.name as cast_name, t.duration_ms, t.chapters,
            case when t.artwork_approved then t.artwork_url end as artwork_url,
            case when g.active and not t.playback_blocked then
              (select max(a.version) from public.assets a
@@ -263,6 +265,7 @@ export function getLibrary(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt" | "env
       artworkUrl: x.artwork_url,
       assetVersion: x.asset_version,
       positionMs: x.position_ms,
+      chapters: x.chapters ?? null,
       grant: x.grant_state,
       purchasedAt: x.purchased_at.toISOString(),
       lastPlayedAt: x.last_played_at?.toISOString() ?? null,

@@ -16,6 +16,13 @@ const CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "収録内容が確定している", codes: ["composition_not_frozen"] },
   { label: "公開する人とは別の担当者が承認している", codes: ["second_approval_missing"] },
 ];
+/** Extra conditions for long-form (sleep) products, ADR-0015. */
+const SLEEP_CONDITIONS: { label: string; codes: string[] }[] = [
+  { label: "長尺：トラックが 1 本だけ", codes: ["sleep_needs_one_track"] },
+  { label: "長尺：音源が 60〜180 分", codes: ["sleep_duration_out_of_range"] },
+  { label: "長尺：内訳（チャプター）が音源と合っている", codes: ["sleep_chapters_missing"] },
+  { label: "長尺の販売が有効（FEATURE_SLEEP_SHELF）", codes: ["sleep_not_enabled"] },
+];
 
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
@@ -53,7 +60,7 @@ export function ProductView({ id }: { id: string }) {
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
             <ul className="checks">
-              {CONDITIONS.map((c) => {
+              {(p.kind === "sleep" ? [...CONDITIONS, ...SLEEP_CONDITIONS] : CONDITIONS).map((c) => {
                 const failing = c.codes.filter((code) => blockers.has(code));
                 return (
                   <li key={c.label}>

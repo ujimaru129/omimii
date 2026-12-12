@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ProductKind } from "./api";
+import { type Chapter, Chapters } from "./chapters";
 
 /** CMS API contract (/v1/admin/*). Every call needs a staff role AND an MFA (aal2) session. */
 
@@ -17,7 +18,7 @@ export const AdminCastCreate = z.object({ slug: Slug, name: Text(60), bio: OptTe
 export const AdminCastUpdate = z.object({ name: Text(60).optional(), bio: OptText(2000), published: z.boolean().optional() }).strict();
 
 export const AdminTrackCreate = z.object({ castId: z.uuid(), title: Text(120), description: OptText(4000), tags: Tags.default([]) }).strict();
-export const AdminTrackUpdate = z.object({ title: Text(120).optional(), description: OptText(4000), tags: Tags.optional() }).strict();
+export const AdminTrackUpdate = z.object({ title: Text(120).optional(), description: OptText(4000), tags: Tags.optional(), chapters: Chapters.nullable().optional() }).strict();
 
 export const AdminProductCreate = z.object({
   slug: Slug,
@@ -55,7 +56,8 @@ export const AdminSkuUpdate = z.object({ active: z.boolean() }).strict();
  * same samples in roughly half the bytes. The browser hashes the file; the worker verifies the hash
  * and that the file really is the declared container.
  */
-export const MASTER_MAX_BYTES = 4 * 1024 ** 3; // single PUT; long (Phase2) masters need multipart
+/** Single PUT. 180 min of 48 kHz / 24-bit stereo WAV is 3.11 GB, so long-form masters fit (ADR-0015). */
+export const MASTER_MAX_BYTES = 4 * 1024 ** 3;
 export const MASTER_CONTENT_TYPES = {
   "audio/wav": "wav",
   "audio/x-wav": "wav",
@@ -142,6 +144,8 @@ export interface AdminTrack {
   title: string;
   description: string | null;
   tags: string[];
+  /** Breakdown / jump points (ADR-0015); required for a long-form (sleep) product. */
+  chapters: Chapter[] | null;
   durationMs: number | null;
   status: ContentStatus;
   artworkUrl: string | null;
@@ -266,4 +270,8 @@ export const PUBLISH_BLOCKER_LABELS: Record<string, string> = {
   sku_inactive_google: "Google Play の SKU が無効",
   sku_inactive_stripe: "Stripe の価格 ID が無効",
   second_approval_missing: "公開する人とは別の担当者の承認がない",
+  sleep_needs_one_track: "長尺（睡眠）はトラック 1 本だけ",
+  sleep_duration_out_of_range: "長尺（睡眠）の音源が 60〜180 分ではない",
+  sleep_chapters_missing: "長尺（睡眠）の内訳（チャプター）がない、または音源の長さと合わない",
+  sleep_not_enabled: "長尺（睡眠）の販売が有効になっていない（FEATURE_SLEEP_SHELF）",
 };

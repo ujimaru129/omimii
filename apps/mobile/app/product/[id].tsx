@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { track } from "../../src/analytics";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import { ChapterList } from "../../src/chapters";
 import { Banner, IconButton, Wash } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
@@ -23,7 +24,7 @@ import { Artwork, Body, Button, s, StateView, Sub } from "../../src/ui";
 function queueOf(p: ProductDetail, owned: Set<string>): QueueItem[] {
   return p.tracks
     .filter((t) => owned.has(t.id))
-    .map((t) => ({ trackId: t.id, title: t.title, castName: p.cast.name, artworkUrl: p.artworkUrl, durationMs: t.durationMs }));
+    .map((t) => ({ trackId: t.id, title: t.title, castName: p.cast.name, artworkUrl: p.artworkUrl, durationMs: t.durationMs, chapters: t.chapters }));
 }
 
 export default function ProductScreen() {
@@ -169,6 +170,19 @@ export default function ProductScreen() {
             })}
           </View>
           {p.kind === "story" ? <Sub>セットの収録内容は発売時に確定し、後から変わりません。</Sub> : null}
+
+          {p.tracks.some((t) => t.chapters) ? (
+            <View style={{ gap: theme.space(1) }}>
+              <Text style={s.h2} accessibilityRole="header">内訳</Text>
+              {p.tracks.map((t) => (t.chapters ? (
+                <View key={t.id} style={{ gap: 4 }}>
+                  {p.tracks.length > 1 ? <Text style={[s.body, { fontWeight: "700" }]}>{t.title}</Text> : null}
+                  <ChapterList chapters={t.chapters} durationMs={t.durationMs} />
+                </View>
+              ) : null))}
+              {p.kind === "sleep" ? <Sub>購入後はプレイヤーでチャプターごとに頭出しできます。スリープタイマーと組み合わせて使えます。</Sub> : null}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 
