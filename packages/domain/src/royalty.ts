@@ -1,6 +1,7 @@
 import { type Cell, csvText } from "./csv";
 import { z } from "zod";
 import type { BillingEnvironment } from "./config";
+import type { PayoutMonthCoverage } from "./payouts";
 
 /**
  * Monthly royalty statements (operator back office). Amounts are integers in yen except royalty,
@@ -20,10 +21,29 @@ export const ROYALTY_REVIEW_LABEL: Record<RoyaltyReview, string> = {
   no_contract: "販売時点の契約がない",
   no_rate: "契約に料率がない",
   partial_refund: "一部返金（自動控除なし・要確認）",
-  negative: "返金が売上を上回る（翌月以降で相殺）",
+  negative: "返金が売上を上回る（翌月に繰越）",
 };
 
 export type Provider = "apple" | "google" | "stripe";
+
+/** Fee from the provider's payout report (actual) or from the estimate rate in the settings. */
+export type FeeSource = "actual" | "estimate";
+export const FEE_SOURCE_LABEL: Record<FeeSource, string> = { actual: "実額", estimate: "概算" };
+
+/** Manual correction, or the negative balance of a closed month carried into the next (ADR-0017). */
+export interface RoyaltyAdjustment {
+  id: string;
+  month: string;
+  castId: string;
+  agencyId: string | null;
+  /** Yen, signed; added to the talent's royalty before rounding and withholding. */
+  amount: number;
+  kind: "manual" | "carry";
+  reason: string;
+  sourceMonth: string | null;
+  createdAt: string;
+  createdByEmail: string | null;
+}
 export const PROVIDER_LABEL: Record<Provider, string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）" };
 
 export interface SettlementSettings {
@@ -65,6 +85,7 @@ export interface RoyaltyEvent {
   gross: number;
   tax: number;
   fee: number;
+  feeSource: FeeSource;
   net: number;
   base: number;
   rateBps: number;
@@ -85,6 +106,7 @@ export interface RoyaltyLine {
   productId: string;
   productTitle: string;
   provider: Provider;
+  feeSource: FeeSource;
   contractId: string | null;
   rateBps: number;
   royaltyBase: RoyaltyBase;
@@ -122,6 +144,7 @@ export interface RoyaltyCastRow {
   agencyName: string | null;
   payee: RoyaltyPayee;
   lines: RoyaltyLine[];
+  adjustments: RoyaltyAdjustment[];
   sales: number;
   refunds: number;
   gross: number;
@@ -130,11 +153,16 @@ export interface RoyaltyCastRow {
   net: number;
   base: number;
   royaltyE4: number;
-  /** royaltyE4 rounded once (down; toward zero when negative). */
+  /** Sum of adjustments in yen. */
+  adjustment: number;
+  /** royaltyE4 + adjustments rounded once (down; toward zero when negative). */
   royalty: number;
   withholding: boolean;
   withholdingAmount: number;
+  /** Never negative: a negative royalty is not paid but carried into the next month. */
   payment: number;
+  /** Negative royalty carried into the next month (0 or less). */
+  carryOut: number;
   review: RoyaltyReview[];
 }
 
@@ -145,9 +173,11 @@ export interface RoyaltyTotals {
   tax: number;
   fee: number;
   net: number;
+  adjustment: number;
   royalty: number;
   withholdingAmount: number;
   payment: number;
+  carryOut: number;
 }
 
 export interface RoyaltyStatement {
@@ -162,6 +192,12 @@ export interface RoyaltyStatement {
   settings: SettlementSettings;
   casts: RoyaltyCastRow[];
   totals: RoyaltyTotals;
+  /** Adjustments can be added or removed (open month at or after the first open month). */
+  canAdjust: boolean;
+  /** How many sales of this statement use the actual fee from a payout report. */
+  coverage: PayoutMonthCoverage[];
+  /** Unresolved payout report issues in this environment (all months). */
+  payoutIssues: number;
 }
 
 export interface RoyaltyMonthSummary {
@@ -180,6 +216,8 @@ export interface AdminPayee {
   contactEmail: string | null;
   /** Talents whose current contract names this agency (agencies only), or the agency of a cast. */
   casts: { id: string; name: string }[];
+  /** Agency of the cast's current contract (casts only). */
+  agencyId: string | null;
   agencyName: string | null;
   contract: { rateBps: number | null; royaltyMonths: number | null; royaltyBase: RoyaltyBase; withholding: boolean; active: boolean } | null;
 }
@@ -203,7 +241,7 @@ export function withholdingTax(amount: number, s: Pick<SettlementSettings, "with
   return Math.floor((low * s.withholdingBps) / 10000) + Math.floor((high * s.withholdingHighBps) / 10000);
 }
 
-export const emptyTotals = (): RoyaltyTotals => ({ sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, royalty: 0, withholdingAmount: 0, payment: 0 });
+export const emptyTotals = (): RoyaltyTotals => ({ sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, adjustment: 0, royalty: 0, withholdingAmount: 0, payment: 0, carryOut: 0 });
 
 export function sumTotals(rows: RoyaltyCastRow[]): RoyaltyTotals {
   const t = emptyTotals();
@@ -214,9 +252,11 @@ export function sumTotals(rows: RoyaltyCastRow[]): RoyaltyTotals {
     t.tax += r.tax;
     t.fee += r.fee;
     t.net += r.net;
+    t.adjustment += r.adjustment;
     t.royalty += r.royalty;
     t.withholdingAmount += r.withholdingAmount;
     t.payment += r.payment;
+    t.carryOut += r.carryOut;
   }
   return t;
 }
@@ -228,30 +268,36 @@ export interface StatementNames {
 }
 
 /** Groups events into talent rows and product lines, then rounds and withholds per talent. */
-export function buildRoyaltyRows(month: string, events: RoyaltyEvent[], names: StatementNames, settings: SettlementSettings): RoyaltyCastRow[] {
+export function buildRoyaltyRows(
+  month: string, events: RoyaltyEvent[], names: StatementNames, settings: SettlementSettings, adjustments: RoyaltyAdjustment[] = [],
+): RoyaltyCastRow[] {
   const rows = new Map<string, RoyaltyCastRow>();
-  for (const e of events) {
-    const rowKey = `${e.castId}:${e.agencyId ?? "-"}`;
+  const rowFor = (castId: string, agencyId: string | null): RoyaltyCastRow => {
+    const rowKey = `${castId}:${agencyId ?? "-"}`;
     let row = rows.get(rowKey);
     if (!row) {
-      const c = names.casts.get(e.castId) ?? { name: "(不明)", slug: "", contactName: null, contactEmail: null };
-      const a = e.agencyId ? names.agencies.get(e.agencyId) ?? null : null;
+      const c = names.casts.get(castId) ?? { name: "(不明)", slug: "", contactName: null, contactEmail: null };
+      const a = agencyId ? names.agencies.get(agencyId) ?? null : null;
       row = {
-        key: rowKey, castId: e.castId, castName: c.name, castSlug: c.slug, agencyId: e.agencyId, agencyName: a?.name ?? null,
-        payee: e.agencyId && a
-          ? { kind: "agency", id: e.agencyId, name: a.name, contactName: a.contactName, contactEmail: a.contactEmail }
-          : { kind: "cast", id: e.castId, name: c.name, contactName: c.contactName, contactEmail: c.contactEmail },
-        lines: [], sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, base: 0, royaltyE4: 0, royalty: 0,
-        withholding: false, withholdingAmount: 0, payment: 0, review: [],
+        key: rowKey, castId, castName: c.name, castSlug: c.slug, agencyId, agencyName: a?.name ?? null,
+        payee: agencyId && a
+          ? { kind: "agency", id: agencyId, name: a.name, contactName: a.contactName, contactEmail: a.contactEmail }
+          : { kind: "cast", id: castId, name: c.name, contactName: c.contactName, contactEmail: c.contactEmail },
+        lines: [], adjustments: [], sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, base: 0, royaltyE4: 0, adjustment: 0, royalty: 0,
+        withholding: false, withholdingAmount: 0, payment: 0, carryOut: 0, review: [],
       };
       rows.set(rowKey, row);
     }
-    const lineKey = [e.productId, e.provider, e.kind, e.contractId ?? "-", e.rateBps, e.royaltyBase, e.inPeriod ? 1 : 0].join(":");
+    return row;
+  };
+  for (const e of events) {
+    const row = rowFor(e.castId, e.agencyId);
+    const lineKey = [e.productId, e.provider, e.kind, e.feeSource, e.contractId ?? "-", e.rateBps, e.royaltyBase, e.inPeriod ? 1 : 0].join(":");
     let line = row.lines.find((l) => l.key === lineKey);
     if (!line) {
       line = {
         key: lineKey, kind: e.kind, productId: e.productId, productTitle: names.products.get(e.productId) ?? "(不明)", provider: e.provider,
-        contractId: e.contractId, rateBps: e.rateBps, royaltyBase: e.royaltyBase, royaltyMonths: e.royaltyMonths,
+        feeSource: e.feeSource, contractId: e.contractId, rateBps: e.rateBps, royaltyBase: e.royaltyBase, royaltyMonths: e.royaltyMonths,
         periodStart: e.periodStart, periodEnd: e.periodEnd, inPeriod: e.inPeriod,
         sales: 0, refunds: 0, carried: 0, gross: 0, tax: 0, fee: 0, net: 0, base: 0, royaltyE4: 0, review: [],
       };
@@ -269,6 +315,7 @@ export function buildRoyaltyRows(month: string, events: RoyaltyEvent[], names: S
     if (e.review && !line.review.includes(e.review)) line.review.push(e.review);
     if (e.withholding) row.withholding = true;
   }
+  for (const a of adjustments) rowFor(a.castId, a.agencyId).adjustments.push(a);
   for (const row of rows.values()) {
     row.lines.sort((a, b) => a.productTitle.localeCompare(b.productTitle, "ja") || a.provider.localeCompare(b.provider) || a.kind.localeCompare(b.kind) * -1);
     for (const l of row.lines) {
@@ -282,9 +329,11 @@ export function buildRoyaltyRows(month: string, events: RoyaltyEvent[], names: S
       row.royaltyE4 += l.royaltyE4;
       for (const r of l.review) if (!row.review.includes(r)) row.review.push(r);
     }
-    row.royalty = roundRoyalty(row.royaltyE4);
+    row.adjustment = row.adjustments.reduce((n, a) => n + a.amount, 0);
+    row.royalty = roundRoyalty(row.royaltyE4 + row.adjustment * 10000);
     row.withholdingAmount = row.withholding ? withholdingTax(row.royalty, settings) : 0;
-    row.payment = row.royalty - row.withholdingAmount;
+    row.payment = Math.max(0, row.royalty - row.withholdingAmount);
+    row.carryOut = Math.min(0, row.royalty);
     if (row.royalty < 0) row.review.push("negative");
   }
   return [...rows.values()].sort(
@@ -345,12 +394,14 @@ export const pct = (bps: number) => `${(bps / 100).toLocaleString("ja-JP", { max
  * 「税込 − 消費税 − 手数料 = 純売上 × 料率 = 分配額」 for one product line. Refund lines show the
  * refunded sale's numbers and end in a deduction.
  */
-export function lineFormula(l: Pick<RoyaltyLine, "gross" | "tax" | "fee" | "net" | "base" | "rateBps" | "royaltyBase" | "inPeriod" | "periodEnd" | "royaltyE4"> & { kind?: RoyaltyLine["kind"] }): string {
+export function lineFormula(
+  l: Pick<RoyaltyLine, "gross" | "tax" | "fee" | "net" | "base" | "rateBps" | "royaltyBase" | "inPeriod" | "periodEnd" | "royaltyE4"> & { kind?: RoyaltyLine["kind"]; feeSource?: FeeSource },
+): string {
   const refund = l.kind === "refund";
   const v = (n: number) => yenFmt(refund ? -n : n);
   const head = l.royaltyBase === "gross"
     ? `税込${v(l.gross)} − 消費税${v(l.tax)} = 税抜${v(l.base)}`
-    : `税込${v(l.gross)} − 消費税${v(l.tax)} − 手数料${v(l.fee)} = 純売上${v(l.net)}`;
+    : `税込${v(l.gross)} − 消費税${v(l.tax)} − 手数料${l.feeSource ? `（${FEE_SOURCE_LABEL[l.feeSource]}）` : ""}${v(l.fee)} = 純売上${v(l.net)}`;
   const prefix = refund ? "返金：" : "";
   if (!l.inPeriod) return `${prefix}${head}（ロイヤリティ期間外${l.periodEnd ? `：${l.periodEnd.slice(0, 10)} 終了` : ""}）→ 分配額 ¥0`;
   return refund
@@ -358,9 +409,14 @@ export function lineFormula(l: Pick<RoyaltyLine, "gross" | "tax" | "fee" | "net"
     : `${head} × ${pct(l.rateBps)} = 分配額 ${yenE4(l.royaltyE4)}`;
 }
 
-/** 「分配額計 → 1円未満切捨て − 源泉 = 支払額」 for one talent. */
-export function castFormula(r: Pick<RoyaltyCastRow, "royaltyE4" | "royalty" | "withholding" | "withholdingAmount" | "payment">, s: SettlementSettings): string {
-  const rounded = `分配額計 ${yenE4(r.royaltyE4)} → 1円未満切捨て ${yenFmt(r.royalty)}`;
+/** 「分配額計 ＋ 調整 → 1円未満切捨て − 源泉 = 支払額」 for one talent; a negative total is carried, not paid. */
+export function castFormula(
+  r: Pick<RoyaltyCastRow, "royaltyE4" | "royalty" | "withholding" | "withholdingAmount" | "payment"> & Partial<Pick<RoyaltyCastRow, "adjustment" | "carryOut">>,
+  s: SettlementSettings,
+): string {
+  const adj = r.adjustment ? ` ${r.adjustment < 0 ? "−" : "＋"} 調整 ${yenFmt(Math.abs(r.adjustment))}` : "";
+  const rounded = `分配額計 ${yenE4(r.royaltyE4)}${adj} → 1円未満切捨て ${yenFmt(r.royalty)}`;
+  if (r.royalty < 0) return `${rounded} → 支払なし（${yenFmt(r.carryOut ?? r.royalty)} を翌月に繰越）`;
   if (!r.withholding) return `${rounded}（源泉なし）= 支払額 ${yenFmt(r.payment)}`;
   const rate = r.royalty > s.withholdingThreshold
     ? `${yenFmt(s.withholdingThreshold)}×${pct(s.withholdingBps)}＋超過分×${pct(s.withholdingHighBps)}`
@@ -379,8 +435,8 @@ export function royaltyPeriodText(l: Pick<RoyaltyLine, "royaltyMonths" | "period
 
 export const ROYALTY_CSV_HEADER = [
   "対象月", "状態", "行種別", "支払先区分", "支払先", "担当者名", "担当者メール", "事務所", "タレント", "作品", "決済",
-  "販売数", "返金数", "前月以前分", "売上(税込)", "消費税", "手数料(概算)", "純売上", "分配対象額", "料率(%)", "分配基準",
-  "ロイヤリティ期間", "期間内", "分配額(小数)", "分配額(切捨)", "源泉徴収", "支払額", "要確認", "計算式",
+  "販売数", "返金数", "前月以前分", "売上(税込)", "消費税", "手数料", "手数料の根拠", "純売上", "分配対象額", "料率(%)", "分配基準",
+  "ロイヤリティ期間", "期間内", "分配額(小数)", "調整額", "分配額(切捨)", "源泉徴収", "支払額", "翌月へ繰越", "要確認", "計算式",
 ] as const;
 
 /** UTF-8 with BOM and CRLF so Excel opens it as Japanese text; one line per product, one total per talent. */
@@ -392,14 +448,20 @@ export function royaltyCsv(s: Pick<RoyaltyStatement, "month" | "state" | "settin
     const payee: Cell[] = [r.payee.kind === "agency" ? "事務所" : "個人", r.payee.name, r.payee.contactName, r.payee.contactEmail, r.agencyName, r.castName];
     for (const l of r.lines) {
       out.push([
-        ...who, l.kind === "refund" ? "返金" : "明細", ...payee, l.productTitle, PROVIDER_LABEL[l.provider], l.sales, l.refunds, l.carried, l.gross, l.tax, l.fee, l.net, l.base,
-        l.rateBps / 100, ROYALTY_BASE_LABEL[l.royaltyBase], royaltyPeriodText(l), l.inPeriod ? "○" : "×", l.royaltyE4 / 10000,
-        null, null, null, l.review.map((x) => ROYALTY_REVIEW_LABEL[x]).join(" / "), lineFormula(l),
+        ...who, l.kind === "refund" ? "返金" : "明細", ...payee, l.productTitle, PROVIDER_LABEL[l.provider], l.sales, l.refunds, l.carried, l.gross, l.tax, l.fee,
+        FEE_SOURCE_LABEL[l.feeSource], l.net, l.base, l.rateBps / 100, ROYALTY_BASE_LABEL[l.royaltyBase], royaltyPeriodText(l), l.inPeriod ? "○" : "×", l.royaltyE4 / 10000,
+        null, null, null, null, null, l.review.map((x) => ROYALTY_REVIEW_LABEL[x]).join(" / "), lineFormula(l),
+      ]);
+    }
+    for (const a of r.adjustments) {
+      out.push([
+        ...who, a.kind === "carry" ? "前月からの繰越" : "調整", ...payee, a.reason, null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, a.amount, null, null, null, null, null, `${a.kind === "carry" ? "繰越" : "調整"}：${a.reason}`,
       ]);
     }
     out.push([
-      ...who, "タレント計", ...payee, null, null, r.sales, r.refunds, r.lines.reduce((n, l) => n + l.carried, 0), r.gross, r.tax, r.fee, r.net, r.base,
-      null, null, null, null, r.royaltyE4 / 10000, r.royalty, r.withholdingAmount, r.payment,
+      ...who, "タレント計", ...payee, null, null, r.sales, r.refunds, r.lines.reduce((n, l) => n + l.carried, 0), r.gross, r.tax, r.fee, null, r.net, r.base,
+      null, null, null, null, r.royaltyE4 / 10000, r.adjustment, r.royalty, r.withholdingAmount, r.payment, r.carryOut,
       r.review.map((x) => ROYALTY_REVIEW_LABEL[x]).join(" / "), castFormula(r, s.settings),
     ]);
   }

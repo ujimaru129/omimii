@@ -69,6 +69,7 @@ export function AdminShell({ brand, children }: { brand: string; children: React
     { href: "/admin/sales", label: "売上", show: hasRole(me, "finance") },
     { href: "/admin/orders", label: "注文・返金", show: hasRole(me, "support") || hasRole(me, "finance") },
     { href: "/admin/royalties", label: "ロイヤリティ精算", show: hasRole(me, "finance") },
+    { href: "/admin/payouts", label: "支払レポート照合", show: hasRole(me, "finance") },
     { href: "/admin/payees", label: "支払先・担当者", show: hasRole(me, "finance") },
     { href: "/admin/audit", label: "操作ログ", show: hasRole(me, "admin") },
   ];

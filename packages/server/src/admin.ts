@@ -35,6 +35,9 @@ import {
   AdminAgencyUpdate,
   AdminContact,
   AdminRoyaltyClose,
+  AdminRoyaltyAdjustment,
+  AdminPayoutAck,
+  AdminPayoutImport,
   AdminEventQuery,
   AdminEventRequeue,
   AdminOrderQuery,
@@ -60,6 +63,7 @@ import { handle, json, readJson } from "./http";
 import { loadSalesCsvRows, loadSalesReport } from "./insights";
 import { billingAttention, loadBillingEvents, loadOrder, queryKind, searchOrders } from "./orders";
 import { rateLimit } from "./ratelimit";
+import { importPayoutReport, loadPayoutIssues, loadPayoutReports } from "./payouts";
 import { addMonths, currentSettings, jstMonth, loadAgencies, loadMonths, loadPayees, loadStatement, monthDate } from "./royalties";
 import type { ObjectStore } from "./storage";
 
@@ -619,6 +623,68 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           await audit(c, user.id, "royalty.settings", null, { before, after: b });
         });
         return json(await currentSettings(db));
+      },
+    },
+    {
+      method: "POST", pattern: ["royalties", "adjustments"], run: async (req) => {
+        const user = await staff(deps, req, F, "royalty.adjust");
+        const b = await readJson(req, AdminRoyaltyAdjustment);
+        const r = await db.query<{ id: string }>(
+          "select public.admin_add_royalty_adjustment($1,$2,$3::date,$4,$5,$6,$7) as id",
+          [user.id, deps.environment, monthDate(b.month), b.castId, b.agencyId, b.amount, b.reason],
+        );
+        return json({ id: one(r.rows).id }, 201);
+      },
+    },
+    {
+      method: "DELETE", pattern: ["royalties", "adjustments", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "royalty.adjust_delete");
+        await db.query("select public.admin_delete_royalty_adjustment($1,$2,$3)", [user.id, deps.environment, uuid.parse(p.id)]);
+        return new Response(null, { status: 204 });
+      },
+    },
+
+    // --------------------------------------------------------------- payout reports (finance; ADR-0017)
+    {
+      method: "GET", pattern: ["payouts", "reports"], run: async (req) => {
+        await staff(deps, req, F, "payout.read");
+        return json({ items: await loadPayoutReports(db, deps.environment) });
+      },
+    },
+    {
+      method: "POST", pattern: ["payouts", "reports"], run: async (req) => {
+        const user = await staff(deps, req, F, "payout.import");
+        const b = await readJson(req, AdminPayoutImport);
+        return json(await importPayoutReport(db, deps.environment, user, b), 201);
+      },
+    },
+    {
+      method: "DELETE", pattern: ["payouts", "reports", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "payout.delete");
+        await db.query("select public.admin_delete_payout_report($1,$2,$3)", [user.id, deps.environment, uuid.parse(p.id)]);
+        return new Response(null, { status: 204 });
+      },
+    },
+    {
+      method: "GET", pattern: ["payouts", "issues"], run: async (req) => {
+        await staff(deps, req, F, "payout.read");
+        const reportId = new URL(req.url).searchParams.get("reportId");
+        return json({ items: await loadPayoutIssues(db, deps.environment, reportId ? uuid.parse(reportId) : null) });
+      },
+    },
+    {
+      method: "POST", pattern: ["payouts", "lines", ":id", "flag"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "payout.flag");
+        const r = await db.query<{ id: string }>("select public.admin_flag_order_from_payout($1,$2,$3) as id", [user.id, deps.environment, uuid.parse(p.id)]);
+        return json({ orderId: one(r.rows).id });
+      },
+    },
+    {
+      method: "POST", pattern: ["payouts", "lines", ":id", "ack"], run: async (req, p) => {
+        const user = await staff(deps, req, F, "payout.ack");
+        const b = await readJson(req, AdminPayoutAck);
+        await db.query("select public.admin_ack_payout_line($1,$2,$3,$4)", [user.id, deps.environment, uuid.parse(p.id), b.note]);
+        return json({ ok: true });
       },
     },
     {

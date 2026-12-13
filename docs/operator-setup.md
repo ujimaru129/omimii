@@ -92,3 +92,16 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] 実機（iOS・Android）でプレイリストの連続再生を確認（verification.md C25）：画面ロック・背景のまま次の曲へ進む、機内モードでダウンロード済みの曲だけ続けて再生、VoiceOver / TalkBack で並べ替え
 - [ ] ストアの申告（App Privacy / データセーフティ）に「その他のユーザーコンテンツ（プレイリスト名）」を加えるか確認（`docs/store-checklist.md`）
 - [ ] 確認後、Web（Vercel）の環境変数に `FEATURE_PLAYLISTS=true` を設定。アプリの更新は不要（アプリはサーバーの応答で入口を出し分ける）
+
+## 11. 支払レポートの照合（Phase2 P2-4、ADR-0017）
+毎月、精算を確定する前に、経理（finance）が管理画面の「支払レポート照合」で各社のレポートを取り込む。レポートだけで権利が付いたり止まったりはしない。
+- [ ] **Stripe**：ダッシュボードの「レポート」→「入金の照合（Payout reconciliation）」→「項目別（Itemized）」を CSV でダウンロード。列の選択で `balance_transaction_id`・`created_utc`・`currency`・`gross`・`fee`・`net`・`reporting_category`・`payment_intent_id` を含める（足りないと取り込み時に足りない列名が出る）
+- [ ] **Google Play**：Play Console の「ダウンロード レポート」→「財務」→「収益（Earnings）」の月の ZIP を展開した CSV
+- [ ] **App Store**：App Store Connect の「支払いと財務レポート」→ 日本（JPY）の財務レポート（`.txt`、タブ区切り）
+- [ ] 取り込み後、「照合の結果」を確認する
+  - 「返金が反映されていない」→「注文を要確認にする」→ 注文画面で権利を止めるか判断（revoke は finance / admin）
+  - 「注文がレポートにない」→ 翌月のレポートに載る場合がある。続く場合は「決済会社に再確認」
+  - 「注文が見つからない」「金額・件数が違う」→ 注文検索と決済通知の履歴で原因を調べ、問題なければ「確認済みにする」（理由を残す）
+- [ ] ロイヤリティ精算の画面で「手数料：… 実額 n / m 件」を確認してから確定する。返金が売上を上回ったタレントは支払 0 になり、確定時に翌月へ繰り越される。手動の調整は理由を必ず書く
+- [ ] 初回は実物のレポートで照合が正しく動くか確認する（verification.md C26）。合わない列や符号があれば開発に連絡
+- [ ] App Store の Partner Share・Google の Tax 行の消費税の扱いを税理士に確認（B15）。それまでは「顧客価格 − 受取額」を手数料として扱う

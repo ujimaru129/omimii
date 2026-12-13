@@ -197,3 +197,21 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
   .chapter-row { grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-areas: "start kind del" "label label label"; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.06); }
   .chapter-head .c-label { display: none; }
 }
+
+/* payout reports (Phase2 P2-4) */
+.adm .pay-providers { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.adm .pay-providers legend { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.adm .pay-provider { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); cursor: pointer; }
+.adm .pay-provider:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); }
+.adm .pay-provider input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); }
+.adm .pay-provider > span { display: grid; gap: 2px; }
+.adm .pay-table, .adm .pay-issues { min-width: 760px; }
+.adm .pay-table tr[aria-current="true"] > * { background: var(--surface-2); }
+.adm .pay-file .mono { word-break: break-all; }
+.adm .pay-what { max-width: 360px; }
+.adm .pay-what .sub, .adm .pay-issues td .sub { font-size: 12px; margin-top: 4px; }
+.adm .pay-confirm { margin-top: 8px; }
+.adm .pay-ack { display: grid; gap: 6px; margin-top: 8px; max-width: 320px; }
+.adm .btn-row.nowrap { flex-wrap: nowrap; }
+.adm .roy-adjust td:first-child { color: var(--sub); }
+.adm .pay-coverage { display: flex; flex-wrap: wrap; gap: 6px 14px; }

@@ -197,7 +197,7 @@ describe("monthly statement", () => {
     const now = (await cms("GET", "royalties/months", fin)).body.currentMonth as string;
     const r = row(await statement(now), castB);
     expect(r.lines[0]).toMatchObject({ sales: 0, refunds: 1, gross: -1100, fee: -165, net: -835, royaltyE4: -835 * 2000 });
-    expect(r).toMatchObject({ royalty: -167, withholdingAmount: 0, payment: -167, review: ["negative"] });
+    expect(r).toMatchObject({ royalty: -167, withholdingAmount: 0, payment: 0, carryOut: -167, review: ["negative"] }); // not paid: carried at close (ADR-0017)
   });
 
   it("exports CSV for the search result or one talent (BOM, CRLF, formula-safe text)", async () => {

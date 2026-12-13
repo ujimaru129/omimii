@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { createPortal } from "react-dom";
 import { api, ApiError } from "../api";
 
-export const adm = <T,>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown) => api<T>(method, `/v1/admin/${path}`, body);
+export const adm = <T,>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) => api<T>(method, `/v1/admin/${path}`, body);
 
 const MeCtx = createContext<AdminMe | null>(null);
 export const MeProvider = MeCtx.Provider;
@@ -57,6 +57,13 @@ export function adminErrorText(e: unknown): string {
   if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
   if (/not_next_month/.test(m)) return "月は順番に確定します。前の月を先に確定してください。";
   if (/month_not_ended/.test(m)) return "月が終わってから確定できます。";
+  if (e.reason === "report_duplicate") return "同じファイル（またはすべての行）はすでに取り込み済みです。";
+  if (e.reason === "report_overlap") return "この期間の App Store のレポートはすでに取り込み済みです。";
+  if (e.reason === "report_locked") return "確定した月の精算で使われているため削除できません。";
+  if (e.reason === "month_closed") return "確定済みの月は変更できません。翌月以降の調整で扱ってください。";
+  if (/carried balance/.test(m)) return "繰越は削除できません。打ち消す場合は調整を追加してください。";
+  if (/future month/.test(m)) return "まだ来ていない月には調整を入れられません。";
+  if (/nothing_to_flag/.test(m)) return "この注文はすでに返金・停止済みです。画面を読み込み直してください。";
   if (/not_flagged/.test(m)) return "この注文はすでに確認済みです。画面を読み込み直してください。";
   if (/nothing_to_revoke/.test(m)) return "支払い済みでない注文の権利は停止できません。";
   if (/no checkout session/.test(m)) return "決済画面が作られていない注文は再確認できません。";

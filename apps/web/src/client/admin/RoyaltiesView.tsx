@@ -1,5 +1,6 @@
 "use client";
 import {
+  type AdminPayee,
   castFormula,
   filterRoyaltyRows,
   groupByPayee,
@@ -10,6 +11,8 @@ import {
   ROYALTY_REVIEW_LABEL,
   royaltyPeriodText,
   type PayeeGroup,
+  type PayoutMonthCoverage,
+  type RoyaltyAdjustment,
   type RoyaltyCastRow,
   type RoyaltyMonthSummary,
   type RoyaltyStatement,
@@ -18,7 +21,7 @@ import {
   yenE4,
 } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import { apiDownload } from "../api";
 import { adm, fmtDate, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
@@ -28,6 +31,12 @@ type View = "payee" | "cast";
 
 const yenS = (n: number) => `${n < 0 ? "−" : ""}¥${Math.abs(n).toLocaleString("ja-JP")}`;
 const monthLabel = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5, 7))}月`;
+/** 「App Store 実額 2 / 3 件・Web 概算 4 件」 */
+function coverageText(c: PayoutMonthCoverage[]): string {
+  if (c.length === 0) return "この月の売上はありません";
+  if (c.every((x) => x.actual === 0)) return "すべて概算率（支払レポート未取り込み）";
+  return c.map((x) => `${PROVIDER_LABEL[x.provider]} 実額 ${x.actual} / ${x.sales} 件`).join("・");
+}
 const addMonths = (m: string, n: number) => {
   const t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1 + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
@@ -85,6 +94,8 @@ export function RoyaltiesView() {
   const csv = (extra: Record<string, string>) =>
     run("csv", () => apiDownload(`/v1/admin/royalties/statement.csv?${new URLSearchParams({ month, ...extra })}`, `royalty-${month}.csv`), "CSV を書き出しました");
   const filteredTotals = sumRows(rows);
+  const delAdj = (a: RoyaltyAdjustment) =>
+    void run("adj-del", async () => { await adm("DELETE", `royalties/adjustments/${a.id}`); await st.reload(); }, "調整を削除しました");
 
   return (
     <>
@@ -119,10 +130,16 @@ export function RoyaltiesView() {
             <div className="stat"><b>{yenS(s.totals.royalty)}</b><span>分配額</span></div>
             <div className="stat"><b>{yenS(s.totals.withholdingAmount)}</b><span>源泉徴収</span></div>
             <div className={`stat${s.casts.some((c) => c.review.length) ? " alert" : ""}`}><b>{yenS(s.totals.payment)}</b><span>支払額・{s.casts.length}名{s.casts.some((c) => c.review.length) ? "・要確認あり" : ""}</span></div>
+            {s.totals.carryOut < 0 ? <div className="stat"><b>{yenS(s.totals.carryOut)}</b><span>翌月へ繰越（返金超過）</span></div> : null}
           </div>
           <p className="sub">
             {s.state === "closed" ? "確定した月の金額は変わりません。確定後の返金や遅れて届いた注文は、翌月以降の明細で精算します。" :
-              "見込みです。手数料は概算率で計算しています（ストアの支払明細との突き合わせは確定前に行ってください）。返金は返金した月に差し引きます。"}
+              "見込みです。返金は返金した月に差し引きます。差し引きで負になったタレントは支払わず、確定時に翌月へ繰り越します。"}
+          </p>
+          <p className="sub pay-coverage">
+            <span>手数料：{coverageText(s.coverage)}</span>
+            <a href="/admin/payouts">支払レポートの照合</a>
+            {s.payoutIssues ? <span className="st ng">照合の未確認 {s.payoutIssues} 件</span> : null}
           </p>
 
           <div className="roy-tools">
@@ -169,15 +186,15 @@ export function RoyaltiesView() {
                       </td>
                     </tr>
                     {g.rows.map((r) => (
-                      <CastRows key={r.key} r={r} s={s.settings} open={open.has(r.key)} onToggle={() => toggle(r.key)} indent cols={9}
-                        onCsv={() => void csv({ castId: r.castId })} busy={busy != null} />
+                      <CastRows key={r.key} r={r} s={s} open={open.has(r.key)} onToggle={() => toggle(r.key)} indent cols={9}
+                        onCsv={() => void csv({ castId: r.castId })} busy={busy != null} onDeleteAdjustment={delAdj} />
                     ))}
                   </tbody>
                 )) : (
                   <tbody>
                     {rows.map((r) => (
-                      <CastRows key={r.key} r={r} s={s.settings} open={open.has(r.key)} onToggle={() => toggle(r.key)} showAgency cols={10}
-                        onCsv={() => void csv({ castId: r.castId })} busy={busy != null} />
+                      <CastRows key={r.key} r={r} s={s} open={open.has(r.key)} onToggle={() => toggle(r.key)} showAgency cols={10}
+                        onCsv={() => void csv({ castId: r.castId })} busy={busy != null} onDeleteAdjustment={delAdj} />
                     ))}
                   </tbody>
                 )}
@@ -192,6 +209,7 @@ export function RoyaltiesView() {
             </section>
           )}
 
+          {s.canAdjust && hasRole(me, "finance") ? <AdjustPanel s={s} onAdded={st.reload} /> : null}
           <div className="cols">
             <ClosePanel s={s} canClose={hasRole(me, "finance")} onClosed={async () => { await st.reload(); await months.reload(); }} />
             <SettingsPanel s={s} canEdit={hasRole(me, "finance")} onSaved={st.reload} />
@@ -206,8 +224,9 @@ export function RoyaltiesView() {
 function sumRows(rows: RoyaltyCastRow[]): RoyaltyTotals {
   return rows.reduce((t, r) => ({
     sales: t.sales + r.sales, refunds: t.refunds + r.refunds, gross: t.gross + r.gross, tax: t.tax + r.tax, fee: t.fee + r.fee, net: t.net + r.net,
-    royalty: t.royalty + r.royalty, withholdingAmount: t.withholdingAmount + r.withholdingAmount, payment: t.payment + r.payment,
-  }), { sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, royalty: 0, withholdingAmount: 0, payment: 0 });
+    adjustment: t.adjustment + r.adjustment, royalty: t.royalty + r.royalty, withholdingAmount: t.withholdingAmount + r.withholdingAmount,
+    payment: t.payment + r.payment, carryOut: t.carryOut + r.carryOut,
+  }), { sales: 0, refunds: 0, gross: 0, tax: 0, fee: 0, net: 0, adjustment: 0, royalty: 0, withholdingAmount: 0, payment: 0, carryOut: 0 });
 }
 
 function Th({ k, sort, setSort, num, children }: { k: SortKey; sort: Sort; setSort: (s: Sort) => void; num?: boolean; children: ReactNode }) {
@@ -244,9 +263,11 @@ function Totals({ t }: { t: RoyaltyTotals }) {
   );
 }
 
-function CastRows({ r, s, open, onToggle, onCsv, busy, indent, showAgency, cols }: {
-  r: RoyaltyCastRow; s: SettlementSettings; open: boolean; onToggle: () => void; onCsv: () => void; busy: boolean; indent?: boolean; showAgency?: boolean; cols: number;
+function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, cols, onDeleteAdjustment }: {
+  r: RoyaltyCastRow; s: RoyaltyStatement; open: boolean; onToggle: () => void; onCsv: () => void; busy: boolean; indent?: boolean; showAgency?: boolean; cols: number;
+  onDeleteAdjustment: (a: RoyaltyAdjustment) => void;
 }) {
+  const s = st.settings;
   const detailId = `roy-d-${r.key.replace(/[^a-z0-9]/gi, "")}`;
   return (
     <>
@@ -290,10 +311,26 @@ function CastRows({ r, s, open, onToggle, onCsv, busy, indent, showAgency, cols 
                     </td>
                   </tr>
                 ))}
+                {r.adjustments.map((a) => (
+                  <tr key={a.id} className="roy-adjust">
+                    <td>{a.kind === "carry" ? "前月からの繰越" : "調整"}<div className="sub">{a.createdByEmail ?? (a.sourceMonth ? `${monthLabel(a.sourceMonth)}の確定時` : "")}</div></td>
+                    <td className="num">{yenS(a.amount)}</td>
+                    <td>
+                      <code className="formula">{a.reason}</code>
+                      {st.canAdjust && a.kind === "manual" ? (
+                        <button type="button" className="btn ghost small roy-flag" disabled={busy} onClick={() => onDeleteAdjustment(a)} aria-label={`調整「${a.reason}」を削除`}>削除</button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             <p className="formula-total"><code className="formula">{castFormula(r, s)}</code></p>
-            {r.review.includes("negative") ? <p className="note warn">{ROYALTY_REVIEW_LABEL.negative}。今月の支払はありません。</p> : null}
+            {r.review.includes("negative") ? (
+              <p className="note warn">
+                返金が売上を上回るため今月の支払はありません。{st.state === "closed" ? `${yenS(r.carryOut)} を翌月に繰り越しました。` : `確定時に ${yenS(r.carryOut)} を翌月に繰り越します。`}
+              </p>
+            ) : null}
           </td>
         </tr>
       ) : null}
@@ -313,6 +350,7 @@ function ClosePanel({ s, canClose, onClosed }: { s: RoyaltyStatement; canClose: 
   const { busy, run } = useAction(toast);
   const [ok, setOk] = useState(false);
   const review = s.casts.filter((c) => c.review.length).length;
+  const estimates = s.coverage.reduce((n, c) => n + c.sales - c.actual, 0);
   return (
     <section className="panel" aria-labelledby="roy-close">
       <h2 id="roy-close">月の確定</h2>
@@ -326,8 +364,10 @@ function ClosePanel({ s, canClose, onClosed }: { s: RoyaltyStatement; canClose: 
         <p className="sub">確定は経理・管理者が行います。</p>
       ) : (
         <Fragment>
-          <p className="sub">確定すると、この月の明細と計算に使った料率が固定されます。{monthLabel(s.month)}より前の未計上分（遅れて届いた注文・返金）もこの月に含まれます。</p>
+          <p className="sub">確定すると、この月の明細・手数料（実額か概算か）・料率が固定されます。{monthLabel(s.month)}より前の未計上分（遅れて届いた注文・返金）もこの月に含まれます。返金超過のタレントは翌月に繰り越します。</p>
           {review ? <p className="note warn">要確認のタレントが {review} 名います。内訳を確認してから確定してください。</p> : null}
+          {s.payoutIssues ? <p className="note warn">支払レポートの照合で未確認の項目が {s.payoutIssues} 件あります（<a href="/admin/payouts">照合を開く</a>）。</p> : null}
+          {estimates ? <p className="sub">手数料が概算のままの売上が {estimates} 件あります。支払レポートを取り込むと実額に置き換わります。</p> : null}
           <label className="confirm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />ストアの支払明細と照合し、金額を確認した</label>
           <button type="button" className="btn" disabled={!ok || busy != null}
             onClick={() => void run("close", async () => { await adm("POST", "royalties/close", { month: s.month }); setOk(false); await onClosed(); }, `${monthLabel(s.month)}を確定しました`)}>
@@ -335,6 +375,58 @@ function ClosePanel({ s, canClose, onClosed }: { s: RoyaltyStatement; canClose: 
           </button>
         </Fragment>
       )}
+      {toast.node}
+    </section>
+  );
+}
+
+/** Manual correction of a talent's royalty in an open month (before rounding and withholding). */
+function AdjustPanel({ s, onAdded }: { s: RoyaltyStatement; onAdded: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const payees = useAdmin<{ items: AdminPayee[] }>("payees");
+  const [castId, setCastId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const id = useId();
+  const casts = (payees.data?.items ?? []).filter((p) => p.kind === "cast").sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  const valid = castId && /^-?\d{1,8}$/.test(amount.trim()) && Number(amount) !== 0 && reason.trim().length >= 5;
+  return (
+    <section className="panel" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>調整を追加（{monthLabel(s.month)}）</h2>
+      <p className="hint">計算の訂正や契約上の追加・差し引きに使います。分配額に足してから 1 円未満を切り捨て、源泉徴収を計算します。確定した月には追加できません。</p>
+      <form className="form" onSubmit={(e) => {
+        e.preventDefault();
+        const p = casts.find((c) => c.id === castId);
+        if (!p) return;
+        void run("adj", async () => {
+          await adm("POST", "royalties/adjustments", { month: s.month, castId, agencyId: p.agencyId, amount: Number(amount), reason: reason.trim() });
+          setAmount("");
+          setReason("");
+          await onAdded();
+        }, "調整を追加しました");
+      }}>
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`${id}-cast`}>タレント</label>
+            <select id={`${id}-cast`} className="input sm" required value={castId} onChange={(e) => setCastId(e.target.value)}>
+              <option value="">選んでください</option>
+              {casts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.agencyName ? `（${c.agencyName}）` : "（個人）"}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-amount`}>金額（円）</label>
+            <input id={`${id}-amount`} className="input sm" inputMode="numeric" required pattern="-?[0-9]{1,8}" aria-describedby={`${id}-amount-h`}
+              value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <span className="hint" id={`${id}-amount-h`}>差し引く場合はマイナス（例：-500）</span>
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-reason`}>理由（5 文字以上。明細と CSV に載ります）</label>
+          <input id={`${id}-reason`} className="input sm" required minLength={5} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <div className="btn-row"><button className="btn" disabled={!valid || busy != null}>調整を追加</button></div>
+      </form>
       {toast.node}
     </section>
   );

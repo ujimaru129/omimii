@@ -34,6 +34,10 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   order_mismatch: "conflict",
   empty_composition: "conflict",
   playlist_limit: "conflict",
+  report_duplicate: "conflict",
+  report_overlap: "conflict",
+  report_locked: "conflict",
+  month_closed: "conflict",
 };
 
 export function fromDbError(err: unknown): AppError | null {

@@ -73,13 +73,27 @@
 | Method/path | 備考 |
 |---|---|
 | GET royalties/months | 直近 12 か月と確定済みの月、`firstOpenMonth`（次に確定する月）、`currentMonth` |
-| GET royalties/statement?month=YYYY-MM | 既定は先月。`state: open`（見込み、現在の契約と率で毎回計算）/ `closed`（確定時の明細と率で固定）。`closeBlocked`：`closed` / `not_next`（前の月が未確定）/ `not_ended`。`casts[]`：タレント（＋支払先）ごとの行。`payee` は事務所があれば事務所、なければ本人で、担当者名・メールを含む。`lines[]` は作品 × 決済 × 売上／返金。返金は返金した月に、元の売上の金額（確定済みならその値）を逆符号で計上する |
+| GET royalties/statement?month=YYYY-MM | 既定は先月。`state: open`（見込み、現在の契約と率で毎回計算）/ `closed`（確定時の明細と率で固定）。`closeBlocked`：`closed` / `not_next`（前の月が未確定）/ `not_ended`。`casts[]`：タレント（＋支払先）ごとの行。`payee` は事務所があれば事務所、なければ本人で、担当者名・メールを含む。`lines[]` は作品 × 決済 × 売上／返金。返金は返金した月に、元の売上の金額（確定済みならその値）を逆符号で計上する。各行の `feeSource`（`actual`：支払レポートの実額 / `estimate`：概算率）、タレントごとの `adjustments[]`・`adjustment`・`carryOut`（返金が売上を上回った額。支払は 0 で、確定時に翌月へ繰り越す）。`canAdjust`、`coverage[]`（決済ごとの売上件数と実額の件数）、`payoutIssues`（照合の未確認の件数）（ADR-0017） |
 | GET royalties/statement.csv?month=&q=&castId=&agencyId= | UTF-8（BOM 付き）・CRLF。`q` は画面の検索と同じ条件（タレント・事務所・担当者・メール・作品、ひらがな／カタカナ・全角／半角を区別しない）。明細行・返金行・タレント計の行、計算式の列を含む。`=`・`+`・`-`・`@` で始まる文字列セルは先頭に `'` を付けて数式として実行されないようにする。書き出しは監査ログに残す |
 | POST royalties/close | `{month}`。次に確定すべき月（`firstOpenMonth`）で、かつ日本時間でその月が終わっている場合だけ。それ以外は 409（`not_next_month` / `month_not_ended`）。その月と、確定済みの月に遅れて届いた注文・返金を明細として固定する。取り消しはできない |
 | GET/PUT royalties/settings | 消費税率・手数料（App Store / Google Play / Stripe、概算）・源泉徴収率（基準額以下／超過部分）・基準額。bps で指定。変更は未確定の月にだけ反映され、変更前後の値を監査ログに残す |
+| POST royalties/adjustments | `{month, castId, agencyId, amount, reason}`（ADR-0017）。円の整数（0 以外、±1,000 万円まで）、理由 5〜200 文字。次に確定する月以降・今月までの未確定の月だけ（確定済みは 409 `month_closed`、未来の月は 400）。分配額に足してから源泉徴収を計算する。201 `{id}`、監査あり |
+| DELETE royalties/adjustments/:id | 204。確定済みの月は 409 `month_closed`、前月からの繰越（確定時に自動で作る）は 409 |
 | GET payees | 事務所（所属タレント付き）と、事務所に所属しないタレント。担当者名・メールと現在の契約条件 |
 | GET/POST agencies、PATCH agencies/:id | `{name, contactName?, contactEmail?}`。名前の重複は 409。監査ログには変更した項目名だけを残し、連絡先の値は残さない |
 | PUT casts/:id/payment-contact | `{contactName, contactEmail}`。本人に直接支払う場合の連絡先 |
+
+### 支払レポートの照合（finance / admin、型は `packages/domain/src/payouts.ts`、ADR-0017）
+レポートは注文の権利を付けも止めもしない。対象はサーバーの課金環境だけ。購入者のメール等の列は保存しない。
+
+| Method/path | 備考 |
+|---|---|
+| GET payouts/reports | 取り込んだレポート（決済・期間・ファイル名・行数・入金額・手数料・照合の未確認数・対象外の行数・確定済みの月の根拠になっているか `locked`） |
+| POST payouts/reports | `{provider: app_store\|google_play\|stripe, filename, content}`（本文は 1,000 万文字・10 万行まで）。201 `{report, inserted, duplicates}`。読めない形式は 400 `invalid_input`（`missing_columns: …` / `bad_amount` / `bad_date` / `mixed_period` など）。同じファイル・新しい行がない場合は 409 `report_duplicate`、期間が重なる App Store のレポートは 409 `report_overlap` |
+| DELETE payouts/reports/:id | 204。確定した月の手数料の根拠になったレポートは 409 `report_locked` |
+| GET payouts/issues?reportId= | 照合の結果（最大 1000 件）。`kind`：`not_found` / `amount_mismatch` / `refund_missing` / `partial_refund_missing` / `count_mismatch`（App Store） / `price_mismatch` / `not_in_report`（`reportId` を指定しないときだけ）。注文の状態・要確認か・確認済みか |
+| POST payouts/lines/:id/flag | 返金行の注文を要確認にする（`needs_review` と理由を付けるだけ。判断は `orders/:id/review`）。`{orderId}`。返金行でない・注文がない場合は 404、支払い済み・一部返金以外は 409 `nothing_to_flag` |
+| POST payouts/lines/:id/ack | `{note}`（5〜200 文字）。確認済みにして一覧から外す |
 
 ### 注文・返金・決済通知（support / finance / admin、型は `packages/domain/src/orders.ts`、ADR-0012）
 返金そのものは各ストア・Stripe の管理画面で行う（返金通知で権利が自動で止まる）。ここは調べる・判断する・再実行するための API。対象はサーバーの課金環境の注文だけ。

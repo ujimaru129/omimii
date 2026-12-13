@@ -3,6 +3,9 @@ import {
   type AdminPayee,
   type BillingEnvironment,
   buildRoyaltyRows,
+  type PayoutMonthCoverage,
+  type Provider,
+  type RoyaltyAdjustment,
   type RoyaltyEvent,
   type RoyaltyMonthSummary,
   type RoyaltyStatement,
@@ -12,6 +15,7 @@ import {
 } from "@mimii/domain";
 import type pg from "pg";
 import type { Db } from "./db";
+import { loadPayoutIssues } from "./payouts";
 
 /** Reads for the monthly royalty statement (finance / admin). Writes live in admin.ts routes. */
 
@@ -48,9 +52,9 @@ export async function currentSettings(q: Q): Promise<SettlementSettings> {
   return mapSettings(r.rows[0] as Record<string, unknown>);
 }
 
-async function names(db: Db, events: RoyaltyEvent[]): Promise<StatementNames> {
-  const castIds = [...new Set(events.map((e) => e.castId))];
-  const agencyIds = [...new Set(events.map((e) => e.agencyId).filter((x): x is string => x != null))];
+async function names(db: Db, events: RoyaltyEvent[], adjustments: RoyaltyAdjustment[]): Promise<StatementNames> {
+  const castIds = [...new Set([...events.map((e) => e.castId), ...adjustments.map((a) => a.castId)])];
+  const agencyIds = [...new Set([...events.map((e) => e.agencyId), ...adjustments.map((a) => a.agencyId)].filter((x): x is string => x != null))];
   const productIds = [...new Set(events.map((e) => e.productId))];
   const [c, a, p] = await Promise.all([
     db.query(
@@ -68,8 +72,33 @@ async function names(db: Db, events: RoyaltyEvent[]): Promise<StatementNames> {
   };
 }
 
+export async function loadAdjustments(db: Pick<Db, "query">, env: BillingEnvironment, month: string): Promise<RoyaltyAdjustment[]> {
+  const r = await db.query(
+    `select a.*, to_char(a.month, 'YYYY-MM') as m, to_char(a.source_month, 'YYYY-MM') as sm, u.email
+       from public.royalty_adjustments a left join auth.users u on u.id = a.created_by
+      where a.environment = $1 and a.month = $2::date order by a.created_at`,
+    [env, monthDate(month)],
+  );
+  return r.rows.map((a) => ({
+    id: a.id, month: a.m, castId: a.cast_id, agencyId: a.agency_id, amount: Number(a.amount), kind: a.kind, reason: a.reason,
+    sourceMonth: a.sm, createdAt: iso(a.created_at) as string, createdByEmail: a.kind === "carry" ? null : (a.email ?? null),
+  }));
+}
+
+function coverageOf(events: RoyaltyEvent[]): PayoutMonthCoverage[] {
+  const out: PayoutMonthCoverage[] = (["apple", "google", "stripe"] as Provider[]).map((provider) => ({ provider, sales: 0, actual: 0 }));
+  for (const e of events) {
+    if (e.kind !== "sale") continue;
+    const c = out.find((x) => x.provider === e.provider);
+    if (!c) continue;
+    c.sales++;
+    if (e.feeSource === "actual") c.actual++;
+  }
+  return out.filter((c) => c.sales > 0);
+}
+
 export async function loadStatement(db: Db, env: BillingEnvironment, month: string, now = new Date()): Promise<RoyaltyStatement> {
-  const [ev, closing, first] = await Promise.all([
+  const [ev, closing, first, adjustments, issues] = await Promise.all([
     db.query("select e.*, to_char(e.natural_month, 'YYYY-MM') as nm from public.royalty_events($1, $2::date) e", [env, monthDate(month)]),
     db.query(
       `select c.closed_at, c.settings, u.email from public.royalty_closings c left join auth.users u on u.id = c.closed_by
@@ -77,23 +106,27 @@ export async function loadStatement(db: Db, env: BillingEnvironment, month: stri
       [env, monthDate(month)],
     ),
     db.query<{ m: string }>("select to_char(public.royalty_first_open_month($1), 'YYYY-MM') as m", [env]),
+    loadAdjustments(db, env, month),
+    loadPayoutIssues(db, env),
   ]);
   const events: RoyaltyEvent[] = ev.rows.map((e) => ({
     orderId: e.order_id, kind: e.kind, naturalMonth: e.nm, castId: e.cast_id, productId: e.product_id,
     provider: e.provider, contractId: e.contract_id, agencyId: e.agency_id,
-    gross: Number(e.gross), tax: Number(e.tax), fee: Number(e.fee), net: Number(e.net), base: Number(e.base),
+    gross: Number(e.gross), tax: Number(e.tax), fee: Number(e.fee), feeSource: e.fee_source, net: Number(e.net), base: Number(e.base),
     rateBps: e.rate_bps, royaltyBase: e.royalty_base, royaltyMonths: e.royalty_months,
     periodStart: iso(e.period_start), periodEnd: iso(e.period_end), inPeriod: e.in_period,
     royaltyE4: Number(e.royalty_e4), withholding: e.withholding, review: e.review,
   }));
   const closed = closing.rows[0];
   const settings = closed ? mapSettings(closed.settings) : await currentSettings(db);
-  const casts = buildRoyaltyRows(month, events, await names(db, events), settings);
+  const casts = buildRoyaltyRows(month, events, await names(db, events, adjustments), settings, adjustments);
   const firstOpenMonth = (first.rows[0] as { m: string }).m;
   const closeBlocked = closed ? "closed" : month !== firstOpenMonth ? "not_next" : addMonths(month, 1) > jstMonth(now) ? "not_ended" : null;
   return {
     month, environment: env, state: closed ? "closed" : "open", closedAt: iso(closed?.closed_at), closedByEmail: closed?.email ?? null,
     firstOpenMonth, closeBlocked, settings, casts, totals: sumTotals(casts),
+    canAdjust: !closed && month >= firstOpenMonth && month <= jstMonth(now),
+    coverage: coverageOf(events), payoutIssues: issues.filter((i) => !i.acknowledged).length,
   };
 }
 
@@ -128,20 +161,20 @@ export async function loadPayees(db: Db): Promise<AdminPayee[]> {
        select distinct on (c.cast_id) c.cast_id, c.agency_id, c.royalty_bps, c.royalty_months, c.royalty_base, c.withholding,
               (c.starts_at <= now() and (c.ends_at is null or c.ends_at > now())) as active
          from public.cast_contracts c where c.starts_at <= now() order by c.cast_id, c.starts_at desc)
-     select 'cast' as kind, c.id, c.name, c.slug, pc.contact_name, pc.contact_email, a.name as agency_name,
+     select 'cast' as kind, c.id, c.name, c.slug, pc.contact_name, pc.contact_email, a.id as agency_id, a.name as agency_name,
             k.royalty_bps, k.royalty_months, k.royalty_base, k.withholding, k.active, k.cast_id is not null as has_contract, '[]'::json as casts
        from public.casts c left join k on k.cast_id = c.id
        left join public.agencies a on a.id = k.agency_id
        left join public.cast_payment_contacts pc on pc.cast_id = c.id
      union all
-     select 'agency', a.id, a.name, null, a.contact_name, a.contact_email, null, null, null, 'net', false, false, false,
+     select 'agency', a.id, a.name, null, a.contact_name, a.contact_email, null, null, null, null, 'net', false, false, false,
             coalesce((select json_agg(json_build_object('id', c.id, 'name', c.name) order by c.name)
                         from k join public.casts c on c.id = k.cast_id where k.agency_id = a.id), '[]'::json)
        from public.agencies a`,
   );
   return r.rows.map((p) => ({
     kind: p.kind, id: p.id, name: p.name, slug: p.slug, contactName: p.contact_name, contactEmail: p.contact_email,
-    casts: p.casts, agencyName: p.agency_name,
+    casts: p.casts, agencyId: p.agency_id ?? null, agencyName: p.agency_name,
     contract: p.kind === "cast" && p.has_contract
       ? { rateBps: p.royalty_bps, royaltyMonths: p.royalty_months, royaltyBase: p.royalty_base, withholding: p.withholding, active: p.active }
       : null,

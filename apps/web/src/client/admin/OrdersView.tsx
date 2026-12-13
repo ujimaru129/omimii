@@ -312,6 +312,8 @@ function ReviewPanel({ o, canRevoke, onDone, toast }: { o: AdminOrderDetail; can
       ? "一部返金がありました。権利は自動では止めていません。"
       : /ownership/.test(o.reviewNote ?? "")
         ? "この取引は別のアカウントですでに使われています。自動では移していません。"
+        : /payout report refund/.test(o.reviewNote ?? "")
+          ? "支払レポートに返金があります（返金の通知は届いていません）。決済会社の管理画面で返金を確かめてください。"
         : /amount/.test(o.reviewNote ?? "")
           ? "支払額が作品の価格と一致しません。"
           : "自動では判断できない注文です。";
