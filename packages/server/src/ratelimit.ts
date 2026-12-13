@@ -15,6 +15,9 @@ export const LIMITS = {
   playlistWrite: { windowSeconds: 60, max: 60 },
   /** Opening a photobook signs a ticket per photo; reopening after the tickets expire stays far below this. */
   photobookOpen: { windowSeconds: 60, max: 30 },
+  /** Push token registration: once per app start / sign-in. */
+  pushRegister: { windowSeconds: 60, max: 20 },
+  notificationSettings: { windowSeconds: 60, max: 30 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
 } as const;

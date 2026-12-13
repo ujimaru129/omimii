@@ -1,12 +1,13 @@
 import Constants from "expo-constants";
-import { router } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { type ReactNode, useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { signOut, useAuth } from "../../src/auth";
 import { restorePurchases, storeAvailable, supportId } from "../../src/billing";
 import { Banner, formatBytes, Row, SwitchRow, TabHeader } from "../../src/components";
 import { useDownloads } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
+import { useNotificationSettings } from "../../src/notifications";
 import { usePrefs } from "../../src/prefs";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Button, s, Sub } from "../../src/ui";
@@ -22,6 +23,13 @@ export default function Me() {
   const { signedIn, email, ready, userId } = useAuth();
   const { prefs, setPref } = usePrefs();
   const downloads = useDownloads();
+  const notifications = useNotificationSettings();
+  const reloadNotifications = notifications.reload;
+  useFocusEffect(
+    useCallback(() => {
+      void reloadNotifications();
+    }, [reloadNotifications]),
+  );
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState<RestoreMsg | null>(null);
@@ -77,6 +85,17 @@ export default function Me() {
           {!storeAvailable ? <Sub>この環境ではストア決済を利用できません。</Sub> : null}
           {restoreMsg ? <Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner> : null}
           <Sub>別のApple ID / Googleアカウントで購入した作品は復元できません。</Sub>
+        </Section>
+      ) : null}
+
+      {signedIn && notifications.available ? (
+        <Section title="お知らせ">
+          <Row
+            label="お知らせ設定"
+            icon="notifications-outline"
+            detail={notifications.settings?.enabled ? `オン・おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}` : "オフ"}
+            onPress={() => router.push("/notifications")}
+          />
         </Section>
       ) : null}
 

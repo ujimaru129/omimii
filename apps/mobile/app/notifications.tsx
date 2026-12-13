@@ -1,0 +1,175 @@
+import type { NotificationSettings, NotificationSettingsUpdate } from "@mimii/domain";
+import { router, Stack, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Linking, Platform, ScrollView, Text, View } from "react-native";
+import { errorMessage } from "../src/hooks";
+import { Banner, Row, SwitchRow } from "../src/components";
+import {
+  deviceRegistered,
+  deviceTimeZone,
+  disablePushOnThisDevice,
+  enablePushOnThisDevice,
+  pushPermission,
+  type PushPermission,
+  useNotificationSettings,
+} from "../src/notifications";
+import { api } from "../src/api";
+import { useAuth } from "../src/auth";
+import { theme } from "../src/theme";
+import { Card, Chip, LoginPrompt, s, StateView, Sub } from "../src/ui";
+
+/**
+ * お知らせ設定 (Phase2 P2-3, ADR-0019). Notifications are off until the user turns them on here; the OS
+ * permission is asked at that moment, not before. おやすみ時間 always exists (SPEC「就寝時間の強制通知
+ * なし」): a release that comes out inside it is announced when it ends. Which casts notify is chosen per
+ * cast on 推し.
+ */
+const STARTS = ["20:00", "21:00", "22:00", "23:00", "00:00", "01:00"];
+const ENDS = ["05:00", "06:00", "07:00", "08:00", "09:00", "10:00"];
+const withValue = (list: string[], v: string) => (list.includes(v) ? list : [...list, v].sort());
+
+export default function NotificationSettingsScreen() {
+  const { signedIn, ready } = useAuth();
+  const { available, settings, setSettings, error, reload } = useNotificationSettings();
+  const [permission, setPermission] = useState<PushPermission | null>(null);
+  const [registered, setRegistered] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "info" | "warn"; text: string; openSettings?: boolean } | null>(null);
+
+  const refreshDevice = useCallback(async () => {
+    setPermission(await pushPermission());
+    setRegistered(await deviceRegistered());
+  }, []);
+  useEffect(() => {
+    void refreshDevice();
+  }, [refreshDevice]);
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+      void refreshDevice();
+    }, [reload, refreshDevice]),
+  );
+
+  if (!ready) return <StateView loading />;
+  if (!signedIn) {
+    return (
+      <View style={[s.screen, s.pad]}>
+        <Stack.Screen options={{ title: "お知らせ設定" }} />
+        <LoginPrompt message="ログインすると推しの新作のお知らせを設定できます。" onLogin={() => router.push("/login")} />
+      </View>
+    );
+  }
+  if (available === false) {
+    return (
+      <View style={[s.screen, s.pad]}>
+        <Stack.Screen options={{ title: "お知らせ設定" }} />
+        <Sub>新作のお知らせは準備中です。</Sub>
+      </View>
+    );
+  }
+  if (!settings) return <StateView loading={!error} error={error ? errorMessage(error) : null} onRetry={() => void reload()} />;
+
+  async function save(next: Partial<NotificationSettingsUpdate>, current: NotificationSettings) {
+    const body: NotificationSettingsUpdate = {
+      enabled: current.enabled,
+      quietStart: current.quietStart,
+      quietEnd: current.quietEnd,
+      showDetails: current.showDetails,
+      timeZone: deviceTimeZone(),
+      ...next,
+    };
+    setSettings({ ...current, ...body });
+    try {
+      setSettings(await api.saveNotificationSettings(body));
+    } catch (e) {
+      setSettings(current);
+      setMessage({ tone: "warn", text: errorMessage(e) });
+    }
+  }
+
+  async function toggle(on: boolean, current: NotificationSettings) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (on) {
+        const r = await enablePushOnThisDevice();
+        if (r === "denied") {
+          setMessage({ tone: "warn", text: "通知が許可されていません。端末の設定でこのアプリの通知を許可してから、もう一度オンにしてください。", openSettings: Platform.OS !== "web" });
+          return;
+        }
+        if (r === "unavailable") {
+          setMessage({ tone: "warn", text: "この端末ではお知らせを受け取れません（シミュレーターや通信できない状態では利用できません）。" });
+          return;
+        }
+        await save({ enabled: true }, current);
+        setMessage({ tone: "info", text: "お知らせをオンにしました。推しごとのお知らせは「推し」で選べます。" });
+      } else {
+        await save({ enabled: false }, current);
+        await disablePushOnThisDevice();
+      }
+    } catch (e) {
+      setMessage({ tone: "warn", text: errorMessage(e) });
+    } finally {
+      setBusy(false);
+      await refreshDevice();
+    }
+  }
+
+  const s0 = settings;
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={[s.pad, { gap: theme.space(2), paddingBottom: theme.space(6) }]}>
+      <Stack.Screen options={{ title: "お知らせ設定" }} />
+      <Card>
+        <SwitchRow
+          label="推しの新作のお知らせ"
+          detail="オンにすると端末の通知の許可を求めます"
+          value={s0.enabled && registered}
+          onChange={(v) => {
+            if (!busy) void toggle(v, s0);
+          }}
+        />
+        {s0.enabled && !registered ? <Banner tone="warn">この端末はまだ登録されていません。オンにし直すとこの端末にも届きます。</Banner> : null}
+        {s0.enabled && registered && permission === "denied" ? (
+          <Banner tone="warn">端末の設定で通知がオフになっています。届けるには端末の設定で許可してください。</Banner>
+        ) : null}
+        {message ? <Banner tone={message.tone}>{message.text}</Banner> : null}
+        {message?.openSettings ? <Row label="端末の設定を開く" icon="settings-outline" onPress={() => void Linking.openSettings()} /> : null}
+      </Card>
+
+      <View style={{ gap: theme.space(1) }}>
+        <Text style={[s.h2, { fontSize: 18 }]} accessibilityRole="header">おやすみ時間</Text>
+        <Sub>この時間はお知らせしません。この間に出た新作は、おやすみ時間が終わってからお知らせします。</Sub>
+        <Text style={s.sub} nativeID="quiet-start">開始</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }} accessibilityLabelledBy="quiet-start">
+          {withValue(STARTS, s0.quietStart).map((t) => (
+            <Chip key={t} label={t} a11yLabel={`開始 ${t}`} selected={s0.quietStart === t} onPress={() => void save({ quietStart: t }, s0)} />
+          ))}
+        </View>
+        <Text style={s.sub} nativeID="quiet-end">終了</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }} accessibilityLabelledBy="quiet-end">
+          {withValue(ENDS, s0.quietEnd).map((t) => (
+            <Chip key={t} label={t} a11yLabel={`終了 ${t}`} selected={s0.quietEnd === t} onPress={() => void save({ quietEnd: t }, s0)} />
+          ))}
+        </View>
+        <Sub>{`いまの設定：${s0.quietStart}〜${s0.quietEnd}（${s0.timeZone}）`}</Sub>
+      </View>
+
+      <Card>
+        <SwitchRow
+          label="通知に作品名を表示"
+          detail="オフのときは「フォロー中のキャストの新作が出ました」とだけ表示します（ロック画面にも出ます）"
+          value={s0.showDetails}
+          onChange={(v) => void save({ showDetails: v }, s0)}
+        />
+      </Card>
+
+      <Row
+        label="お知らせするキャスト"
+        detail={s0.notifyingCasts > 0 ? `${s0.notifyingCasts}人` : "まだありません。「推し」で選べます"}
+        icon="heart-outline"
+        onPress={() => router.push("/follows")}
+      />
+      <Sub>新作が続いたときは1回にまとめ、お知らせは1時間に1回までです。</Sub>
+    </ScrollView>
+  );
+}

@@ -50,6 +50,9 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    // Phase2 P2-3 push (ADR-0019). Push credentials (APNs key / FCM) are set up in EAS by the operator;
+    // until then getExpoPushTokenAsync fails and the settings screen says the device cannot receive.
+    ["expo-notifications", { defaultChannel: "new-releases" }],
     [
       "expo-audio",
       {
@@ -62,6 +65,8 @@ const config: ExpoConfig = {
   ],
   experiments: { typedRoutes: false },
   extra: {
+    // Expo push tokens are issued per EAS project (operator-setup §13). Not a secret.
+    ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
     brandName: brand,
     brandNameKana: process.env.BRAND_NAME_KANA ?? "オミミィ",
     tagline: process.env.BRAND_TAGLINE ?? "好きな声と、好きな時間を。",

@@ -48,6 +48,8 @@ export const OPS_THRESHOLDS = {
   jobStuckMinutes: 60,
   /** Account deletion is processed inline; a request left open this long failed somewhere. */
   deletionStuckMinutes: 60,
+  /** Notifications: the worker runs every 5 minutes; a due delivery waiting longer means it is not running. */
+  notifyBacklogMinutes: 30,
 } as const;
 
 export async function opsStatus(db: Db, env: BillingEnvironment): Promise<OpsStatus> {
@@ -64,8 +66,12 @@ export async function opsStatus(db: Db, env: BillingEnvironment): Promise<OpsSta
          (select count(*) from public.media_jobs where state = 'failed' and updated_at > now() - interval '7 days') as failed_jobs,
          (select count(*) from public.media_jobs where state = 'processing' and coalesce(locked_at, updated_at) < now() - make_interval(mins => $4)) as stuck_jobs,
          (select count(*) from public.account_deletions where state = 'failed'
-             or (state = 'requested' and requested_at < now() - make_interval(mins => $5))) as stuck_deletions`,
-      [env, t.inboxStuckMinutes, t.checkoutStaleMinutes, t.jobStuckMinutes, t.deletionStuckMinutes],
+             or (state = 'requested' and requested_at < now() - make_interval(mins => $5))) as stuck_deletions,
+         (select count(*) from public.notification_deliveries where state = 'queued'
+             and scheduled_at < now() - make_interval(mins => $6)) as notify_backlog,
+         (select count(*) from public.notification_deliveries where state in ('failed','unknown')
+             and updated_at > now() - interval '1 day') as notify_failed`,
+      [env, t.inboxStuckMinutes, t.checkoutStaleMinutes, t.jobStuckMinutes, t.deletionStuckMinutes, t.notifyBacklogMinutes],
     )
   ).rows[0] as Record<string, unknown>;
   const counts = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v ?? 0)]));
@@ -77,6 +83,8 @@ export async function opsStatus(db: Db, env: BillingEnvironment): Promise<OpsSta
     ["needs_review", "ticket", "要確認の注文があります"],
     ["stuck_jobs", "ticket", `音源の変換が ${t.jobStuckMinutes} 分以上止まっています（変換ワーカーを確認）`],
     ["failed_jobs", "ticket", "音源の変換に失敗したものがあります（7 日以内）"],
+    ["notify_backlog", "ticket", `新作のお知らせが ${t.notifyBacklogMinutes} 分以上送信されていません（通知 cron を確認）`],
+    ["notify_failed", "ticket", "新作のお知らせの送信に失敗したものがあります（24 時間以内）"],
   ];
   const alerts = rules.filter(([k]) => (counts[k] ?? 0) > 0).map(([code, severity, message]) => ({ code, severity, count: counts[code] ?? 0, message }));
   return { ok: !alerts.some((a) => a.severity === "page"), environment: env, alerts, counts };

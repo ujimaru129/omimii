@@ -5,13 +5,15 @@ import { FlatList, Pressable, Switch, Text, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { errorMessage, useAsync } from "../../src/hooks";
+import { useNotificationSettings } from "../../src/notifications";
 import { TabHeader } from "../../src/components";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
- * F01 推し: followed casts with a notify preference. Delivering notifications is Phase2 (SPEC 9);
- * the switch only stores the preference, and the label says so.
+ * F01 推し: followed casts with a per-cast notify switch. Notifications go out only when the account
+ * switch in お知らせ設定 is on as well (Phase2 P2-3, ADR-0019). While the server flag is off the
+ * switch only stores the preference, and the header says so.
  */
 export default function Follows() {
   const { signedIn, ready } = useAuth();
@@ -19,12 +21,15 @@ export default function Follows() {
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<FollowItem[] | null>(null);
   const list = items ?? data.data?.items ?? [];
+  const notifications = useNotificationSettings();
+  const reloadNotifications = notifications.reload;
 
   useFocusEffect(
     useCallback(() => {
       setItems(null);
       data.reload();
-    }, [data.reload]),
+      void reloadNotifications();
+    }, [data.reload, reloadNotifications]),
   );
 
   if (!ready) return <StateView loading />;
@@ -57,7 +62,17 @@ export default function Follows() {
       keyExtractor={(f) => f.castId}
       ListHeaderComponent={
         <TabHeader title="推し">
-          <Sub>新作のお知らせ配信は準備中です。設定だけ先に保存できます。</Sub>
+          {notifications.available === false ? (
+            <Sub>新作のお知らせ配信は準備中です。設定だけ先に保存できます。</Sub>
+          ) : notifications.available ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/notifications")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
+              <Sub>
+                {notifications.settings?.enabled
+                  ? `お知らせはオンです（おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}）。お知らせ設定を開く ›`
+                  : "お知らせはオフです。届けるには「お知らせ設定」でオンにしてください ›"}
+              </Sub>
+            </Pressable>
+          ) : null}
           {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
           <View style={{ height: theme.space(1) }} />
         </TabHeader>

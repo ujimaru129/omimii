@@ -5,10 +5,13 @@ import {
   type ApiDeps,
   type CatalogReadDeps,
   createDb,
+  createExpoPushSender,
   createJwtVerifier,
+  createLogPushSender,
   createRevenueCatRestVerifier,
   createStripeGateway,
   objectStoreFromEnv,
+  type PushSender,
 } from "@mimii/server";
 
 function required(name: string): string {
@@ -95,6 +98,7 @@ export function deps(): ApiDeps {
     processInline: true,
     playlistsEnabled: featureFlagsFromEnv(process.env).playlists,
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
+    notificationsEnabled: featureFlagsFromEnv(process.env).notifications,
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
@@ -106,4 +110,24 @@ export function deps(): ApiDeps {
     },
   };
   return cached;
+}
+
+/**
+ * Push sender for the notification worker (ADR-0019). `expo` = Expo push service (EXPO_ACCESS_TOKEN
+ * optional, server-only); `log` = development only, accepted nowhere near production. Unset = none:
+ * the worker then fails loudly while FEATURE_NOTIFICATIONS is on.
+ */
+export function pushSender(): PushSender | undefined {
+  const kind = process.env.PUSH_SENDER ?? "";
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  if (kind === "expo") {
+    const accessToken = process.env.EXPO_ACCESS_TOKEN;
+    return createExpoPushSender(accessToken ? { accessToken } : {});
+  }
+  if (kind === "log") {
+    if (parseAppEnv(process.env.APP_ENV) === "prod") throw new Error("PUSH_SENDER=log is not allowed in prod");
+    return createLogPushSender(log);
+  }
+  if (kind) throw new Error(`PUSH_SENDER must be expo|log, got ${JSON.stringify(kind)}`);
+  return undefined;
 }

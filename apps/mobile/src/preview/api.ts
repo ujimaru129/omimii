@@ -1,4 +1,4 @@
-import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
+import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
@@ -198,6 +198,33 @@ export const previewApi = {
     requireSession();
     return { status: "verified" as const, grantedTrackIds: [...owned()] };
   },
+  async notificationSettings(): Promise<NotificationSettings> {
+    await wait();
+    requireSession();
+    return notificationSettingsView();
+  },
+  async saveNotificationSettings(input: NotificationSettingsUpdate): Promise<NotificationSettings> {
+    await wait(200);
+    requireSession();
+    const body = NotificationSettingsUpdate.safeParse(input);
+    if (!body.success) bad(body.error);
+    previewState.notifications = { ...body.data };
+    return notificationSettingsView();
+  },
+  async registerPushDevice(token: string, platform: "ios" | "android") {
+    await wait(150);
+    requireSession();
+    const body = PushDeviceRegister.safeParse({ token, platform });
+    if (!body.success) bad(body.error);
+    previewState.pushTokens.add(token);
+    return { registered: true as const };
+  },
+  async unregisterPushDevice(token: string): Promise<undefined> {
+    await wait(100);
+    requireSession();
+    if (PushDeviceRemove.safeParse({ token }).success) previewState.pushTokens.delete(token);
+    return undefined;
+  },
   /** The preview catalog has no PREMIUM products: behave like a server with FEATURE_PHOTOBOOK_VIEWER off. */
   async photobooks(): Promise<PhotobookListResponse> {
     await wait();
@@ -267,3 +294,11 @@ export const previewApi = {
     return { deletionId: "preview" };
   },
 };
+
+function notificationSettingsView(): NotificationSettings {
+  return {
+    ...previewState.notifications,
+    devices: previewState.pushTokens.size,
+    notifyingCasts: [...previewState.follows.values()].filter(Boolean).length,
+  };
+}

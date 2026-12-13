@@ -10,6 +10,8 @@ import {
   FollowListResponse,
   LibraryResponse,
   MediaLicenseResponse,
+  NotificationSettings,
+  type NotificationSettingsUpdate,
   PhotobookDetail,
   PhotobookListResponse,
   type MediaPurpose,
@@ -94,6 +96,11 @@ const realApi = {
   photobooks: () => call("GET", "/v1/photobooks", undefined, PhotobookListResponse),
   photobook: (productId: string) => call("GET", `/v1/photobooks/${encodeURIComponent(productId)}`, undefined, PhotobookDetail),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
+  /** Phase2 new-release notifications (ADR-0019). 404 + reason feature_disabled while the server flag is off. */
+  notificationSettings: () => call("GET", "/v1/notifications/settings", undefined, NotificationSettings),
+  saveNotificationSettings: (body: NotificationSettingsUpdate) => call("PUT", "/v1/notifications/settings", body, NotificationSettings),
+  registerPushDevice: (token: string, platform: "ios" | "android") => call<{ registered: true }>("PUT", "/v1/push/devices", { token, platform }),
+  unregisterPushDevice: (token: string) => call<undefined>("DELETE", "/v1/push/devices", { token }),
 };
 
 /** Preview mode swaps in sample data (dev builds only, see preview/mode.ts). */

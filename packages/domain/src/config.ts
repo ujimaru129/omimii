@@ -52,6 +52,8 @@ export interface FeatureFlags {
   sleepShelf: boolean;
   /** Phase2 playlists (ADR-0016): the playlist API answers 404 `feature_disabled` while off. */
   playlists: boolean;
+  /** Phase2 new-release notifications (ADR-0019): push API 404 `feature_disabled`, nothing is sent. */
+  notifications: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -64,5 +66,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     externalPaymentLink: on("FEATURE_EXTERNAL_PAYMENT_LINK"),
     sleepShelf: on("FEATURE_SLEEP_SHELF"),
     playlists: on("FEATURE_PLAYLISTS"),
+    notifications: on("FEATURE_NOTIFICATIONS"),
   };
 }

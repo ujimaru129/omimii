@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
 import { DownloadsProvider } from "../src/downloads";
+import { useNotificationRuntime } from "../src/notifications";
 import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
 import { PrefsProvider } from "../src/prefs";
@@ -23,6 +24,12 @@ function PreviewBanner() {
   );
 }
 
+/** Inside AuthProvider: push token refresh on sign-in and routing of tapped notifications. */
+function NotificationRuntime() {
+  useNotificationRuntime();
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
@@ -32,6 +39,7 @@ export default function RootLayout() {
             <PlaylistsProvider>
             <PlayerProvider>
               <StatusBar style="light" />
+              <NotificationRuntime />
               <View style={{ flex: 1, backgroundColor: theme.bg }}>
               <PreviewBanner />
               <Stack
@@ -54,6 +62,7 @@ export default function RootLayout() {
                 <Stack.Screen name="playlists/[id]" options={{ title: "" }} />
                 <Stack.Screen name="photobooks/index" options={{ title: "写真集" }} />
                 <Stack.Screen name="photobooks/[id]" options={{ title: "" }} />
+                <Stack.Screen name="notifications" options={{ title: "お知らせ設定" }} />
                 <Stack.Screen name="account/delete" options={{ title: "退会" }} />
                 <Stack.Screen name="legal/[doc]" options={{ title: "" }} />
                 <Stack.Screen name="poc" options={{ title: "Phase0 PoC" }} />

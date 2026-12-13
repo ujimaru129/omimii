@@ -115,3 +115,13 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **写真の確認**：契約済みの素材だけを登録する。露出度の高い写真は審査の前に別途確認（store-checklist、verification.md C28）。写真の説明文（読み上げ用）は全写真に必須
 - [ ] **R2**：マスター（`photo-masters/`）と閲覧用（`photos/`）は private バケット、見本（`artwork/photobooks/`）だけが public バケットに置かれる。バケットの設定変更は不要
 - [ ] 実機での確認（verification.md C27）が済んでから `FEATURE_PHOTOBOOK_VIEWER=true` にする。価格（2,480〜4,400 円、B3）は各ストアで先に作る
+
+## 13. 推しの新作のお知らせ（Phase2 P2-3、ADR-0019）
+お知らせは `FEATURE_NOTIFICATIONS=true`（値は `true` のときだけ有効）にするまで、アプリに入口が出ず、何も送らない。OFF の間に公開した作品は、後で ON にしても送らない。
+- [ ] **migration**：`20261222000100_notifications.sql` を適用
+- [ ] **Expo / EAS**：EAS のプロジェクトを作り、その ID をアプリのビルド時の環境変数 `EAS_PROJECT_ID` に入れる（秘密ではない）。iOS は APNs のキー、Android は FCM（Firebase）のサービスアカウントを EAS の認証情報に登録する（`eas credentials`）。これが無いと端末はトークンを取れず、設定画面に「この端末ではお知らせを受け取れません」と出る
+- [ ] **サーバーの環境変数**：`PUSH_SENDER=expo`、`EXPO_ACCESS_TOKEN`（Expo のアクセストークン。**サーバーのみ**、`EXPO_PUBLIC_*` に入れない。Expo 側で「強化セキュリティ」を有効にすると必須）。`PUSH_SENDER=log` は開発用で、本番では起動を拒否する
+- [ ] **cron**：`POST https://<api>/api/internal/notifications-run` を **5 分ごと**、`Authorization: Bearer <CRON_SECRET>` 付きで呼ぶ。フラグ OFF の間も呼んでよい（送らずに記録だけ片付ける）
+- [ ] **監視**：ops-status の `notify_backlog`（cron が止まっている）・`notify_failed`（送信の失敗）は ticket。対応は `docs/runbook.md`
+- [ ] **プライバシー**：プライバシーポリシーに、お知らせの送信に Expo・Apple・Google を使うこと、作品名を出す設定のときは作品名・キャスト名が通ることを追記（B25）。ストアの申告は store-checklist の下書きを確認（B24）
+- [ ] 実機での送受信の確認（verification.md C29）が済んでから `FEATURE_NOTIFICATIONS=true` にする

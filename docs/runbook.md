@@ -20,6 +20,8 @@ ADR-0014。監視の設定と通知先は運営者が用意する（operator-set
 | `stale_checkouts` | ticket | Web の決済が 1 時間以上確定しない | 多くは決済画面の放置で、照合 cron が期限切れとして閉じる。増え続けるなら Stripe の状態と webhook の設定を確認 |
 | `needs_review` | ticket | 一部返金・所有者の衝突など | 管理画面「注文・返金」の要確認から判断（ADR-0012） |
 | `stuck_jobs` / `failed_jobs` | ticket | 音源の変換が止まった／失敗した | 変換ワーカーが動いているか、元の音源の形式（48kHz / 24bit / ステレオ）を確認し、管理画面から再アップロード |
+| `notify_backlog` | ticket | 新作のお知らせが時刻を 30 分過ぎても送られていない | cron（notifications-run）が 5 分ごとに動いているか、その応答（`PUSH_SENDER` 未設定は 500）を確認（ADR-0019） |
+| `notify_failed` | ticket | お知らせの送信に失敗した／結果が不明（24 時間以内） | ログの `push send failed`・`push receipt error` を確認。Expo のアクセストークン・APNs / FCM の認証情報の期限切れが多い。不明（`worker_lost`）は再送しない仕様 |
 
 ## 障害時の表示
 - アプリ・Web は通信を 20 秒で打ち切り、再試行を案内する。決済の確認中は「決済を確認しています」と案内し、反映は照合 cron が後から行う（ADR-0012）。

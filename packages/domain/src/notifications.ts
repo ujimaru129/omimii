@@ -1,0 +1,98 @@
+import { z } from "zod";
+
+/**
+ * New-release notifications (Phase2 P2-3, ADR-0019).
+ *
+ * Opt-in twice: the account-wide switch (`enabled`, off by default) AND the per-cast 推し switch
+ * (`follows.notify`, off by default). Quiet hours always exist (SPEC「就寝時間の強制通知なし」): a
+ * notification due inside them waits until they end. A burst of releases is grouped into one push
+ * per user, and a user gets at most one push per `NOTIFY_MIN_INTERVAL_MINUTES`.
+ * Push goes through Expo's push service to APNs / FCM; real delivery is unverified (verification C29).
+ */
+export const PUSH_DEVICES_MAX = 10;
+/** A release older than this when it could first be sent is not "new" any more: never sent. */
+export const NOTIFY_WINDOW_HOURS = 48;
+export const NOTIFY_MIN_INTERVAL_MINUTES = 60;
+export const NOTIFY_MAX_ATTEMPTS = 3;
+export const NOTIFY_DEFAULT_QUIET = { start: "22:00", end: "08:00" } as const;
+export const NOTIFY_DEFAULT_TIME_ZONE = "Asia/Tokyo";
+/** Android notification channel the app creates; the server sets it on every message. */
+export const NOTIFY_ANDROID_CHANNEL = "new-releases";
+
+/** Expo push token as returned by `getExpoPushTokenAsync` (the DB has the same check). */
+export const PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
+export const PushToken = z.string().regex(PUSH_TOKEN_PATTERN, "not an Expo push token");
+
+export const PushDeviceRegister = z.object({ token: PushToken, platform: z.enum(["ios", "android"]) }).strict();
+export type PushDeviceRegister = z.infer<typeof PushDeviceRegister>;
+export const PushDeviceRemove = z.object({ token: PushToken }).strict();
+export type PushDeviceRemove = z.infer<typeof PushDeviceRemove>;
+
+/** "HH:MM" on a 15-minute grid: the settings screen offers whole quarters only. */
+export const QuietTime = z.string().regex(/^([01]\d|2[0-3]):(00|15|30|45)$/, "HH:MM in 15-minute steps");
+/** IANA zone name; the server also checks it against the database's zone list. */
+export const TimeZoneName = z.string().min(1).max(64).regex(/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/);
+
+export const NotificationSettingsUpdate = z
+  .object({
+    enabled: z.boolean(),
+    quietStart: QuietTime,
+    quietEnd: QuietTime,
+    timeZone: TimeZoneName,
+    /** Off: the lock screen says only that a followed cast released something (no cast name, no title). */
+    showDetails: z.boolean(),
+  })
+  .strict()
+  .refine((s) => s.quietStart !== s.quietEnd, { message: "quiet hours cannot be empty", path: ["quietEnd"] });
+export type NotificationSettingsUpdate = z.infer<typeof NotificationSettingsUpdate>;
+
+export const NotificationSettings = z.object({
+  enabled: z.boolean(),
+  quietStart: QuietTime,
+  quietEnd: QuietTime,
+  timeZone: z.string(),
+  showDetails: z.boolean(),
+  /** Active push devices of this account. 0 while enabled means nothing can be delivered. */
+  devices: z.int().nonnegative(),
+  /** Casts followed with notify on. */
+  notifyingCasts: z.int().nonnegative(),
+});
+export type NotificationSettings = z.infer<typeof NotificationSettings>;
+
+export interface NewReleaseItem {
+  productId: string;
+  title: string;
+  castName: string;
+}
+
+export interface NotificationContent {
+  title: string;
+  body: string;
+  /** In-app route the notification opens; the app checks it against `isNotificationRoute`. */
+  url: string;
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * One push for everything due for a user. Without `showDetails` nothing on the lock screen (or in
+ * the payload that passes Expo / APNs / FCM) names the cast or the work.
+ */
+export function newReleaseContent(items: NewReleaseItem[], showDetails: boolean): NotificationContent {
+  const first = items[0];
+  if (!first) throw new Error("no items");
+  const one = items.length === 1;
+  const url = one ? `/product/${first.productId}` : "/follows";
+  if (!showDetails) {
+    return { title: "新作のお知らせ", body: one ? "フォロー中のキャストの新作が出ました" : `フォロー中のキャストの新作が${items.length}件出ました`, url };
+  }
+  if (one) return { title: clip(`${first.castName}の新作`, 60), body: clip(first.title, 120), url };
+  return { title: "新作のお知らせ", body: clip(`${first.castName}「${first.title}」ほか${items.length - 1}件`, 120), url };
+}
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const ROUTE = new RegExp(`^(/product/${UUID}|/follows)$`);
+/** Only routes the server produces; anything else in a notification payload is ignored. */
+export function isNotificationRoute(url: unknown): url is string {
+  return typeof url === "string" && ROUTE.test(url);
+}

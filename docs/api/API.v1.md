@@ -39,6 +39,10 @@
 | POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
 | GET /v1/photobooks | 認証必須。Phase2 写真集（ADR-0018、`FEATURE_PHOTOBOOK_VIEWER`。OFF の間はすべての photobooks API が 404 `reason: feature_disabled`）。この課金環境で閲覧できる写真集（支払い済み・一部返金で権利あり）。`{items: [{productId, slug, title, cast, photoCount, coverUrl, purchasedAt}]}` |
 | GET /v1/photobooks/:productId | 認証必須。写真の一覧とチケット：`{productId, slug, title, cast, photos: [{id, position, width, height, alt, available, view, thumb}], expiresAt}`。`view` / `thumb` は `{url, stream:{url, headers:{authorization}}}`（`stream` を優先、チケットは 5 分）。掲載停止の写真は `available: false`・`view` / `thumb` は null・`alt` は「掲載を終了した写真」。未所有・返金済み・存在しない ID・不正な ID はすべて 403。30 回／分を超えると 429 |
+| GET /v1/notifications/settings | 認証必須。Phase2 推しの新作のお知らせ（ADR-0019、`FEATURE_NOTIFICATIONS`。OFF の間は settings・push の API が 404 `reason: feature_disabled`）。`{enabled, quietStart, quietEnd, timeZone, showDetails, devices, notifyingCasts}`。未保存なら既定（オフ、22:00〜08:00、Asia/Tokyo、作品名を出さない） |
+| PUT /v1/notifications/settings | `{enabled, quietStart, quietEnd, timeZone, showDetails}` の置き換え（すべて必須、未知のキーは 400）。時刻は `HH:MM` の 15 分単位、開始と終了は別（おやすみ時間は必ずある）。`timeZone` は IANA 名（DB の一覧にないものは 400）。オフにすると送信待ちを取り消す。30 回／分 |
+| PUT /v1/push/devices | `{token: "ExponentPushToken[...]", platform: ios\|android}` → `{registered: true}`。同じトークンが別のアカウントにあれば移す。1 アカウント 10 台まで（古いものから消す）。20 回／分 |
+| DELETE /v1/push/devices | `{token}`。自分のトークンだけを外す。常に 204 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
@@ -134,6 +138,7 @@
 |---|---|
 | GET /api/health | 認証なし（外形監視用、ADR-0014）。`{ok, checks: {database: {ok, ms}}}`、異常時 503。版数・ホスト・エラー文は返さない |
 | GET /api/internal/ops-status | `Authorization: Bearer <CRON_SECRET>`。`{ok, environment, alerts: [{code, severity: page\|ticket, count, message}], counts}`。`page` があれば 503。対応は `docs/runbook.md` |
+| POST /api/internal/notifications-run | `Authorization: Bearer <CRON_SECRET>`。5 分ごと（ADR-0019）。新作の配信先作成 → 時刻になったものを利用者ごとに 1 通にまとめて送信 → Expo の受領確認 → 古い履歴の削除。`{enabled, fannedOut, users, sent, retried, failed, devicesDisabled, receiptsChecked}`。フラグ OFF なら送らずに `enabled: false`。フラグ ON で `PUSH_SENDER` 未設定なら 500 |
 | POST /api/internal/billing-drain | `Authorization: Bearer <CRON_SECRET>`。毎分。受信箱の再処理（50 件）と照合（`reconcileBilling`：10 分以上動きのない Stripe 注文を Session から読み直し、支払い済みは付与・期限切れは閉じる。セッションのない注文は 24 時間で閉じる。再確認の依頼を実行）。`{drain, reconcile}`。停止した通知・エラーがあればログに `billing needs attention` |
 
 ## 未実装（Phase1）

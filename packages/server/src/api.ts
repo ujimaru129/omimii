@@ -37,6 +37,8 @@ export interface ApiDeps extends BillingDeps {
   playlistsEnabled?: boolean;
   /** Phase2 premium photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018). Off unless set. */
   photobookEnabled?: boolean;
+  /** Phase2 new-release notifications (FEATURE_NOTIFICATIONS, ADR-0019). Off unless set. */
+  notificationsEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
