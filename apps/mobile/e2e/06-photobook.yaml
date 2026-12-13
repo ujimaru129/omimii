@@ -1,0 +1,23 @@
+# Phase2 写真集（ADR-0018、FEATURE_PHOTOBOOK_VIEWER=true のサーバー）。PREMIUM を sandbox で購入済みのアカウント。未実行（README.md）
+# 実機で確認すること（verification.md C27）：スワイプ、VoiceOver / TalkBack の「n枚目（全N枚）」、5 分以上開いたままの表示、機内モード
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: "ライブラリ"
+- tapOn:
+    text: "写真集、.*"
+- tapOn:
+    text: ".*、.*、\\d+枚"
+    index: 0
+- assertVisible:
+    text: "1枚目.*"
+- tapOn: "次の写真"
+- assertVisible:
+    text: "2枚目.*"
+- tapOn: "前の写真"
+- assertVisible:
+    text: "1枚目.*"
+- swipe:
+    direction: LEFT
+- assertVisible:
+    text: "2枚目.*"

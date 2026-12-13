@@ -1014,8 +1014,8 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         try {
           if (!deps.longFormEnabled || !deps.photobookEnabled) {
             const k = await db.query<{ kind: string }>("select kind from public.products where id = $1", [id]);
-            if (k.rows[0]?.kind === "sleep" && !deps.longFormEnabled) throw new AppError("conflict", "publish_blocked: sleep_not_enabled");
-            if (k.rows[0]?.kind === "premium" && !deps.photobookEnabled) throw new AppError("conflict", "publish_blocked: photobook_not_enabled");
+            if (k.rows[0]?.kind === "sleep" && !deps.longFormEnabled) throw new AppError("conflict", "publish_blocked: sleep_not_enabled", undefined, "publish_blocked");
+            if (k.rows[0]?.kind === "premium" && !deps.photobookEnabled) throw new AppError("conflict", "publish_blocked: photobook_not_enabled", undefined, "publish_blocked");
           }
           const r = await db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4,$5) as v", [
             user.id, id, b.expectedVersion, deps.environment, deps.requireDualApproval ?? true,

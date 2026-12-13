@@ -254,6 +254,12 @@ export function checkout(deps: ApiDeps): Handler {
     const user = await requireUser(req, deps.verifyJwt);
     const body = await readJson(req, CheckoutRequest);
     await rateLimit(deps.db, "checkout", user.id);
+    // A PREMIUM product is not sold while FEATURE_PHOTOBOOK_VIEWER is off: its page is hidden and the
+    // photobook could not be opened, so the buyer would pay for something they cannot use.
+    if (!deps.photobookEnabled) {
+      const k = await deps.db.query<{ kind: string }>("select kind from public.products where id = $1", [body.productId]);
+      if (k.rows[0]?.kind === "premium") throw new AppError("conflict", "not_for_sale: photobooks are not enabled", undefined, "not_for_sale");
+    }
     const r = await deps.db.query<{ order_id: string; reused: boolean; sku_external_id: string; amount_minor: string }>(
       "select * from public.create_checkout_order($1,$2,$3,$4)",
       [user.id, body.productId, body.idempotencyKey, deps.environment],

@@ -1,0 +1,20 @@
+# Phase2 長尺（睡眠）作品（ADR-0015）。180 分の作品を購入済みのアカウント。未実行（README.md）
+# 実機で確認すること（verification.md C23）：背景再生・ロック画面の操作、スリープタイマーでの停止
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: "ライブラリ"
+- tapOn:
+    text: ".*1時間.*|.*2時間.*|.*3時間.*"
+    index: 0
+- tapOn:
+    text: ".*プレイヤーを開く.*"
+- assertVisible: "チャプター"
+- assertVisible:
+    text: "現在のチャプター：.*"
+- tapOn:
+    text: ".*タイマーを設定"
+- tapOn: "90分"
+- assertVisible:
+    text: ".*で停止.*|.*タイマー作動中.*"
+- tapOn: "タイマーを解除"

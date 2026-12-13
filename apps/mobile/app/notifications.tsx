@@ -69,7 +69,8 @@ export default function NotificationSettingsScreen() {
   }
   if (!settings) return <StateView loading={!error} error={error ? errorMessage(error) : null} onRetry={() => void reload()} />;
 
-  async function save(next: Partial<NotificationSettingsUpdate>, current: NotificationSettings) {
+  /** Saves and reports whether the server accepted it (on failure the screen shows why and reverts). */
+  async function save(next: Partial<NotificationSettingsUpdate>, current: NotificationSettings): Promise<boolean> {
     const body: NotificationSettingsUpdate = {
       enabled: current.enabled,
       quietStart: current.quietStart,
@@ -81,9 +82,11 @@ export default function NotificationSettingsScreen() {
     setSettings({ ...current, ...body });
     try {
       setSettings(await api.saveNotificationSettings(body));
+      return true;
     } catch (e) {
       setSettings(current);
-      setMessage({ tone: "warn", text: errorMessage(e) });
+      setMessage({ tone: "warn", text: `保存できませんでした。${errorMessage(e)}` });
+      return false;
     }
   }
 
@@ -101,10 +104,11 @@ export default function NotificationSettingsScreen() {
           setMessage({ tone: "warn", text: "この端末ではお知らせを受け取れません（シミュレーターや通信できない状態では利用できません）。" });
           return;
         }
-        await save({ enabled: true }, current);
+        if (!(await save({ enabled: true }, current))) return;
         setMessage({ tone: "info", text: "お知らせをオンにしました。推しごとのお知らせは「推し」で選べます。" });
       } else {
-        await save({ enabled: false }, current);
+        // Keep this device registered if the server still has notifications on (the save failed).
+        if (!(await save({ enabled: false }, current))) return;
         await disablePushOnThisDevice();
       }
     } catch (e) {

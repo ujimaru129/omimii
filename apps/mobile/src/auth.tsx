@@ -115,6 +115,7 @@ export async function signOut(): Promise<void> {
     previewState.grants.clear();
     previewState.follows.clear();
     previewState.progress.clear();
+    previewState.playlists.clear();
     previewState.notifications = { ...previewState.notifications, enabled: false };
     previewState.pushTokens.clear();
     emitPreview();

@@ -258,7 +258,9 @@ export function parseGooglePlayEarnings(text: string): ParsedPayoutReport {
     const amount = parseAmount100(cell("Amount (Merchant Currency)"), at);
     const day = parseReportDate(cell("Transaction Date"), at);
     dates.push(day);
-    const key = `${t.kind}:${ref}`;
+    // One line per order, kind and day (ADR-0017 §4): a later refund of the same order in an
+    // overlapping file must not be folded into an earlier line that was already imported.
+    const key = `${t.kind}:${ref}:${day}`;
     const g = groups.get(key) ?? { kind: t.kind, ref, sku: cell("Product id") || cell("Sku Id") || null, gross: 0, fee: 0, tax: 0, day };
     if (t.part === "gross") g.gross += amount;
     else if (t.part === "fee") g.fee -= amount;

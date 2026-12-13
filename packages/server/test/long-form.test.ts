@@ -164,6 +164,7 @@ describe("chapters through the CMS and the public API", () => {
     const denied = await off("POST", `products/${product}/publish`, ed1, { expectedVersion: 1 });
     expect(denied.status).toBe(409);
     expect(denied.body.error.message).toMatch(/sleep_not_enabled/);
+    expect(denied.body.error.reason).toBe("publish_blocked");
     const audited = await db.query("select count(*)::int as n from audit_logs where actor = $1 and action = 'product.publish' and outcome = 'denied'", [ed1]);
     expect(audited.rows[0].n).toBe(1);
     // the flag does not affect other kinds

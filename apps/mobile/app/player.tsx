@@ -98,7 +98,12 @@ export default function PlayerScreen() {
             maximumTrackTintColor="rgba(255,255,255,0.28)"
             thumbTintColor={theme.text}
             accessibilityLabel="再生位置"
-            accessibilityValue={{ text: `${formatClock(pos)}、全体${formatClock(dur)}` }}
+            accessibilityValue={{ min: 0, max: Math.round(dur), now: Math.round(pos), text: `${formatClock(pos)}、全体${formatClock(dur)}` }}
+            // react-native-web reads the aria-* props, not accessibilityValue.
+            aria-valuemin={0}
+            aria-valuemax={Math.round(dur)}
+            aria-valuenow={Math.round(pos)}
+            aria-valuetext={`${formatClock(pos)}、全体${formatClock(dur)}`}
             accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
             onAccessibilityAction={(e) => p.skip(e.nativeEvent.actionName === "increment" ? 15 : -15)}
           />

@@ -16,6 +16,7 @@ SPEC §2 の PREMIUM は「写真集＋ボイス」（2,480〜4,400 円、Phase2
 OFF の間は：
 - PREMIUM の作品はカタログ・キャストページ・作品 API に出ない（作品ページも 404）。
 - 写真集 API（`/v1/photobooks*`）は 404 `reason: feature_disabled`。アプリ・Web の入口も隠れる。
+- Web の購入（`POST /v1/checkout`）も PREMIUM は 409 `reason: not_for_sale` で断り、注文を作らない。作品ページが無いので通常は届かないが、API を直接呼んでも売らない（Phase2 のまとめで追加）。アプリ内課金は、ストアに PREMIUM の商品を作るのが ON にする時なので、それまでは買えない（phase2-enable.md）。
 - 管理画面では PREMIUM を作成・編集できるが、公開条件に「写真集の販売が有効になっていない（`photobook_not_enabled`）」が出て公開できない（サーバーが拒否する）。
 
 ### 3. 写真は private、購入者にはチケットで渡す

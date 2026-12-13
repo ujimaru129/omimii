@@ -142,12 +142,19 @@ export interface PushMessage {
   data: { url: string };
 }
 /** Expo push ticket: `ok` means Expo accepted it, not that the device showed it (receipts say more). */
-export type PushTicket = { status: "ok"; id: string } | { status: "error"; error?: string | undefined; message?: string | undefined };
+export type PushTicket =
+  | { status: "ok"; id: string }
+  | { status: "error"; error?: string | undefined; message?: string | undefined }
+  /** Never handed to the push service (its batch failed or was not attempted): safe to retry. */
+  | { status: "unsent" };
 export type PushReceipt = { status: "ok" } | { status: "error"; error?: string | undefined };
 
 export interface PushSender {
   readonly name: "expo" | "log";
-  /** Returns one ticket per message, in order. Throws when the whole request failed (retry later). */
+  /**
+   * Returns one ticket per message, in order. A batch that failed (and every batch after it) comes back
+   * as `unsent`, so messages that were already accepted are never sent twice (ADR-0019 §5.3).
+   */
   send(messages: PushMessage[]): Promise<PushTicket[]>;
   receipts(ids: string[]): Promise<Record<string, PushReceipt>>;
 }
@@ -159,7 +166,13 @@ const EXPO_BATCH = 100;
  * token is optional on Expo's side ("enhanced security" makes it required); we always send it when
  * configured. UNVERIFIED against the real service (verification C29).
  */
-export function createExpoPushSender(opts: { accessToken?: string; baseUrl?: string; fetchImpl?: typeof fetch; timeoutMs?: number }): PushSender {
+export function createExpoPushSender(opts: {
+  accessToken?: string;
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  log?: (msg: string, f: Record<string, unknown>) => void;
+}): PushSender {
   const base = opts.baseUrl ?? "https://exp.host/--/api/v2/push";
   const f = opts.fetchImpl ?? fetch;
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
@@ -176,8 +189,16 @@ export function createExpoPushSender(opts: { accessToken?: string; baseUrl?: str
       const tickets: PushTicket[] = [];
       for (let i = 0; i < messages.length; i += EXPO_BATCH) {
         const batch = messages.slice(i, i + EXPO_BATCH).map((m) => ({ ...m, channelId: NOTIFY_ANDROID_CHANNEL, priority: "default" }));
-        const data = (await post("send", batch)) as { status?: string; id?: string; message?: string; details?: { error?: string } }[];
-        if (!Array.isArray(data) || data.length !== batch.length) throw new Error("expo push send: unexpected response");
+        let data: { status?: string; id?: string; message?: string; details?: { error?: string } }[];
+        try {
+          data = (await post("send", batch)) as typeof data;
+          if (!Array.isArray(data) || data.length !== batch.length) throw new Error("expo push send: unexpected response");
+        } catch (err) {
+          // Stop here: the service is failing. This batch and the rest are retried by the next run.
+          opts.log?.("push batch failed", { error: err instanceof Error ? err.message : String(err), unsent: messages.length - i });
+          while (tickets.length < messages.length) tickets.push({ status: "unsent" });
+          return tickets;
+        }
         for (const t of data) {
           tickets.push(t.status === "ok" && typeof t.id === "string" ? { status: "ok", id: t.id } : { status: "error", error: t.details?.error, message: t.message });
         }
@@ -213,6 +234,11 @@ export function createLogPushSender(log?: (msg: string, f: Record<string, unknow
 export interface NotificationRunDeps {
   db: Db;
   notificationsEnabled?: boolean;
+  /**
+   * FEATURE_PHOTOBOOK_VIEWER. While off, PREMIUM products are hidden everywhere (404), so their
+   * releases are not announced either: a notification must never open a page that does not exist.
+   */
+  photobookEnabled?: boolean;
   pushSender?: PushSender;
   log?: (msg: string, f: Record<string, unknown>) => void;
 }
@@ -250,12 +276,28 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
   const { db } = deps;
   if (!deps.notificationsEnabled) {
     // While off, releases are not "saved up" for later: enabling the feature never sends old news.
+    // Deliveries already queued (e.g. waiting for quiet hours to end) are cancelled for the same reason.
     await db.query("update public.notification_events set state = 'skipped', reason = 'feature_disabled', processed_at = $1 where state = 'pending'", [now]);
+    await db.query("update public.notification_deliveries set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
+    await prune(db, now);
     return result;
   }
   // On but not configured is an operator error, not "nothing to send": fail loudly (cron alerts).
   if (!deps.pushSender) throw new Error("notifications are on but no push sender is configured (PUSH_SENDER)");
   const sender = deps.pushSender;
+  if (!deps.photobookEnabled) {
+    await db.query(
+      `update public.notification_events e set state = 'skipped', reason = 'kind_hidden', processed_at = $1
+         from public.products p where p.id = e.product_id and e.state = 'pending' and p.kind = 'premium'`,
+      [now],
+    );
+    await db.query(
+      `update public.notification_deliveries d set state = 'cancelled', reason = 'kind_hidden', updated_at = $1
+         from public.notification_events e join public.products p on p.id = e.product_id
+        where e.id = d.event_id and d.state = 'queued' and p.kind = 'premium'`,
+      [now],
+    );
+  }
   result.fannedOut = Number((await db.query<{ n: number }>("select public.notifications_fanout($1, $2) as n", [now, NOTIFY_WINDOW_HOURS])).rows[0]?.n ?? 0);
 
   const claimed = (await db.query<ClaimRow>("select * from public.notifications_claim($1, $2, $3)", [now, opts.users ?? 500, NOTIFY_WINDOW_HOURS])).rows;
@@ -281,25 +323,27 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
       }
     }
 
-    let tickets: PushTicket[] | null = null;
+    let tickets: PushTicket[];
     try {
       tickets = messages.length > 0 ? await sender.send(messages) : [];
     } catch (err) {
+      // A sender that throws handed nothing over (by contract): everything is retried.
       deps.log?.("push send failed", { error: err instanceof Error ? err.message : String(err), messages: messages.length });
+      tickets = messages.map(() => ({ status: "unsent" as const }));
     }
 
     const okUsers = new Set<string>();
+    const unsentUsers = new Set<string>();
     const deadDevices: string[] = [];
-    if (tickets) {
-      for (const [i, t] of tickets.entries()) {
-        const target = targets[i];
-        if (!target) continue;
-        if (t.status === "ok") {
-          okUsers.add(target.userId);
-          await db.query("insert into public.push_tickets(id, device_id, created_at) values ($1, $2, $3) on conflict (id) do nothing", [t.id, target.deviceId, now]);
-        } else if (t.error && DEAD_TOKEN.has(t.error)) {
-          deadDevices.push(target.deviceId);
-        }
+    for (const [i, target] of targets.entries()) {
+      const t = tickets[i] ?? { status: "unsent" as const };
+      if (t.status === "ok") {
+        okUsers.add(target.userId);
+        await db.query("insert into public.push_tickets(id, device_id, created_at) values ($1, $2, $3) on conflict (id) do nothing", [t.id, target.deviceId, now]);
+      } else if (t.status === "unsent") {
+        unsentUsers.add(target.userId);
+      } else if (t.error && DEAD_TOKEN.has(t.error)) {
+        deadDevices.push(target.deviceId);
       }
     }
     if (deadDevices.length > 0) {
@@ -315,8 +359,8 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
         result.sent += ids.length;
         continue;
       }
-      // Not accepted for any device. A whole-request failure is retried with backoff; a user with no
-      // usable device left fails now (they get nothing until they register again).
+      // Not accepted for any device. A user with a message that never reached the service is retried
+      // with backoff; one with no usable device left fails now (nothing until they register again).
       const hasDevice = devices.some((d) => d.user_id === userId && !deadDevices.includes(d.id));
       const r = await db.query<{ state: string }>(
         `update public.notification_deliveries
@@ -324,7 +368,7 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
                 reason = case when $3 and attempts < $4 then 'retry' else $5 end,
                 scheduled_at = $2::timestamptz + make_interval(mins => 5 * attempts), updated_at = $2
           where id = any($1) returning state`,
-        [ids, now, tickets === null && hasDevice, NOTIFY_MAX_ATTEMPTS, hasDevice ? "rejected" : "no_device"],
+        [ids, now, unsentUsers.has(userId) && hasDevice, NOTIFY_MAX_ATTEMPTS, hasDevice ? "rejected" : "no_device"],
       );
       for (const row of r.rows) {
         if (row.state === "queued") result.retried++;
@@ -334,10 +378,14 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
   }
 
   result.receiptsChecked = await checkReceipts(deps, sender, now, result);
-  // Retention: delivery history is kept 90 days (support questions), then deleted.
+  await prune(db, now);
+  return result;
+}
+
+/** Retention: delivery history is kept 90 days (support questions), then deleted. */
+async function prune(db: Db, now: Date): Promise<void> {
   await db.query("delete from public.notification_deliveries where created_at < $1::timestamptz - interval '90 days'", [now]);
   await db.query("delete from public.notification_events where created_at < $1::timestamptz - interval '90 days' and state <> 'pending'", [now]);
-  return result;
 }
 
 /** Expo publishes receipts within ~15 minutes and keeps them about a day. */

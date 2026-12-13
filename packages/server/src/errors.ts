@@ -48,7 +48,10 @@ export function fromDbError(err: unknown): AppError | null {
   const [prefix] = e.message.split(":", 1);
   const code = prefix ? DB_CODE_MAP[prefix.trim()] : undefined;
   if (!code) return null;
-  const reason = ErrorReason.safeParse(prefix?.trim());
+  // The reason is the prefix (`month_closed: …`) or, for a generic conflict, its first word
+  // (`conflict: nothing_to_flag (…)`), when that is a documented ErrorReason.
+  const word = prefix?.trim() === "conflict" ? /^conflict:\s*([a-z_]+)/.exec(e.message)?.[1] : prefix?.trim();
+  const reason = ErrorReason.safeParse(word);
   return new AppError(code, e.message, undefined, reason.success ? reason.data : undefined);
 }
 

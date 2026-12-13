@@ -1,6 +1,6 @@
 "use client";
 import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 
@@ -8,6 +8,10 @@ import { useAuth } from "./auth";
 const RENEW_BEFORE_MS = 30_000;
 /** Thumbnails are fetched only near the current photo (a photobook can have 120). */
 const THUMB_WINDOW = 6;
+/** Full-size copies kept around the current photo; the rest are revoked (a book can hold ~100MB). */
+const VIEW_WINDOW = 2;
+/** A photo whose ticket the media server refused is not retried sooner than this (no request loops). */
+const FAILED_RETRY_MS = 60_000;
 
 /**
  * W02 ライブラリ「写真集」: the account's PREMIUM photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018).
@@ -51,16 +55,24 @@ export function LibraryPhotobooks() {
 
 /**
  * Private images are fetched with the ticket in the Authorization header (kept out of URLs, history
- * and referrers) and shown as blob: URLs, which are revoked when no longer needed. Saving or
- * screenshots cannot be prevented by a browser; this only avoids handing out reusable links.
+ * and referrers) and shown as blob: URLs. Only copies near the current photo are kept; the others
+ * are revoked (`prune`), and everything is revoked on unmount, including loads that finish later.
+ * Saving or screenshots cannot be prevented by a browser; this only avoids handing out reusable links.
  */
 function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
   const cache = useRef(new Map<string, string>());
   const pending = useRef(new Map<string, Promise<string>>());
+  const failedAt = useRef(new Map<string, number>());
+  const alive = useRef(true);
   const [, bump] = useState(0);
   useEffect(() => {
+    alive.current = true;
     const c = cache.current;
-    return () => { for (const u of c.values()) URL.revokeObjectURL(u); c.clear(); };
+    return () => {
+      alive.current = false;
+      for (const u of c.values()) URL.revokeObjectURL(u);
+      c.clear();
+    };
   }, []);
 
   const load = useCallback((cacheKey: string, pick: (d: PhotobookDetail) => PhotoSource | null, src: PhotoSource, expiresAt: string) => {
@@ -68,6 +80,8 @@ function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
     if (hit) return Promise.resolve(hit);
     const inflight = pending.current.get(cacheKey);
     if (inflight) return inflight;
+    const failed = failedAt.current.get(cacheKey);
+    if (failed !== undefined && Date.now() - failed < FAILED_RETRY_MS) return Promise.reject(new Error("recently refused"));
     const p = (async () => {
       let s: PhotoSource | null = src;
       if (Date.parse(expiresAt) - Date.now() < RENEW_BEFORE_MS) {
@@ -78,6 +92,11 @@ function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
         const res = await fetch(s.stream.url, { headers: s.stream.headers, cache: "no-store" });
         if (res.ok) {
           const u = URL.createObjectURL(await res.blob());
+          if (!alive.current) {
+            URL.revokeObjectURL(u);
+            throw new Error("unmounted");
+          }
+          failedAt.current.delete(cacheKey);
           cache.current.set(cacheKey, u);
           bump((n) => n + 1);
           return u;
@@ -88,12 +107,30 @@ function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
         s = d ? pick(d) : null;
       }
       throw new Error("no access");
-    })().finally(() => pending.current.delete(cacheKey));
+    })()
+      .catch((e: unknown) => {
+        failedAt.current.set(cacheKey, Date.now());
+        throw e;
+      })
+      .finally(() => pending.current.delete(cacheKey));
     pending.current.set(cacheKey, p);
     return p;
   }, [refresh]);
 
-  return { get: (k: string) => cache.current.get(k) ?? null, load };
+  /** Revokes every cached copy whose key is not in `keep`. */
+  const prune = useCallback((keep: Set<string>) => {
+    let removed = false;
+    for (const [k, u] of cache.current) {
+      if (keep.has(k)) continue;
+      URL.revokeObjectURL(u);
+      cache.current.delete(k);
+      removed = true;
+    }
+    if (removed) bump((n) => n + 1);
+  }, []);
+  const get = useCallback((k: string) => cache.current.get(k) ?? null, []);
+  // Stable identity: the preload effect depends on it, and a new object per render re-ran it forever.
+  return useMemo(() => ({ get, load, prune }), [get, load, prune]);
 }
 
 export function PhotobookViewer({ id }: { id: string }) {
@@ -134,6 +171,9 @@ export function PhotobookViewer({ id }: { id: string }) {
       return images.load(`${ph.id}:${size}`, (d) => d.photos.find((x) => x.id === ph.id)?.[size] ?? null, s, b.expiresAt).then(() => undefined);
     };
     let live = true;
+    const near = b.photos.slice(Math.max(0, index - VIEW_WINDOW), index + VIEW_WINDOW + 1).map((p) => `${p.id}:view`);
+    const thumbs = b.photos.slice(Math.max(0, index - THUMB_WINDOW), index + THUMB_WINDOW + 1).map((p) => `${p.id}:thumb`);
+    images.prune(new Set([...near, ...thumbs]));
     void want(b.photos[index], "view").catch(() => live && setImgError(true))
       .then(() => Promise.all([want(b.photos[index + 1], "view"), want(b.photos[index - 1], "view")]))
       .then(() => Promise.all(b.photos.slice(Math.max(0, index - THUMB_WINDOW), index + THUMB_WINDOW + 1).map((p) => want(p, "thumb"))))

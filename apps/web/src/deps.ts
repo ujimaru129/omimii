@@ -122,7 +122,7 @@ export function pushSender(): PushSender | undefined {
   const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
   if (kind === "expo") {
     const accessToken = process.env.EXPO_ACCESS_TOKEN;
-    return createExpoPushSender(accessToken ? { accessToken } : {});
+    return createExpoPushSender(accessToken ? { accessToken, log } : { log });
   }
   if (kind === "log") {
     if (parseAppEnv(process.env.APP_ENV) === "prod") throw new Error("PUSH_SENDER=log is not allowed in prod");

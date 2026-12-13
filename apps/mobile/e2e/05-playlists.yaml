@@ -1,0 +1,28 @@
+# Phase2 プレイリスト（ADR-0016、FEATURE_PLAYLISTS=true のサーバー）。ログイン済み・購入済みの曲が 2 本以上あること。未実行（README.md）
+appId: ${APP_ID}
+---
+- launchApp
+- tapOn: "ライブラリ"
+- tapOn:
+    text: "プレイリスト、.*"
+- tapOn: "新しいプレイリストの名前"
+- inputText: "E2E 寝る前"
+- tapOn: "作成"
+- assertVisible: "E2E 寝る前.*"
+- back
+- tapOn:
+    text: "「.*」をプレイリストに追加"
+    index: 0
+- tapOn:
+    text: "E2E 寝る前.*"
+- assertVisible: "追加しました|すでに入っています"
+- tapOn: "閉じる"
+- tapOn:
+    text: "プレイリスト、.*"
+- tapOn:
+    text: "E2E 寝る前.*"
+- tapOn: "E2E 寝る前をすべて再生"
+- assertVisible:
+    text: ".*プレイヤーを開く.*"
+# 後片付け
+- tapOn: "削除"

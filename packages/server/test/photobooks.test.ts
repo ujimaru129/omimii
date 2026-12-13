@@ -168,6 +168,7 @@ describe("premium publish gate (SPEC 7: 画像審査・写真権利)", () => {
     const r = await flagOff("POST", `products/${p.id}/publish`, EDITOR, { expectedVersion: v });
     expect(r.status).toBe(409);
     expect(r.body.error.message).toMatch(/photobook_not_enabled/);
+    expect(r.body.error.reason).toBe("publish_blocked");
     expect((await cms("POST", `products/${p.id}/publish`, EDITOR, { expectedVersion: v })).status).toBe(200);
 
     // Turned off after publishing: no product page, no catalog entry, no viewer.
@@ -326,6 +327,14 @@ describe("buying and viewing (grants only from apply_verified_purchase)", () => 
     const again = await checkout(deps)(post("/v1/checkout", { productId: p.id, idempotencyKey: `idem2-${u}` }, await auth(u)));
     expect(again.status).toBe(409);
     expect((await again.json()).error.reason).toBe("already_owned");
+
+    // Flag turned off after publishing: the web checkout refuses to sell it (no order is created).
+    const other = await newUser();
+    const orders = async () => (await db.query("select count(*)::int n from orders where user_id = $1", [other])).rows[0].n;
+    const off = await checkout(base)(post("/v1/checkout", { productId: p.id, idempotencyKey: `idem-off-${other}` }, await auth(other)));
+    expect(off.status).toBe(409);
+    expect((await off.json()).error.reason).toBe("not_for_sale");
+    expect(await orders()).toBe(0);
   });
 
   it("the viewer returns photo tickets the media Worker accepts; strangers and unknown ids get the same 403", async () => {

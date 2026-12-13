@@ -56,18 +56,22 @@ export function PlaylistsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const cache = useRef<Cache>({ list: [], details: {} });
+  // The account the in-memory cache belongs to. Cleared at sign-out before the disk copy is removed,
+  // so a request that finishes later cannot write the previous account's playlists back (T21).
+  const owner = useRef<string | null>(null);
 
   const persist = useCallback(() => {
-    if (userId) void AsyncStorage.setItem(cacheKey(userId), JSON.stringify(cache.current)).catch(() => undefined);
+    if (userId && owner.current === userId) void AsyncStorage.setItem(cacheKey(userId), JSON.stringify(cache.current)).catch(() => undefined);
   }, [userId]);
 
   useEffect(() => {
     cache.current = { list: [], details: {} };
+    owner.current = userId ?? null;
     setItems([]);
     setEnabled(null);
     if (!userId) return;
     void AsyncStorage.getItem(cacheKey(userId)).then((raw) => {
-      if (!raw) return;
+      if (!raw || owner.current !== userId) return;
       try {
         const c = JSON.parse(raw) as Cache;
         cache.current = c;
@@ -81,6 +85,8 @@ export function PlaylistsProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSignOut(async () => {
+        owner.current = null;
+        cache.current = { list: [], details: {} };
         if (userId) await AsyncStorage.removeItem(cacheKey(userId)).catch(() => undefined);
       }),
     [userId],
@@ -91,6 +97,7 @@ export function PlaylistsProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       const r = await api.playlists();
+      if (owner.current !== userId) return;
       cache.current = { list: r.items, details: Object.fromEntries(Object.entries(cache.current.details).filter(([id]) => r.items.some((p) => p.id === id))) };
       persist();
       setItems(r.items);

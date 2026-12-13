@@ -34,7 +34,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
  */
 export const ErrorReason = z.enum([
   "stale_asset", "device_limit", "already_owned", "not_for_sale", "not_ready", "version_conflict", "feature_disabled", "playlist_limit",
-  "report_duplicate", "report_overlap", "report_locked", "month_closed", "photos_frozen",
+  "report_duplicate", "report_overlap", "report_locked", "month_closed", "photos_frozen", "publish_blocked", "nothing_to_flag",
 ]);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 export const ApiError = z.object({

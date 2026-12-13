@@ -118,6 +118,7 @@ export function Artwork({ uri, size, label, seed, round, style }: { uri: string 
     <View
       style={[{ width: size, height: size, borderRadius: radius, backgroundColor: t.bg, overflow: "hidden" }, style]}
       accessibilityLabel={label || undefined}
+      accessibilityRole={label ? "image" : undefined}
       accessible={Boolean(label)}
     >
       {[0.16, 0.4, 0.66, 0.94, 1.24].map((r, i) => {

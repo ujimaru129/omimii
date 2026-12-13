@@ -136,6 +136,18 @@ describe("notifications (P2-3)", () => {
     expect(await deliveries(fan)).toHaveLength(0);
     // On without a configured sender is an operator error, not a silent no-op.
     await expect(runNotifications({ db, notificationsEnabled: true })).rejects.toThrow(/PUSH_SENDER/);
+
+    // A delivery already queued (waiting for quiet hours) is cancelled when the feature is turned off,
+    // so it neither raises the backlog alert nor goes out if the feature is turned on again.
+    const h = new Date().getUTCHours();
+    const sleeper = await optedIn([cast], { quiet: { quietStart: `${pad(h - 1)}:00`, quietEnd: `${pad(h + 1)}:00`, timeZone: "UTC" } });
+    await release(cast, "夜の新作");
+    await run(sender);
+    expect((await deliveries(sleeper.u)).map((d) => d.state)).toEqual(["queued"]);
+    await runNotifications({ db, notificationsEnabled: false, pushSender: sender });
+    expect((await deliveries(sleeper.u)).map((d) => [d.state, d.reason])).toEqual([["cancelled", "feature_disabled"]]);
+    await run(sender, new Date(Date.now() + 3 * 3600_000));
+    expect(sender.sent.filter((m) => sleeper.tokens.includes(m.to))).toHaveLength(0);
   });
 
   it("needs both opt-ins and an active device; sends once, generic by default", async () => {
@@ -256,6 +268,36 @@ describe("notifications (P2-3)", () => {
     expect(sender.sent.filter((m) => [...unfollow.tokens, ...off.tokens, ...fanOfDelisted.tokens].includes(m.to))).toHaveLength(0);
   });
 
+  it("does not announce PREMIUM releases while the photobook flag is off (their page is hidden)", async () => {
+    const cast = await newCast();
+    const fan = await optedIn([cast]);
+    const premium = async (title: string) => {
+      const id = randomUUID();
+      await db.query(
+        "insert into products(id, slug, title, cast_id, kind, price_jpy, status) values ($1, $2, $3, $4, 'premium', 2480, 'draft')",
+        [id, `nt-${id.slice(0, 8)}`, title, cast],
+      );
+      await db.query("insert into photo_rights(product_id, holder, terms_ref, starts_at) values ($1, 'テスト', 'TEST-ONLY', now() - interval '1 day')", [id]);
+      await db.query("update products set status = 'published', published_at = now() where id = $1", [id]);
+      return id;
+    };
+    const hidden = await premium("写真集A");
+    const sender = new FakeSender();
+    await runNotifications({ db, notificationsEnabled: true, photobookEnabled: false, pushSender: sender });
+    expect((await db.query("select state, reason from notification_events where product_id = $1", [hidden])).rows[0]).toEqual({ state: "skipped", reason: "kind_hidden" });
+
+    // Queued while the flag was on, then the flag goes off before it is due: cancelled, not sent.
+    const h = new Date().getUTCHours();
+    await call(putNotificationSettings(deps)(await req("PUT", "/v1/notifications/settings", fan.u, { enabled: true, showDetails: false, quietStart: `${pad(h - 1)}:00`, quietEnd: `${pad(h + 1)}:00`, timeZone: "UTC" })));
+    const queued = await premium("写真集B");
+    await runNotifications({ db, notificationsEnabled: true, photobookEnabled: true, pushSender: sender });
+    expect((await deliveries(fan.u)).map((d) => d.state)).toEqual(["queued"]);
+    await runNotifications({ db, notificationsEnabled: true, photobookEnabled: false, pushSender: sender });
+    expect((await deliveries(fan.u))[0]).toMatchObject({ state: "cancelled", reason: "kind_hidden" });
+    expect(sender.sent.filter((m) => fan.tokens.includes(m.to))).toHaveLength(0);
+    expect((await db.query("select state from notification_events where product_id = $1", [queued])).rows[0].state).toBe("fanned_out");
+  });
+
   it("waits for a future sale start, and drops releases older than the window", async () => {
     const cast = await newCast();
     const fan = await optedIn([cast]);
@@ -298,6 +340,43 @@ describe("notifications (P2-3)", () => {
     await run(sender);
     expect((await deliveries(lost.u)).map((d) => d.state)).toEqual(["unknown"]);
     expect(sender.sent.filter((m) => lost.tokens.includes(m.to))).toHaveLength(0);
+  });
+
+  it("after a partial failure retries only users whose push never reached the service", async () => {
+    const cast = await newCast();
+    const done = await optedIn([cast]);
+    const missed = await optedIn([cast]);
+    await release(cast);
+    const sender = new FakeSender();
+    // The first batch was accepted, the next one failed (createExpoPushSender returns 'unsent').
+    sender.ticketFor = (m) => (missed.tokens.includes(m.to) ? { status: "unsent" } : { status: "ok", id: `t-${randomUUID()}` });
+    const now = new Date();
+    await run(sender, now);
+    expect((await deliveries(done.u)).map((d) => d.state)).toEqual(["sent"]);
+    const [m] = await deliveries(missed.u);
+    expect(m).toMatchObject({ state: "queued", reason: "retry", attempts: 1 });
+
+    sender.ticketFor = () => ({ status: "ok", id: `t-${randomUUID()}` });
+    await run(sender, new Date(m!.scheduled_at.getTime() + 1000));
+    // The user who already got it is not sent the same news again.
+    expect(sender.sent.filter((x) => done.tokens.includes(x.to))).toHaveLength(1);
+    expect(sender.sent.filter((x) => missed.tokens.includes(x.to))).toHaveLength(2);
+    expect((await deliveries(missed.u)).map((d) => d.state)).toEqual(["sent"]);
+  });
+
+  it("does not claim a user whose earlier push is still being sent by another run", async () => {
+    const cast = await newCast();
+    const fan = await optedIn([cast]);
+    await release(cast, "一本目");
+    await release(cast, "二本目");
+    await db.query("select notifications_fanout(now(), 48)");
+    // Another worker run is sending the first one right now.
+    await db.query(
+      `update notification_deliveries set state = 'sending', updated_at = now()
+        where id = (select id from notification_deliveries where user_id = $1 order by created_at limit 1)`, [fan.u]);
+    const claimed = (await db.query("select * from notifications_claim(now(), 500, 48) where user_id = $1", [fan.u])).rows;
+    expect(claimed).toHaveLength(0);
+    expect((await deliveries(fan.u)).map((d) => d.state).sort()).toEqual(["queued", "sending"]);
   });
 
   it("disables tokens Expo reports as not registered (ticket or receipt)", async () => {
@@ -395,7 +474,24 @@ describe("notifications (P2-3)", () => {
     expect(tickets[1]).toEqual({ status: "error", error: "DeviceNotRegistered", message: "gone" });
     expect(await s.receipts(["id-0", "id-2"])).toEqual({ "id-0": { status: "ok" }, "id-2": { status: "error", error: "MessageRateExceeded" } });
 
-    const failing = createExpoPushSender({ fetchImpl: (async () => new Response("bad", { status: 500 })) as unknown as typeof fetch });
-    await expect(failing.send(msgs.slice(0, 1))).rejects.toThrow(/expo push send failed: 500/);
+    // A failing batch stops the run: it and every later batch come back 'unsent'; accepted ones keep
+    // their tickets so nobody is sent the same push twice.
+    let n = 0;
+    const logs: string[] = [];
+    const partial = createExpoPushSender({
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        n++;
+        if (n === 1) return Response.json({ data: (JSON.parse(String(init.body)) as unknown[]).map((_, i) => ({ status: "ok", id: `p-${i}` })) });
+        return new Response("bad", { status: 500 });
+      }) as unknown as typeof fetch,
+      log: (msg) => logs.push(msg),
+    });
+    const many = Array.from({ length: 250 }, (_, i) => ({ to: token(), title: "t", body: `b${i}`, data: { url: "/follows" } }));
+    const out = await partial.send(many);
+    expect(n).toBe(2);
+    expect(out).toHaveLength(250);
+    expect(out.slice(0, 100).every((t) => t.status === "ok")).toBe(true);
+    expect(out.slice(100).every((t) => t.status === "unsent")).toBe(true);
+    expect(logs).toEqual(["push batch failed"]);
   });
 });

@@ -15,6 +15,11 @@ maestro test -e APP_ID=jp.example.audio.dev -e PRODUCT_ID=<公開中の作品UUI
 maestro test -e APP_ID=... -e EMAIL=<テスト用メール> -e OTP_CODE=<受信したコード> apps/mobile/e2e/02-login.yaml
 maestro test -e APP_ID=... -e PRODUCT_ID=<未購入の作品UUID> apps/mobile/e2e/03-purchase-sandbox.yaml
 maestro test -e APP_ID=... apps/mobile/e2e/04-account.yaml
+# Phase2（各機能のフラグを有効にしたサーバーで。docs/phase2-enable.md）
+maestro test -e APP_ID=... apps/mobile/e2e/05-playlists.yaml      # FEATURE_PLAYLISTS
+maestro test -e APP_ID=... apps/mobile/e2e/06-photobook.yaml      # FEATURE_PHOTOBOOK_VIEWER、PREMIUM を購入済み
+maestro test -e APP_ID=... apps/mobile/e2e/07-notifications.yaml  # FEATURE_NOTIFICATIONS、EAS の push 設定済み
+maestro test -e APP_ID=... apps/mobile/e2e/08-sleep.yaml          # 長尺作品を購入済み
 ```
 `02` の確認コードはメールで届くため、受け取ってから環境変数で渡す（自動取得はしない）。
 

@@ -81,6 +81,8 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] 通知先（担当者・時間帯）を決めて `docs/runbook.md` に書く
 - [ ] ログの保存先と `billing needs attention` の通知
 
+> Phase2（§9〜§13）の機能を有効にする順番・前提・OFF に戻したときの影響は、1 枚にまとめた `docs/phase2-enable.md` を先に読んでください。
+
 ## 9. 長尺（睡眠）作品（Phase2 スプリント1、ADR-0015）
 - [ ] 価格帯を決める（B3）。App Store / Google Play の価格ポイントと合わせ、ストア側で商品を先に作る
 - [ ] 実機（iOS・Android）で 180 分作品を確認（verification.md C23）：再生・チャプターの頭出し・スリープタイマー・約 350MB のダウンロード・オフライン再生・画面オフでの連続再生
@@ -114,11 +116,11 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **写真の権利**：作品ごとに管理者が「写真の権利」に権利者・契約書の参照・期間・契約終了後の閲覧可否を登録（契約書そのものは文書管理側。DB には参照だけ）。権利が切れると新規の販売は自動で止まる。購入者の閲覧を止めるかは契約を見て写真ごとに「掲載停止」で判断
 - [ ] **写真の確認**：契約済みの素材だけを登録する。露出度の高い写真は審査の前に別途確認（store-checklist、verification.md C28）。写真の説明文（読み上げ用）は全写真に必須
 - [ ] **R2**：マスター（`photo-masters/`）と閲覧用（`photos/`）は private バケット、見本（`artwork/photobooks/`）だけが public バケットに置かれる。バケットの設定変更は不要
-- [ ] 実機での確認（verification.md C27）が済んでから `FEATURE_PHOTOBOOK_VIEWER=true` にする。価格（2,480〜4,400 円、B3）は各ストアで先に作る
+- [ ] 実機での確認（verification.md C27）が済んでから `FEATURE_PHOTOBOOK_VIEWER=true` にする。価格（2,480〜4,400 円、B3）の価格帯は先に決めておき、**PREMIUM の商品をストアで販売可能にするのは ON にする時**（OFF の間はアプリ・Web とも売らないため）
 
 ## 13. 推しの新作のお知らせ（Phase2 P2-3、ADR-0019）
 お知らせは `FEATURE_NOTIFICATIONS=true`（値は `true` のときだけ有効）にするまで、アプリに入口が出ず、何も送らない。OFF の間に公開した作品は、後で ON にしても送らない。
-- [ ] **migration**：`20261222000100_notifications.sql` を適用
+- [ ] **migration**：`20261222000100_notifications.sql` と、その後の `20261223000100_phase2_review.sql`（Phase2 のまとめの修正）を適用
 - [ ] **Expo / EAS**：EAS のプロジェクトを作り、その ID をアプリのビルド時の環境変数 `EAS_PROJECT_ID` に入れる（秘密ではない）。iOS は APNs のキー、Android は FCM（Firebase）のサービスアカウントを EAS の認証情報に登録する（`eas credentials`）。これが無いと端末はトークンを取れず、設定画面に「この端末ではお知らせを受け取れません」と出る
 - [ ] **サーバーの環境変数**：`PUSH_SENDER=expo`、`EXPO_ACCESS_TOKEN`（Expo のアクセストークン。**サーバーのみ**、`EXPO_PUBLIC_*` に入れない。Expo 側で「強化セキュリティ」を有効にすると必須）。`PUSH_SENDER=log` は開発用で、本番では起動を拒否する
 - [ ] **cron**：`POST https://<api>/api/internal/notifications-run` を **5 分ごと**、`Authorization: Bearer <CRON_SECRET>` 付きで呼ぶ。フラグ OFF の間も呼んでよい（送らずに記録だけ片付ける）

@@ -6,7 +6,7 @@
 - 実装済みパス：Next.js 配下のため `/api` プレフィックス付き（`/api/v1/...`）。
 - cursor は不透明な文字列（一覧の種類と並び順を含む）。別の一覧・別の並び順の cursor や改ざんされた cursor は 400。
 - 全レスポンス `Cache-Control: private, no-store`（ユーザー情報・署名 URL を共有キャッシュさせない）。
-- エラー `{error:{code,message,requestId,reason?}}`。`code`：invalid_input / unauthenticated / forbidden / not_found / conflict / rate_limited / unavailable / internal。`reason` はアプリが動作を変える必要がある場合だけ付く（`stale_asset`：新しい音源の版がある、`device_limit`：端末数の上限、`already_owned`、`not_for_sale`、`not_ready`、`version_conflict`）。付かない場合は従来どおり 3 項目。
+- エラー `{error:{code,message,requestId,reason?}}`。`code`：invalid_input / unauthenticated / forbidden / not_found / conflict / rate_limited / unavailable / internal。`reason` はアプリが動作を変える必要がある場合だけ付く（`stale_asset`：新しい音源の版がある、`device_limit`：端末数の上限、`already_owned`、`not_for_sale`、`not_ready`、`version_conflict`。Phase2 で `feature_disabled`、`playlist_limit`、`report_duplicate`、`report_overlap`、`report_locked`、`month_closed`、`photos_frozen`、`publish_blocked`、`nothing_to_flag` を追加）。付かない場合は従来どおり 3 項目。
 - レート制限：外部 API を呼ぶ・アカウントを変える操作は利用者ごとに回数を制限し、超えると `429 rate_limited` と `Retry-After`（秒）ヘッダーを返す。billing/sync 12 回／分、checkout 10 回／分、`GET /v1/orders/:id` 40 回／分、退会 5 回／時（ADR-0012）。
 - 入力は Zod の strict スキーマ（未知フィールドは 400）。**価格・金額はクライアントから受け取らない**。
 
@@ -18,7 +18,7 @@
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409 `reason: stale_asset`（新しい版を DL し直す）、未所有・再生停止中は 403、端末上限は 409 `reason: device_limit` |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
 | POST /v1/billing/sync | `{provider: revenuecat\|stripe}` → `{status: verified\|pending, grantedTrackIds}`。pending は所有者衝突・未完了注文 |
-| POST /v1/checkout | `{productId, idempotencyKey}` → `{url, orderId}`。既所有 409、販売外 409。success_url は `/purchase/confirming?order=<orderId>` |
+| POST /v1/checkout | `{productId, idempotencyKey}` → `{url, orderId}`。既所有 409、販売外 409。`FEATURE_PHOTOBOOK_VIEWER` が OFF の間の PREMIUM は 409 `reason: not_for_sale`（注文を作らない）。success_url は `/purchase/confirming?order=<orderId>` |
 | GET /v1/orders/:id | 認証必須・購入者本人のみ（他人の注文・不正 ID はどちらも 404）。`{orderId, status: pending\|paid\|closed\|refunded, product{id,slug,title}, amount}`。pending の Stripe 注文は inbox を処理し、Checkout Session を Stripe API で再取得して照合する（webhook 遅延時の救済。付与は `apply_verified_purchase()` のみ）。Web の確認中画面がポーリングする |
 | POST /v1/webhooks/revenuecat | Authorization 一致必須（401）。`{received, duplicate}` |
 | POST /v1/webhooks/stripe | `Stripe-Signature` 検証（400） |
@@ -94,7 +94,7 @@
 | GET royalties/statement.csv?month=&q=&castId=&agencyId= | UTF-8（BOM 付き）・CRLF。`q` は画面の検索と同じ条件（タレント・事務所・担当者・メール・作品、ひらがな／カタカナ・全角／半角を区別しない）。明細行・返金行・タレント計の行、計算式の列を含む。`=`・`+`・`-`・`@` で始まる文字列セルは先頭に `'` を付けて数式として実行されないようにする。書き出しは監査ログに残す |
 | POST royalties/close | `{month}`。次に確定すべき月（`firstOpenMonth`）で、かつ日本時間でその月が終わっている場合だけ。それ以外は 409（`not_next_month` / `month_not_ended`）。その月と、確定済みの月に遅れて届いた注文・返金を明細として固定する。取り消しはできない |
 | GET/PUT royalties/settings | 消費税率・手数料（App Store / Google Play / Stripe、概算）・源泉徴収率（基準額以下／超過部分）・基準額。bps で指定。変更は未確定の月にだけ反映され、変更前後の値を監査ログに残す |
-| POST royalties/adjustments | `{month, castId, agencyId, amount, reason}`（ADR-0017）。円の整数（0 以外、±1,000 万円まで）、理由 5〜200 文字。次に確定する月以降・今月までの未確定の月だけ（確定済みは 409 `month_closed`、未来の月は 400）。分配額に足してから源泉徴収を計算する。201 `{id}`、監査あり |
+| POST royalties/adjustments | `{month, castId, agencyId, amount, reason}`（ADR-0017）。円の整数（0 以外、±1,000 万円まで）、理由 5〜200 文字。次に確定する月以降・今月までの未確定の月だけ（確定済みは 409 `month_closed`、未来の月・次に確定する月より前は 400）。分配額に足してから源泉徴収を計算する。201 `{id}`、監査あり |
 | DELETE royalties/adjustments/:id | 204。確定済みの月は 409 `month_closed`、前月からの繰越（確定時に自動で作る）は 409 |
 | GET payees | 事務所（所属タレント付き）と、事務所に所属しないタレント。担当者名・メールと現在の契約条件 |
 | GET/POST agencies、PATCH agencies/:id | `{name, contactName?, contactEmail?}`。名前の重複は 409。監査ログには変更した項目名だけを残し、連絡先の値は残さない |

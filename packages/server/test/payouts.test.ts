@@ -190,7 +190,9 @@ describe("payout report import", () => {
     const revoke = await cms("POST", `orders/${ids.b}/review`, fin, { decision: "revoke", note: "Stripe の管理画面で全額返金を確認" });
     expect(revoke.status).toBe(200);
     expect(mine(await issues()).some((i) => i.kind === "refund_missing")).toBe(false);
-    expect((await cms("POST", `payouts/lines/${rm.id}/flag`, fin)).status).toBe(409); // already revoked: nothing to flag
+    const nothing = await cms("POST", `payouts/lines/${rm.id}/flag`, fin); // already revoked: nothing to flag
+    expect(nothing.status).toBe(409);
+    expect(nothing.body.error.reason).toBe("nothing_to_flag");
     // and the refund is deducted with the same (actual) fee as the sale
     const now = (await cms("GET", "royalties/months", fin)).body.currentMonth as string;
     const refund = rowOf(await statement(now), cast).lines.find((l) => l.kind === "refund");
@@ -233,6 +235,13 @@ describe("adjustments and closing", () => {
     expect(bad.status).toBe(400);
     const future = await cms("POST", "royalties/adjustments", fin, { month: "2099-01", castId: cast, agencyId: null, amount: 100, reason: "未来の月" });
     expect(future.status).toBe(400);
+    // Before the next month to close (ADR-0017 §7): otherwise, before the first close, an old month
+    // would move the first open month back years.
+    const firstOpen = (await db.query("select to_char(royalty_first_open_month('production'), 'YYYY-MM') m")).rows[0].m;
+    const old = await cms("POST", "royalties/adjustments", fin, { month: "1999-01", castId: cast, agencyId: null, amount: 100, reason: "古すぎる月" });
+    expect(old.status).toBe(400);
+    expect(old.body.error.message).toMatch(/before the next month to close/);
+    expect((await db.query("select to_char(royalty_first_open_month('production'), 'YYYY-MM') m")).rows[0].m).toBe(firstOpen);
     const before = rowOf(await statement("2022-03"), cast).royalty;
     const add = await cms("POST", "royalties/adjustments", fin, { month: "2022-03", castId: cast, agencyId: null, amount: 1000, reason: "収録の追加分（契約書 K-2 による）" });
     expect(add.status).toBe(201);

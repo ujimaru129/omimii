@@ -80,7 +80,7 @@ export default function Follows() {
       ListEmptyComponent={<StateView loading={data.loading} error={data.error} onRetry={data.reload} empty="推し登録したキャストはまだいません。キャストのページから登録できます。" />}
       renderItem={({ item }) => (
         <View style={s.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}、キャスト`} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
             <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
             <View style={{ flex: 1 }}>
               <Text style={[s.body, { fontWeight: "700" }]} numberOfLines={1}>{item.name}</Text>

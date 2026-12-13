@@ -1,0 +1,29 @@
+# Phase2 推しの新作のお知らせ（ADR-0019、FEATURE_NOTIFICATIONS=true のサーバー、EAS の push 設定済みのビルド）。未実行（README.md）
+# 通知の受信・タップで作品画面が開くことは手動で確認（verification.md C29）：運営 CMS で推しの新作を公開 → 5 分以内に届く
+appId: ${APP_ID}
+---
+- launchApp:
+    permissions:
+      notifications: unset
+- tapOn: "マイページ"
+- tapOn:
+    text: "お知らせ設定、.*"
+- assertVisible: "推しの新作のお知らせ"
+- tapOn: "推しの新作のお知らせ"
+# OS の許可ダイアログ（起動時ではなく、ここで初めて出る）
+- tapOn:
+    text: "Allow|許可"
+    optional: true
+- assertVisible: "お知らせをオンにしました.*"
+- tapOn: "開始 23:00"
+- tapOn: "終了 07:00"
+- assertVisible: "いまの設定：23:00〜07:00.*"
+- tapOn:
+    text: "お知らせするキャスト.*"
+- assertVisible:
+    text: "お知らせはオンです.*"
+# 後片付け：オフに戻す
+- tapOn: "マイページ"
+- tapOn:
+    text: "お知らせ設定、.*"
+- tapOn: "推しの新作のお知らせ"

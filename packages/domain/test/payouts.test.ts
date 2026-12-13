@@ -109,6 +109,17 @@ describe("Google Play earnings report", () => {
     expect([r.periodStart, r.periodEnd]).toEqual(["2026-11-03", "2026-11-30"]);
     expect(JSON.stringify(r)).not.toMatch(/100-0001|94000/); // postal codes are not kept
   });
+
+  it("keeps one line per order, kind and day (a later partial refund is not folded into an earlier one)", () => {
+    const head = GOOGLE.split("\n")[0];
+    const row = (day: string, type: string, amount: string) =>
+      `GPA.9,"${day}",10:00:00 AM PST,,${type},Partial,作品A (app),app.example,inapp,short_1_1,phone,JP,,100-0001,JPY,${amount},1,JPY,${amount}`;
+    const two = parsePayoutReport("google", [head, row("Nov 20, 2026", "Charge refund", "-500"), row("Dec 3, 2026", "Charge refund", "-300")].join("\n"));
+    expect(two.lines.map((l) => [l.key, l.gross])).toEqual([
+      ["GPA.9|refund|2026-11-20", -500],
+      ["GPA.9|refund|2026-12-03", -300],
+    ]);
+  });
 });
 
 describe("App Store financial report", () => {
