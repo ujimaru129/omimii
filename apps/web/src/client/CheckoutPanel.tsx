@@ -14,7 +14,7 @@ type Props = { product: { id: string; slug: string; title: string; kind: string;
  */
 export function CheckoutPanel({ product: p }: Props) {
   const { ready, signedIn, email } = useAuth();
-  const [owned, setOwned] = useState<Set<string> | null>(null);
+  const [owned, setOwned] = useState<{ tracks: Set<string>; photobook: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const idempotencyKey = useMemo(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random()}`), []);
@@ -22,7 +22,7 @@ export function CheckoutPanel({ product: p }: Props) {
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    api<ProductDetail>("GET", `/v1/products/${p.id}`).then((d) => live && setOwned(new Set(d.ownedTrackIds))).catch((e) => live && setError(errorText(e)));
+    api<ProductDetail>("GET", `/v1/products/${p.id}`).then((d) => live && setOwned({ tracks: new Set(d.ownedTrackIds), photobook: d.photobook?.owned === true })).catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
   }, [signedIn, p.id]);
 
@@ -36,13 +36,14 @@ export function CheckoutPanel({ product: p }: Props) {
     );
   }
 
-  const ownedCount = owned ? p.trackIds.filter((t) => owned.has(t)).length : 0;
-  const allOwned = p.trackIds.length > 0 && ownedCount === p.trackIds.length;
+  const premium = p.kind === "premium";
+  const ownedCount = owned ? p.trackIds.filter((t) => owned.tracks.has(t)).length : 0;
+  const allOwned = premium ? owned?.photobook === true : p.trackIds.length > 0 && ownedCount === p.trackIds.length;
   if (allOwned) {
     return (
       <div className="panel">
         <p>この作品はすでに購入済みです。</p>
-        <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
+        <a className="btn" href={premium ? `/library/photobooks/${p.id}` : "/library"}>{premium ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a>
       </div>
     );
   }
@@ -68,13 +69,15 @@ export function CheckoutPanel({ product: p }: Props) {
         <span><span className="price">{formatYen(p.price)}</span> <span className="sub">税込</span></span>
       </div>
       {ownedCount > 0 ? (
-        <p className="note warn">{`このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</p>
+        <p className="note warn">{premium
+          ? `音声のうち${ownedCount}本は単品で購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
+          : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</p>
       ) : null}
       <dl className="kv">
-        <dt>商品</dt><dd>{`${p.title}（1点・デジタル音声）`}</dd>
+        <dt>商品</dt><dd>{`${p.title}（1点・${premium ? "デジタル写真集とデジタル音声" : "デジタル音声"}）`}</dd>
         <dt>支払方法</dt><dd>クレジットカード等（Stripe の決済画面で選択）</dd>
         <dt>支払時期</dt><dd>決済画面で支払いを完了した時点</dd>
-        <dt>提供時期</dt><dd>決済の確認後すぐにライブラリで再生できます</dd>
+        <dt>提供時期</dt><dd>{premium ? "決済の確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "決済の確認後すぐにライブラリで再生できます"}</dd>
         <dt>キャンセル</dt><dd>デジタルコンテンツのため、購入後の返品・キャンセルはできません</dd>
         <dt>アカウント</dt><dd>{email ?? "ログイン中"}</dd>
       </dl>

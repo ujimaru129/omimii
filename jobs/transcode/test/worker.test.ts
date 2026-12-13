@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb, createFileStore } from "@mimii/server";
+import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { generateTestTone, probe, sha256File, sideChannelPeakDb } from "../src/media";
 import { runOnce } from "../src/worker";
@@ -147,5 +148,53 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     await db.query("select admin_retry_media_job($1,$2,$3)", [editor, failed.id, JSON.stringify({ startSec: 5, seconds: 40 })]);
     expect(await drain()).toBe(1);
     expect((await db.query("select state from media_jobs where id = $1", [failed.id])).rows[0].state).toBe("ready");
+  });
+
+  it("photobook photos: processed into private sizes without metadata; failures are reported and retried", async () => {
+    const { editor } = await editorAndTrack();
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const product = (await db.query(
+      "insert into products(slug, title, cast_id, kind, price_jpy) values ($1, 'worker photobook', $2, 'premium', 3300) returning id",
+      [`wp-${randomUUID().slice(0, 8)}`, cast],
+    )).rows[0].id as string;
+    const upload = async (file: string, sha?: string) => {
+      const { size } = await stat(file);
+      const ph = (await db.query("select * from admin_begin_photo_upload($1,$2,$3,$4,'jpg')", [editor, product, size, sha ?? (await sha256File(file))])).rows[0];
+      await store.upload("private", ph.photo_key, file, "image/jpeg");
+      await db.query("select admin_complete_photo_upload($1,$2,$3)", [editor, ph.photo_id, size]);
+      return ph.photo_id as string;
+    };
+    const jpg = join(dir, "p.jpg");
+    await sharp({ create: { width: 3000, height: 2000, channels: 3, background: "#468" } })
+      .withExif({ IFD0: { Make: "TestCam" }, IFD3: { GPSLatitudeRef: "N" } }).jpeg().toFile(jpg);
+    const ok = await upload(jpg);
+    const bad = await upload(jpg, "0".repeat(64));
+    expect(await drain()).toBe(2);
+
+    const rows = (await db.query("select id, state, width, height, view_key, thumb_key, sample_staging_key, approved from photos where product_id = $1 order by position", [product])).rows;
+    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2400, height: 1600, approved: false });
+    expect(rows[0].view_key).toBe(`photos/${product}/${ok}/view.jpg`);
+    for (const k of [rows[0].view_key, rows[0].thumb_key, rows[0].sample_staging_key]) {
+      expect(await store.head("private", k)).not.toBeNull();
+      expect(await store.head("public", k)).toBeNull(); // nothing is public before an editor picks a sample
+      const local = join(dir, "check.jpg");
+      await store.download("private", k, local);
+      expect((await sharp(local).metadata()).exif).toBeUndefined();
+    }
+    expect(rows[1]).toMatchObject({ id: bad, state: "failed", view_key: null });
+    const job = (await db.query("select state, last_error from media_jobs where photo_id = $1", [bad])).rows[0];
+    expect(job).toMatchObject({ state: "failed" });
+    expect(job.last_error).toMatch(/checksum mismatch/);
+
+    // Retry re-queues (the stored file is still wrong, so it fails again with the same reason).
+    await db.query("select admin_retry_photo($1,$2)", [editor, bad]);
+    expect((await db.query("select state from photos where id = $1", [bad])).rows[0].state).toBe("queued");
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from photos where id = $1", [bad])).rows[0].state).toBe("failed");
+
+    // A photo deleted while queued: the job goes with it and the queue stays clean.
+    const gone = await upload(jpg);
+    await db.query("select * from admin_delete_photo($1,$2)", [editor, gone]);
+    expect(await drain()).toBe(0);
   });
 });

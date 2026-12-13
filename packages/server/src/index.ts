@@ -16,3 +16,4 @@ export * from "./health";
 export * from "./ratelimit";
 export * from "./playlists";
 export * from "./payouts";
+export * from "./photobooks";

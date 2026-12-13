@@ -178,6 +178,9 @@ importers:
       pg:
         specifier: 8.23.1
         version: 8.23.1
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@22.20.8)
     devDependencies:
       '@types/pg':
         specifier: 8.23.1
@@ -8687,7 +8690,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 22.20.8
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:

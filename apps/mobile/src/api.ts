@@ -10,6 +10,8 @@ import {
   FollowListResponse,
   LibraryResponse,
   MediaLicenseResponse,
+  PhotobookDetail,
+  PhotobookListResponse,
   type MediaPurpose,
   type MediaTicketResponse,
   PlaylistDetail,
@@ -88,6 +90,9 @@ const realApi = {
   addToPlaylist: (id: string, trackId: string) => call("POST", `/v1/playlists/${encodeURIComponent(id)}/items`, { trackId }, PlaylistDetail),
   deletePlaylist: (id: string) => call<undefined>("DELETE", `/v1/playlists/${encodeURIComponent(id)}`),
   /** Requires a sign-in within the last 5 minutes (server-enforced, T26). */
+  /** Phase2 PREMIUM photobooks (ADR-0018). 404 + reason feature_disabled while the server flag is off. */
+  photobooks: () => call("GET", "/v1/photobooks", undefined, PhotobookListResponse),
+  photobook: (productId: string) => call("GET", `/v1/photobooks/${encodeURIComponent(productId)}`, undefined, PhotobookDetail),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
 };
 

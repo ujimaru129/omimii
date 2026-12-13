@@ -18,7 +18,7 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "プレミアム" } as const;
+export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス" } as const;
 
 export function formatYen(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;

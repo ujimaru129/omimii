@@ -1,6 +1,7 @@
 "use client";
 import { type AdminCastDetail, type AdminProductDetail, PUBLISH_BLOCKER_LABELS } from "@mimii/domain";
 import { useEffect, useState } from "react";
+import { PhotobookPanel } from "./PhotobookPanel";
 import { adm, fmtDate, fmtDur, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
 
 /** Every publish condition (SPEC 7) in display order; the server's publish_blockers() decides. */
@@ -15,6 +16,15 @@ const CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "App Store / Google Play / Stripe の SKU が有効", codes: ["sku_inactive_apple", "sku_inactive_google", "sku_inactive_stripe"] },
   { label: "収録内容が確定している", codes: ["composition_not_frozen"] },
   { label: "公開する人とは別の担当者が承認している", codes: ["second_approval_missing"] },
+];
+/** Extra conditions for PREMIUM (photobook + voice) products, ADR-0018. */
+const PREMIUM_CONDITIONS: { label: string; codes: string[] }[] = [
+  { label: "写真集：写真が 1 枚以上ある", codes: ["photobook_no_photos"] },
+  { label: "写真集：すべての写真が変換済み・審査済み", codes: ["photobook_photo_not_ready", "photobook_photo_unapproved", "photobook_photo_blocked"] },
+  { label: "写真集：すべての写真に説明（読み上げ用）がある", codes: ["photobook_alt_missing"] },
+  { label: "写真集：見本の写真が 1 枚以上ある", codes: ["photobook_no_sample"] },
+  { label: "写真の権利（許諾）が有効", codes: ["photo_rights_missing", "photo_rights_not_active"] },
+  { label: "写真集の販売が有効（FEATURE_PHOTOBOOK_VIEWER）", codes: ["photobook_not_enabled"] },
 ];
 /** Extra conditions for long-form (sleep) products, ADR-0015. */
 const SLEEP_CONDITIONS: { label: string; codes: string[] }[] = [
@@ -53,6 +63,7 @@ export function ProductView({ id }: { id: string }) {
         <div className="stack">
           <Details p={p} editable={editable} onSaved={reload} />
           <Composition p={p} onSaved={reload} />
+          {p.kind === "premium" ? <PhotobookPanel p={p} onProductChanged={reload} /> : null}
           <Skus p={p} onSaved={reload} />
         </div>
 
@@ -60,7 +71,7 @@ export function ProductView({ id }: { id: string }) {
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
             <ul className="checks">
-              {(p.kind === "sleep" ? [...CONDITIONS, ...SLEEP_CONDITIONS] : CONDITIONS).map((c) => {
+              {(p.kind === "sleep" ? [...CONDITIONS, ...SLEEP_CONDITIONS] : p.kind === "premium" ? [...CONDITIONS, ...PREMIUM_CONDITIONS] : CONDITIONS).map((c) => {
                 const failing = c.codes.filter((code) => blockers.has(code));
                 return (
                   <li key={c.label}>
@@ -138,6 +149,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
                 <option value="short">10分（単品）</option>
                 <option value="story">セット</option>
                 <option value="sleep">睡眠</option>
+                <option value="premium">写真集＋ボイス</option>
               </select>
             </div>
             <div className="field">

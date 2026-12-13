@@ -1,0 +1,219 @@
+"use client";
+import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError, errorText } from "./api";
+import { useAuth } from "./auth";
+
+/** Tickets are renewed this long before they expire (the list is fetched again). */
+const RENEW_BEFORE_MS = 30_000;
+/** Thumbnails are fetched only near the current photo (a photobook can have 120). */
+const THUMB_WINDOW = 6;
+
+/**
+ * W02 ライブラリ「写真集」: the account's PREMIUM photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018).
+ * Renders nothing while the feature is off (the API answers 404 feature_disabled).
+ */
+export function LibraryPhotobooks() {
+  const { signedIn } = useAuth();
+  const [items, setItems] = useState<PhotobookSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    api<{ items: PhotobookSummary[] }>("GET", "/v1/photobooks")
+      .then((r) => live && setItems(r.items))
+      .catch((e) => {
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 404) setItems([]);
+        else setError(errorText(e));
+      });
+    return () => { live = false; };
+  }, [signedIn]);
+  if (error) return <p className="note warn" role="alert">{`写真集を読み込めませんでした：${error}`}</p>;
+  if (!items?.length) return null;
+  return (
+    <section className="section" aria-labelledby="lib-photobooks">
+      <h2 id="lib-photobooks">写真集</h2>
+      <ul className="photobooks">
+        {items.map((b) => (
+          <li key={b.productId}>
+            <a href={`/library/photobooks/${b.productId}`}>
+              {b.coverUrl ? <img src={b.coverUrl} alt="" loading="lazy" /> : <span className="ph" aria-hidden="true" />}
+              <b>{b.title}</b>
+              <span className="sub">{`${b.cast.name}・${b.photoCount}枚`}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Private images are fetched with the ticket in the Authorization header (kept out of URLs, history
+ * and referrers) and shown as blob: URLs, which are revoked when no longer needed. Saving or
+ * screenshots cannot be prevented by a browser; this only avoids handing out reusable links.
+ */
+function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
+  const cache = useRef(new Map<string, string>());
+  const pending = useRef(new Map<string, Promise<string>>());
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const c = cache.current;
+    return () => { for (const u of c.values()) URL.revokeObjectURL(u); c.clear(); };
+  }, []);
+
+  const load = useCallback((cacheKey: string, pick: (d: PhotobookDetail) => PhotoSource | null, src: PhotoSource, expiresAt: string) => {
+    const hit = cache.current.get(cacheKey);
+    if (hit) return Promise.resolve(hit);
+    const inflight = pending.current.get(cacheKey);
+    if (inflight) return inflight;
+    const p = (async () => {
+      let s: PhotoSource | null = src;
+      if (Date.parse(expiresAt) - Date.now() < RENEW_BEFORE_MS) {
+        const d = await refresh();
+        s = d ? pick(d) : null;
+      }
+      for (let attempt = 0; s && attempt < 2; attempt += 1) {
+        const res = await fetch(s.stream.url, { headers: s.stream.headers, cache: "no-store" });
+        if (res.ok) {
+          const u = URL.createObjectURL(await res.blob());
+          cache.current.set(cacheKey, u);
+          bump((n) => n + 1);
+          return u;
+        }
+        if (res.status !== 401 && res.status !== 403) throw new Error(`image ${res.status}`);
+        // Expired ticket, or access ended (refund): ask the API again; it answers 403 if access ended.
+        const d = await refresh();
+        s = d ? pick(d) : null;
+      }
+      throw new Error("no access");
+    })().finally(() => pending.current.delete(cacheKey));
+    pending.current.set(cacheKey, p);
+    return p;
+  }, [refresh]);
+
+  return { get: (k: string) => cache.current.get(k) ?? null, load };
+}
+
+export function PhotobookViewer({ id }: { id: string }) {
+  const { ready, signedIn } = useAuth();
+  const [book, setBook] = useState<PhotobookDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+  const [imgError, setImgError] = useState(false);
+  const bookRef = useRef<PhotobookDetail | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const d = await api<PhotobookDetail>("GET", `/v1/photobooks/${encodeURIComponent(id)}`);
+      bookRef.current = d;
+      setBook(d);
+      setError(null);
+      return d;
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 403 ? "この写真集を表示する権限がありません（未購入、または返金済み）。" : e instanceof ApiError && e.status === 404 ? "写真集は現在表示できません。" : errorText(e));
+      return null;
+    }
+  }, [id]);
+  useEffect(() => { if (signedIn) void refresh(); }, [signedIn, refresh]);
+  const images = useTicketedImages(refresh);
+
+  const photos = book?.photos ?? [];
+  const total = photos.length;
+  const current: PhotobookPhoto | undefined = photos[index];
+  const go = useCallback((d: number) => { setImgError(false); setIndex((i) => Math.min(Math.max(i + d, 0), Math.max(total - 1, 0))); }, [total]);
+
+  // Current image first, then its neighbours (so next/previous feel instant), then nearby thumbnails.
+  useEffect(() => {
+    const b = bookRef.current;
+    if (!b) return;
+    const want = (ph: PhotobookPhoto | undefined, size: "view" | "thumb") => {
+      const s = ph?.[size];
+      if (!ph || !s) return Promise.resolve();
+      return images.load(`${ph.id}:${size}`, (d) => d.photos.find((x) => x.id === ph.id)?.[size] ?? null, s, b.expiresAt).then(() => undefined);
+    };
+    let live = true;
+    void want(b.photos[index], "view").catch(() => live && setImgError(true))
+      .then(() => Promise.all([want(b.photos[index + 1], "view"), want(b.photos[index - 1], "view")]))
+      .then(() => Promise.all(b.photos.slice(Math.max(0, index - THUMB_WINDOW), index + THUMB_WINDOW + 1).map((p) => want(p, "thumb"))))
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [book, index, images]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+      else if (e.key === "Home") { e.preventDefault(); setIndex(0); }
+      else if (e.key === "End") { e.preventDefault(); setIndex(Math.max(total - 1, 0)); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, total]);
+
+  if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
+  if (!signedIn) {
+    return (
+      <main className="wrap narrow" style={{ paddingTop: 48 }}>
+        <div className="panel">
+          <h1 style={{ fontSize: 28 }}>写真集</h1>
+          <p>購入した写真集は、ログインすると表示されます。</p>
+          <a className="btn" href={`/login?next=${encodeURIComponent(`/library/photobooks/${id}`)}`}>ログイン</a>
+        </div>
+      </main>
+    );
+  }
+  if (error && !book) {
+    return (
+      <main className="wrap narrow" style={{ paddingTop: 48 }}>
+        <p className="note warn" role="alert">{error}</p>
+        <a className="btn ghost" href="/library">ライブラリに戻る</a>
+      </main>
+    );
+  }
+  if (!book) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
+
+  const viewUrl = current ? images.get(`${current.id}:view`) : null;
+  const position = total ? photoPositionLabel(index, total) : "写真はありません";
+  return (
+    <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
+      <a href="/library" className="sub">‹ ライブラリ</a>
+      <h1 className="viewer-title">{book.title}</h1>
+      <p className="sub" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
+      {error ? <p className="note warn" role="alert">{error}</p> : null}
+      <section className="viewer" aria-label="写真集ビューア" aria-roledescription="スライド">
+        <div className="viewer-stage">
+          {!current ? <p className="gone">写真はありません。</p> : !current.available ? (
+            <p className="gone">{current.alt}</p>
+          ) : imgError ? (
+            <p className="gone" role="alert">写真を読み込めませんでした。通信状態を確認して、もう一度お試しください。<br /><button type="button" className="btn ghost small" onClick={() => { setImgError(false); void refresh(); }}>再読み込み</button></p>
+          ) : viewUrl ? (
+            <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />
+          ) : <div className="spinner" aria-label="写真を読み込み中" />}
+        </div>
+        <div className="viewer-bar">
+          <button type="button" className="btn ghost" onClick={() => go(-1)} disabled={index === 0}><span aria-hidden="true">‹ </span>前の写真</button>
+          <span className="pos" aria-live="polite" aria-atomic="true">{position}</span>
+          <button type="button" className="btn ghost" onClick={() => go(1)} disabled={index >= total - 1}>次の写真<span aria-hidden="true"> ›</span></button>
+        </div>
+        {current?.available ? <p className="viewer-cap">{current.alt}</p> : null}
+        <ol className="viewer-thumbs" aria-label="写真の一覧">
+          {photos.map((ph, i) => {
+            const t = images.get(`${ph.id}:thumb`);
+            return (
+              <li key={ph.id}>
+                <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, total)}：${ph.alt}`} onClick={() => { setImgError(false); setIndex(i); }}>
+                  {t ? <img src={t} alt="" draggable={false} /> : <span className="sub" style={{ display: "grid", placeItems: "center", height: "100%" }} aria-hidden="true">{i + 1}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="sub" style={{ fontSize: 12 }}>← → キーでも移動できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
+      </section>
+    </main>
+  );
+}

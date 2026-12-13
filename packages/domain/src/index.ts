@@ -19,3 +19,4 @@ export * from "./security-headers";
 export * from "./chapters";
 export * from "./playlists";
 export * from "./payouts";
+export * from "./photobooks";

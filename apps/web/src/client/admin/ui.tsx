@@ -54,6 +54,10 @@ export function adminErrorText(e: unknown): string {
   if (e.status === 403) return /MFA/.test(m) ? "二段階認証が必要です。" : "この操作の権限がありません（記録されました）。";
   if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";
   if (/publish_blocked/.test(m)) return "公開条件を満たしていません。チェックリストを確認してください。";
+  if (e.reason === "photos_frozen" || /photos_frozen/.test(m)) return "注文があるか審査中以降の写真集は、写真の追加・削除・並べ替えができません。";
+  if (/photo_limit/.test(m)) return "写真は 1 冊 120 枚までです。";
+  if (/sample_limit/.test(m)) return "見本は 3 枚までです。ほかの見本を外してから選んでください。";
+  if (/only approved photos/.test(m)) return "審査済みの写真だけを見本にできます。";
   if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
   if (/not_next_month/.test(m)) return "月は順番に確定します。前の月を先に確定してください。";
   if (/month_not_ended/.test(m)) return "月が終わってから確定できます。";
@@ -93,7 +97,7 @@ export function Status({ s, label }: { s: ContentStatus | string; label?: string
   return <span className={`st ${s}`}>{label ?? STATUS_LABEL[s] ?? s}</span>;
 }
 
-export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セット", sleep: "睡眠", premium: "プレミアム" };
+export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス" };
 export const ROLE_LABEL: Record<StaffRole, string> = { admin: "管理者", editor: "編集", finance: "経理", support: "サポート" };
 export const JOB_LABEL: Record<string, string> = { probe: "マスター検査", transcode_delivery: "配信用に変換", make_preview: "試聴を切り出し" };
 
@@ -137,6 +141,8 @@ export function useToast() {
     node,
     ok: (text: string) => setToast({ text, err: false }),
     fail: (e: unknown) => setToast({ text: adminErrorText(e), err: true }),
+    /** A message decided on this screen (no server error to translate). */
+    warn: (text: string) => setToast({ text, err: true }),
   };
 }
 

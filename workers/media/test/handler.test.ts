@@ -87,6 +87,28 @@ describe("media worker", () => {
     expect(bad.headers.get("access-control-allow-origin")).toBeNull();
   });
 
+  it("photobook photos (ADR-0018): image/jpeg with the same private caching; purpose and key must match", async () => {
+    const PHOTO = "photos/44444444-4444-4444-8444-444444444444/55555555-5555-4555-8555-555555555555/view.jpg";
+    mkdirSync(join(root, "photos/44444444-4444-4444-8444-444444444444/55555555-5555-4555-8555-555555555555"), { recursive: true });
+    writeFileSync(join(root, PHOTO), Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+    const sign = (key: string, pur: "photo" | "stream") =>
+      signMediaTicket(
+        { sub: "11111111-1111-4111-8111-111111111111", trk: "55555555-5555-4555-8555-555555555555", ast: "44444444-4444-4444-8444-444444444444", ver: 1, key, pur },
+        SECRET,
+        { ttlSeconds: 300, nowSeconds: 1000 },
+      );
+    const { ticket: t } = await sign(PHOTO, "photo");
+    const res = await handleMedia(new Request("https://media.test/m", { headers: { authorization: `Bearer ${t}` } }), env, 1001);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    // A photo ticket cannot open audio, an audio ticket cannot open a photo, and masters are never reachable.
+    await expect(sign(KEY, "photo")).rejects.toThrow();
+    await expect(sign(PHOTO, "stream")).rejects.toThrow();
+    await expect(sign("photo-masters/x/y.jpg", "photo")).rejects.toThrow();
+  });
+
   it("file bucket refuses path traversal", async () => {
     await expect(env.PRIVATE.head("../../etc/passwd")).resolves.toBeNull();
     await expect(env.PRIVATE.get("../../etc/passwd")).resolves.toBeNull();

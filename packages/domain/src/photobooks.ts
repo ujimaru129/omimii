@@ -1,0 +1,155 @@
+import { z } from "zod";
+
+// Same shape as api.ts CastRef (not imported: api.ts imports this module for ProductDetail).
+const CastRef = z.object({ slug: z.string(), name: z.string() });
+
+/**
+ * PREMIUM = digital photobook + voice (Phase2 P2-5, ADR-0018). Photos are private content: buyers
+ * view them through the media Worker with short-lived tickets; only reviewed sample photos are public.
+ */
+
+export const PHOTO_MASTER_MAX_BYTES = 40 * 1024 ** 2;
+export const PHOTOS_MAX = 120;
+export const PHOTO_SAMPLES_MAX = 3;
+export const PHOTO_ALT_MAX = 200;
+/** Long edge of the processed sizes (the worker resizes; it never enlarges). */
+export const PHOTO_SIZES = { view: 2400, sample: 1200, thumb: 480 } as const;
+export const PHOTO_CONTENT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+export type PhotoContentType = keyof typeof PHOTO_CONTENT_TYPES;
+
+// eslint-disable-next-line no-control-regex
+const NO_CONTROL = /^[^\u0000-\u001f\u007f]*$/;
+const Alt = z.string().trim().min(1).max(PHOTO_ALT_MAX).regex(NO_CONTROL, "control characters are not allowed");
+
+// ----------------------------------------------------------------------------------- CMS input
+export const AdminPhotoUpload = z.object({
+  productId: z.uuid(),
+  bytes: z.int().positive().max(PHOTO_MASTER_MAX_BYTES),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  contentType: z.enum(Object.keys(PHOTO_CONTENT_TYPES) as [PhotoContentType, ...PhotoContentType[]]),
+}).strict();
+export const AdminPhotoAlt = z.object({ altText: Alt }).strict();
+export const AdminPhotoReview = z.object({ approved: z.boolean(), note: z.string().trim().max(500).optional() }).strict()
+  .refine((b) => b.approved || (b.note ?? "").length >= 3, { message: "a reason is required to reject", path: ["note"] });
+export const AdminPhotoSample = z.object({ sample: z.boolean() }).strict();
+export const AdminPhotoReorder = z.object({ expectedVersion: z.int().positive(), photoIds: z.array(z.uuid()).min(1).max(PHOTOS_MAX) }).strict();
+export const AdminPhotoBlock = z.object({ basis: z.string().trim().min(10).max(1000) }).strict();
+export const AdminPhotoUnblock = z.object({ note: z.string().trim().min(3).max(1000) }).strict();
+export const AdminPhotoRightsInput = z.object({
+  id: z.uuid().nullable().optional(),
+  holder: z.string().trim().min(1).max(100),
+  termsRef: z.string().trim().min(1).max(200),
+  startsAt: z.iso.datetime({ offset: true }),
+  endsAt: z.iso.datetime({ offset: true }).nullable(),
+  continuingAccess: z.boolean(),
+}).strict().refine((r) => r.endsAt === null || Date.parse(r.endsAt) > Date.parse(r.startsAt), { message: "endsAt must be after startsAt", path: ["endsAt"] });
+
+// ----------------------------------------------------------------------------------- CMS output
+export type PhotoState = "uploading" | "queued" | "processing" | "ready" | "failed";
+
+export interface AdminPhoto {
+  id: string;
+  position: number;
+  altText: string | null;
+  state: PhotoState;
+  width: number | null;
+  height: number | null;
+  masterBytes: number;
+  approved: boolean;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  /** Public sample copy, shown on the product page. */
+  sampleUrl: string | null;
+  blocked: boolean;
+  blockedReason: string | null;
+  /** Short-lived signed URLs to the private sizes, for reviewers (null until processed). */
+  thumbUrl: string | null;
+  viewUrl: string | null;
+  lastError: string | null;
+}
+
+export interface AdminPhotoRights {
+  id: string;
+  holder: string;
+  termsRef: string;
+  startsAt: string;
+  endsAt: string | null;
+  continuingAccess: boolean;
+  active: boolean;
+}
+
+export interface AdminPhotobook {
+  productId: string;
+  version: number;
+  /** Photo set fixed (product not a draft, or it has orders): no upload / delete / reorder. */
+  locked: boolean;
+  /** Published or delisted: review and samples are read-only; only alt text and blocking remain. */
+  readOnly: boolean;
+  photos: AdminPhoto[];
+  rightsActive: boolean;
+  /** Agreement details: admin / finance only (null for other roles), like cast contracts. */
+  rights: AdminPhotoRights[] | null;
+}
+
+// ----------------------------------------------------------------------------------- public API
+export const PhotoSample = z.object({ url: z.url(), width: z.int().positive(), height: z.int().positive(), alt: z.string() });
+export type PhotoSample = z.infer<typeof PhotoSample>;
+
+/** Product detail (P01/W01) for a premium product. */
+export const PhotobookInfo = z.object({
+  photoCount: z.int().nonnegative(),
+  samples: z.array(PhotoSample),
+  /** The signed-in user can view this photobook (paid, not refunded). */
+  owned: z.boolean(),
+});
+export type PhotobookInfo = z.infer<typeof PhotobookInfo>;
+
+/** A ticketed private image. Prefer `stream` (Authorization header) so the ticket stays out of URLs. */
+export const PhotoSource = z.object({
+  url: z.url(),
+  stream: z.object({ url: z.url(), headers: z.object({ authorization: z.string() }) }),
+});
+export type PhotoSource = z.infer<typeof PhotoSource>;
+
+export const PhotobookPhoto = z.object({
+  id: z.uuid(),
+  position: z.int().positive(),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  alt: z.string(),
+  /** false: removed for existing buyers (rights / legal), shown as a placeholder. */
+  available: z.boolean(),
+  view: PhotoSource.nullable(),
+  thumb: PhotoSource.nullable(),
+});
+export type PhotobookPhoto = z.infer<typeof PhotobookPhoto>;
+
+export const PhotobookSummary = z.object({
+  productId: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+  cast: CastRef,
+  photoCount: z.int().nonnegative(),
+  /** First public sample (cover). */
+  coverUrl: z.url().nullable(),
+  purchasedAt: z.iso.datetime(),
+});
+export type PhotobookSummary = z.infer<typeof PhotobookSummary>;
+export const PhotobookListResponse = z.object({ items: z.array(PhotobookSummary) });
+export type PhotobookListResponse = z.infer<typeof PhotobookListResponse>;
+
+export const PhotobookDetail = z.object({
+  productId: z.uuid(),
+  slug: z.string(),
+  title: z.string(),
+  cast: CastRef,
+  photos: z.array(PhotobookPhoto),
+  /** Tickets expire at this time; fetch the photobook again for new ones. */
+  expiresAt: z.iso.datetime(),
+});
+export type PhotobookDetail = z.infer<typeof PhotobookDetail>;
+
+/** "12 / 40" style position text, also read by screen readers. */
+export function photoPositionLabel(index: number, total: number): string {
+  return `${index + 1}枚目（全${total}枚）`;
+}

@@ -13,7 +13,7 @@
 ## 実装済み
 | Method/path | 備考 |
 |---|---|
-| GET /v1/products/:idOrSlug | 認証任意。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
+| GET /v1/products/:idOrSlug | 認証任意。`photobook`：PREMIUM（写真集＋ボイス、ADR-0018）のとき `{photoCount, samples: [{url, width, height, alt}], owned}`、それ以外は null。PREMIUM は `FEATURE_PHOTOBOOK_VIEWER` が OFF の間は 404。PREMIUM の `purchasable` は写真集の所有（`owned`）で決まり、音声を単品で持っていても写真集は未所有。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
 | POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, stream:{url, headers:{authorization}}, expiresAt, assetVersion}`。`stream` を優先（チケットを URL に載せない）。未所有と存在しない ID はどちらも 403（推測不可、T02） |
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409 `reason: stale_asset`（新しい版を DL し直す）、未所有・再生停止中は 403、端末上限は 409 `reason: device_limit` |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
@@ -37,6 +37,8 @@
 | POST /v1/playlists/:id/items | `{trackId}` を末尾に追加。既にあれば何もせず同じ版を返す。未所有 403、200 本目を超えると 409 `reason: playlist_limit` |
 | DELETE /v1/playlists/:id | 常に 204（他人のものは消えない）。作品・購入・ダウンロードには影響しない |
 | POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
+| GET /v1/photobooks | 認証必須。Phase2 写真集（ADR-0018、`FEATURE_PHOTOBOOK_VIEWER`。OFF の間はすべての photobooks API が 404 `reason: feature_disabled`）。この課金環境で閲覧できる写真集（支払い済み・一部返金で権利あり）。`{items: [{productId, slug, title, cast, photoCount, coverUrl, purchasedAt}]}` |
+| GET /v1/photobooks/:productId | 認証必須。写真の一覧とチケット：`{productId, slug, title, cast, photos: [{id, position, width, height, alt, available, view, thumb}], expiresAt}`。`view` / `thumb` は `{url, stream:{url, headers:{authorization}}}`（`stream` を優先、チケットは 5 分）。掲載停止の写真は `available: false`・`view` / `thumb` は null・`alt` は「掲載を終了した写真」。未所有・返金済み・存在しない ID・不正な ID はすべて 403。30 回／分を超えると 429 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
@@ -65,6 +67,17 @@
 | GET assets/:id/listen | QC 用の署名付き GET（300 秒）。聴いた記録は監査ログへ |
 | POST assets/:id/review | `{passed, note?}`。試聴の合格時だけ public バケットへコピーして公開。差し戻し・再切り出しで public から削除 |
 | POST jobs/:id/retry | 失敗ジョブの再実行。試聴は `{startSec, seconds}` で切り出し直し（公開中の試聴は即取り下げ） |
+| GET products/:id/photobook | PREMIUM の写真一覧（状態・説明文・審査・見本・掲載停止・変換失敗の理由、確認用の署名付き GET URL）。`locked`（写真の構成が確定）・`readOnly`（公開中・販売停止中）・`rightsActive`。写真の権利の詳細 `rights` は finance / admin のみ（他は null） |
+| POST photos/upload | `{productId, bytes(≤40MB), sha256, contentType: image/jpeg\|png\|webp}` → 201 `{photoId, position, upload}`（private バケットへの署名付き PUT）。下書き以外・注文のある作品は 409 `photos_frozen`、121 枚目は 409 `photo_limit`、PREMIUM 以外は 400 |
+| POST photos/:id/complete | サーバーが保存先を HEAD し、先頭のシグネチャを確認して変換ジョブ（`photo_process`）を登録（冪等）。画像でなければ 400 |
+| POST photos/:id/retry | 変換に失敗した写真の再実行 |
+| DELETE photos/:id | 204。下書きのみ。保存先のファイル（マスター・各サイズ・見本）も削除し、番号を詰める |
+| PUT products/:id/photos/order | `{expectedVersion, photoIds}`（全件）。下書きのみ。版が上がる |
+| PUT photos/:id/alt | `{altText}`（1〜200 文字、改行・制御文字不可）。公開後の修正は版を上げない |
+| POST photos/:id/review | `{approved, note?}`。差し戻しは理由（3 文字以上）必須。承認を外すと見本も取り下げ |
+| POST photos/:id/sample | `{sample}`。審査済みの写真の見本サイズを public バケットへコピーして作品ページに出す（最大 3 枚、超えると 409 `sample_limit`）。外すと公開コピーを削除 |
+| POST photos/:id/block・unblock | admin のみ。block は `{basis}`（10 文字以上）で**購入者からも見えなくする**。unblock は `{note}` |
+| POST products/:id/photo-rights | admin のみ。`{id?, holder, termsRef, startsAt, endsAt, continuingAccess}`（`id` があれば更新）。PREMIUM のみ |
 | POST images/upload・complete・review | キャスト画像・ジャケット。JPEG/PNG/WebP 5 MB まで。complete で先頭バイトを検査し、不正なら削除。差し替えると未審査に戻る |
 
 ### ロイヤリティ精算（finance / admin、型は `packages/domain/src/royalty.ts`、ADR-0011）

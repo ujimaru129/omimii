@@ -35,7 +35,8 @@ export function contentSecurityPolicy(env: SecurityHeaderEnv): string {
   const media = [origin(env.previewBaseUrl), origin(env.mediaBaseUrl), R2_ORIGIN];
   const directives: [string, string][] = [
     ["default-src", "'self'"],
-    ["script-src", uniq(["'self'", "'unsafe-inline'", env.dev ? "'unsafe-eval'" : null])],
+    // 'wasm-unsafe-eval' allows compiling WebAssembly only (not eval): the CMS hashes uploads with hash-wasm.
+    ["script-src", uniq(["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'", env.dev ? "'unsafe-eval'" : null])],
     ["style-src", "'self' 'unsafe-inline'"],
     ["img-src", uniq(["'self'", "data:", "blob:", ...media])],
     ["media-src", uniq(["'self'", "blob:", ...media])],

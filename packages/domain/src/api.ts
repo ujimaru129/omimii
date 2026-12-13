@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Chapter } from "./chapters";
 import { MediaPurpose } from "./media-ticket";
+import { PhotobookInfo } from "./photobooks";
 
 /** API contract v1 (docs/api/API.v1.md). Shared by server (validation) and clients (typing). */
 
@@ -33,7 +34,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
  */
 export const ErrorReason = z.enum([
   "stale_asset", "device_limit", "already_owned", "not_for_sale", "not_ready", "version_conflict", "feature_disabled", "playlist_limit",
-  "report_duplicate", "report_overlap", "report_locked", "month_closed",
+  "report_duplicate", "report_overlap", "report_locked", "month_closed", "photos_frozen",
 ]);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 export const ApiError = z.object({
@@ -133,6 +134,8 @@ export const ProductDetail = z.object({
   ownedTrackIds: z.array(z.uuid()),
   purchasable: z.boolean(),
   previewUrl: z.url().nullable(),
+  /** Premium (photobook + voice) only; null for other kinds (ADR-0018). */
+  photobook: PhotobookInfo.nullable(),
 });
 export type ProductDetail = z.infer<typeof ProductDetail>;
 

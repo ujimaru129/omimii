@@ -45,6 +45,7 @@ export function adminDeps(): AdminDeps {
     store: storage(),
     requireDualApproval: process.env.CMS_SINGLE_APPROVER !== "1" || parseAppEnv(process.env.APP_ENV) === "prod",
     longFormEnabled: featureFlagsFromEnv(process.env).sleepShelf,
+    photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;
@@ -60,6 +61,7 @@ export function readDeps(): CatalogReadDeps {
     db: createDb(required("DATABASE_URL")),
     environment: billingEnvironmentFor(parseAppEnv(process.env.APP_ENV)),
     previewBaseUrl: required("PREVIEW_BASE_URL"),
+    photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
   };
   return readCached;
 }
@@ -92,6 +94,7 @@ export function deps(): ApiDeps {
     webBaseUrl: required("WEB_BASE_URL"),
     processInline: true,
     playlistsEnabled: featureFlagsFromEnv(process.env).playlists,
+    photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {

@@ -38,6 +38,7 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   report_overlap: "conflict",
   report_locked: "conflict",
   month_closed: "conflict",
+  photos_frozen: "conflict",
 };
 
 export function fromDbError(err: unknown): AppError | null {

@@ -16,7 +16,9 @@ const load = cache((slug: string) => loadProduct(readDeps(), slug, null));
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).slug);
   if (!p) return { title: "作品が見つかりません", robots: { index: false } };
-  const description = p.description ?? `${p.cast.name}の${KIND_LABEL[p.kind]}音声作品（${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。無料で試聴できます。`;
+  const description = p.description ?? (p.photobook
+    ? `${p.cast.name}の${KIND_LABEL[p.kind]}（写真${p.photobook.photoCount}枚・音声${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。見本の写真と試聴があります。`
+    : `${p.cast.name}の${KIND_LABEL[p.kind]}音声作品（${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。無料で試聴できます。`);
   return {
     title: `${p.title}（${p.cast.name}）`,
     description,
@@ -57,6 +59,7 @@ export default async function ProductPage({ params }: Props) {
             <p className="meta-line">
               <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
               <span className="dot" />
+              {p.photobook ? <><span>{`写真${p.photobook.photoCount}枚`}</span><span className="dot" /></> : null}
               <span>{`${p.tracks.length}本`}</span>
               <span className="dot" />
               <span>{`合計${formatDuration(p.durationMs)}`}</span>
@@ -77,8 +80,25 @@ export default async function ProductPage({ params }: Props) {
             </section>
           ) : null}
 
+          {p.photobook ? (
+            <section className="section" aria-labelledby="photobook">
+              <h2 id="photobook">写真集</h2>
+              <p className="sub">{`デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`}</p>
+              {p.photobook.samples.length ? (
+                <ul className="photo-samples" aria-label={`見本 ${p.photobook.samples.length}枚`}>
+                  {p.photobook.samples.map((s) => (
+                    <li key={s.url}>
+                      <img src={s.url} alt={s.alt} width={s.width} height={s.height} loading="lazy" decoding="async" />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <p className="sub" style={{ fontSize: 12 }}>見本は購入前に確認いただくための一部です。写真の無断転載・複製・AI 学習への利用は禁止されています。</p>
+            </section>
+          ) : null}
+
           <section className="section" aria-labelledby="tracks">
-            <h2 id="tracks">収録内容</h2>
+            <h2 id="tracks">{p.photobook ? "収録音声" : "収録内容"}</h2>
             <div>
               <div className="track-head" aria-hidden="true"><span style={{ textAlign: "right" }}>#</span><span>タイトル</span><span /><span>時間</span></div>
               <ol className="tracks">

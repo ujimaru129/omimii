@@ -246,3 +246,25 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
   .pl-items .pl-item { grid-template-columns: minmax(0, 1fr); gap: 0; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
   .pl-items .pl-tools { justify-self: end; margin-top: -6px; }
 }
+
+/* PREMIUM photobook (ADR-0018): public samples on the product page, and the buyer's viewer */
+.photo-samples { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.photo-samples img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--surface-2); display: block; }
+.photobooks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 16px; }
+.photobooks a { display: grid; gap: 6px; color: inherit; }
+.photobooks img, .photobooks .ph { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; background: var(--surface-2); display: block; }
+.viewer { display: grid; gap: 12px; }
+/* the stage fits the viewport so the previous/next controls stay on screen */
+.viewer-stage { position: relative; background: #000; border-radius: 12px; min-height: 280px; display: grid; place-items: center; overflow: hidden; }
+.viewer-stage img { max-width: 100%; max-height: max(280px, calc(100svh - 300px)); width: auto; height: auto; display: block; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+.viewer-stage .gone { color: var(--sub); padding: 32px; text-align: center; }
+.viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.viewer-bar .pos { font-variant-numeric: tabular-nums; font-weight: 700; }
+.viewer-cap { color: var(--sub); font-size: 14px; margin: 0; }
+.viewer-thumbs { list-style: none; padding: 0; margin: 0; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.viewer-thumbs button { all: unset; cursor: pointer; display: block; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; background: var(--surface-2); flex: none; }
+.viewer-thumbs button[aria-current="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.viewer-thumbs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.viewer-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wrap.viewer-page { gap: 8px; }
+.viewer-title { font-size: 24px; line-height: 1.3; margin: 0; }

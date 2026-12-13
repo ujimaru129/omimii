@@ -9,6 +9,7 @@ import { Banner, Icon, IconButton, ProgressBar, Sheet, TabHeader } from "../../s
 import { type DownloadEntry, useDownloads } from "../../src/downloads";
 import { usePaged } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
+import { usePhotobooks } from "../../src/photobooks";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
@@ -36,12 +37,14 @@ export default function Library() {
   const downloads = useDownloads();
   const net = useConnectivity();
   const playlists = usePlaylists();
+  const photobooks = usePhotobooks(signedIn);
   const [adding, setAdding] = useState<LibraryItem | null>(null);
   const list = usePaged<LibraryItem>(
     (cursor) => (signedIn ? api.library({ cursor, sort }) : Promise.resolve({ items: [], nextCursor: null })),
     [signedIn, sort],
   );
-  useFocusEffect(useCallback(() => list.refresh(), [list.refresh]));
+  const reloadPhotobooks = photobooks.reload;
+  useFocusEffect(useCallback(() => { list.refresh(); void reloadPhotobooks(); }, [list.refresh, reloadPhotobooks]));
 
   if (!ready) return <StateView loading />;
   if (!signedIn) {
@@ -92,6 +95,22 @@ export default function Library() {
               <View style={{ flex: 1 }}>
                 <Text style={[s.body, { fontWeight: "700" }]}>プレイリスト</Text>
                 <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => p.name).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
+              </View>
+              <Icon name="chevron-forward" size={20} color={theme.sub} />
+            </Pressable>
+          ) : null}
+          {photobooks.enabled && photobooks.items.length ? (
+            <Pressable
+              style={({ pressed }) => [s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: pressed ? 0.75 : 1 }]}
+              onPress={() => router.push("/photobooks")}
+              accessibilityRole="button"
+              accessibilityLabel={`写真集、${photobooks.items.length}冊`}
+              accessibilityHint="購入した写真集の一覧を開きます（オンラインで表示）"
+            >
+              <Icon name="images-outline" size={24} color={theme.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={[s.body, { fontWeight: "700" }]}>写真集</Text>
+                <Sub numberOfLines={1}>{photobooks.items.slice(0, 3).map((b) => b.title).join("・")}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
             </Pressable>

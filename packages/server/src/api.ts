@@ -4,6 +4,8 @@ import {
   CheckoutRequest,
   MediaLicenseRequest,
   MediaTicketRequest,
+  PHOTO_SIZES,
+  type PhotobookInfo,
   type OrderStatusResponse,
   type ProductDetail,
   ProgressRequest,
@@ -33,6 +35,8 @@ export interface ApiDeps extends BillingDeps {
   deleteAuthUser: (userId: string) => Promise<void>;
   /** Phase2 playlists (FEATURE_PLAYLISTS, ADR-0016). Off unless set. */
   playlistsEnabled?: boolean;
+  /** Phase2 premium photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018). Off unless set. */
+  photobookEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
@@ -42,7 +46,7 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl">;
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled">;
 
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
@@ -60,6 +64,8 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   );
   const row = p.rows[0];
   if (!row) return null;
+  // Premium (photobook + voice) exists only while FEATURE_PHOTOBOOK_VIEWER is on (ADR-0018).
+  if (row.kind === "premium" && !deps.photobookEnabled) return null;
   const productId: string = row.id;
   const tracks = await deps.db.query(
     `select t.id, t.title, t.duration_ms, pt.position, t.tags, t.chapters, case when t.artwork_approved then t.artwork_url end as artwork_url,
@@ -79,6 +85,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   // Sale window, published cast and an active contract (product_on_sale). Not on sale still shows the
   // page (buyers can see what they own) but nothing can be bought.
   const onSale = row.on_sale === true;
+  const photobook = row.kind === "premium" ? await loadPhotobookInfo(deps, productId, userId) : null;
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {
@@ -94,9 +101,32 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     skuIds: { apple: sku("apple"), google: sku("google") },
     webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
     ownedTrackIds: owned,
-    purchasable: onSale && owned.length < tracks.rows.length,
+    // Premium: owning every voice track as singles does not own the photos.
+    purchasable: onSale && (photobook ? !photobook.owned : owned.length < tracks.rows.length),
     // Public preview: an independent short file, never the full track.
     previewUrl: firstPreview ? `${deps.previewBaseUrl}/${firstPreview}` : null,
+    photobook,
+  };
+}
+
+/** Public part of a premium product: photo count, reviewed public samples, and ownership. */
+async function loadPhotobookInfo(deps: CatalogReadDeps, productId: string, userId: string | null): Promise<PhotobookInfo> {
+  const r = await deps.db.query<{ n: number; samples: { key: string; width: number; height: number; alt: string | null }[] | null; owned: boolean }>(
+    `select (select count(*)::int from public.photos where product_id = $1 and state = 'ready' and approved) as n,
+            (select json_agg(json_build_object('key', sample_key, 'width', width, 'height', height, 'alt', alt_text) order by position)
+               from public.photos where product_id = $1 and sample_key is not null and approved and not blocked) as samples,
+            coalesce($2::uuid is not null and public.has_photobook_access($2, $1, $3), false) as owned`,
+    [productId, userId, deps.environment],
+  );
+  const x = r.rows[0];
+  return {
+    photoCount: x?.n ?? 0,
+    // Sample copies are limited to 1200 px on the long edge (PHOTO_SIZES.sample).
+    samples: (x?.samples ?? []).map((s) => {
+      const scale = Math.min(1, PHOTO_SIZES.sample / Math.max(s.width, s.height));
+      return { url: `${deps.previewBaseUrl}/${s.key}`, width: Math.round(s.width * scale), height: Math.round(s.height * scale), alt: s.alt ?? "" };
+    }),
+    owned: x?.owned ?? false,
   };
 }
 

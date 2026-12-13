@@ -13,6 +13,8 @@ export const LIMITS = {
   adminRecheck: { windowSeconds: 60, max: 20 },
   /** Playlist create/update/add; reordering by hand stays far below this. */
   playlistWrite: { windowSeconds: 60, max: 60 },
+  /** Opening a photobook signs a ticket per photo; reopening after the tickets expire stays far below this. */
+  photobookOpen: { windowSeconds: 60, max: 30 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
 } as const;

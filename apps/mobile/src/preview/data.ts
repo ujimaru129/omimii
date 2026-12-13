@@ -177,6 +177,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     ownedTrackIds: ownedIds,
     purchasable: ownedIds.length < ts.length,
     previewUrl: mediaUrl("preview"),
+    photobook: null,
   };
 }
 

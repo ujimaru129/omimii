@@ -9,18 +9,22 @@ import { base64UrlDecode, base64UrlEncode, timingSafeEqual, utf8 } from "./encod
  */
 export const MediaPurpose = z.enum(["stream", "download"]);
 export type MediaPurpose = z.infer<typeof MediaPurpose>;
+/** Ticket purposes: audio (stream/download) and a photobook photo (ADR-0018). */
+export const TicketPurpose = z.enum(["stream", "download", "photo"]);
+export type TicketPurpose = z.infer<typeof TicketPurpose>;
 
 export const MediaTicketPayload = z.object({
   v: z.literal(1),
   sub: z.uuid(),            // user id
-  trk: z.uuid(),            // track id
-  ast: z.uuid(),            // asset id
-  ver: z.int().positive(),  // asset version
-  key: z.string().min(1).max(512).regex(/^delivery\/[A-Za-z0-9/_.-]+$/), // private object key; delivery only
-  pur: MediaPurpose,
+  trk: z.uuid(),            // track id (audio) / photo id (photo)
+  ast: z.uuid(),            // asset id (audio) / product id (photo)
+  ver: z.int().positive(),  // asset version (photos: 1)
+  // Private object key: delivery audio, or a photobook's viewing copy / thumbnail. Never a master.
+  key: z.string().min(1).max(512).regex(/^(delivery|photos)\/[A-Za-z0-9/_.-]+$/),
+  pur: TicketPurpose,
   iat: z.int(),
   exp: z.int(),
-}).strict();
+}).strict().refine((p) => (p.pur === "photo") === p.key.startsWith("photos/"), { message: "purpose does not match the object" });
 export type MediaTicketPayload = z.infer<typeof MediaTicketPayload>;
 
 const PREFIX = "v1";

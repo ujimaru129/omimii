@@ -1,3 +1,4 @@
+import { featureFlagsFromEnv } from "@mimii/domain";
 import { loadCast } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { readDeps } from "../../../src/deps";
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
-const load = cache((slug: string) => loadCast(readDeps().db, slug, null));
+const load = cache((slug: string) => loadCast(readDeps().db, slug, null, { premium: featureFlagsFromEnv(process.env).photobookViewer }));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await load((await params).slug);

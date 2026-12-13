@@ -53,6 +53,16 @@ import {
   IMAGE_MAX_BYTES,
   type StaffRole,
   chapterProblems,
+  type AdminPhotobook,
+  AdminPhotoAlt,
+  AdminPhotoBlock,
+  AdminPhotoReorder,
+  AdminPhotoReview,
+  AdminPhotoRightsInput,
+  AdminPhotoSample,
+  AdminPhotoUnblock,
+  AdminPhotoUpload,
+  PHOTO_CONTENT_TYPES,
 } from "@mimii/domain";
 import type pg from "pg";
 import { z } from "zod";
@@ -83,6 +93,8 @@ export interface AdminDeps {
   requireDualApproval?: boolean;
   /** Phase2 long-form (FEATURE_SLEEP_SHELF, default off): without it, sleep products cannot be published (ADR-0015). */
   longFormEnabled?: boolean;
+  /** Phase2 premium photobooks (FEATURE_PHOTOBOOK_VIEWER, default off): premium cannot be published without it (ADR-0018). */
+  photobookEnabled?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -218,6 +230,7 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
   const dual = deps.requireDualApproval ?? true;
   if (dual && !published && !approvals.rows.some((a) => a.approver !== viewer)) blockers.push("second_approval_missing");
   if (summary.kind === "sleep" && !published && !deps.longFormEnabled) blockers.push("sleep_not_enabled");
+  if (summary.kind === "premium" && !published && !deps.photobookEnabled) blockers.push("photobook_not_enabled");
   return {
     ...summary,
     description: p.description,
@@ -233,6 +246,51 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
     skus: skus.rows.map((s) => ({ id: s.id, provider: s.provider, externalId: s.external_id, environment: s.environment, active: s.active })),
     approvals: approvals.rows.map((a) => ({ approver: a.approver, approvedAt: iso(a.approved_at) as string, mine: a.approver === viewer })),
     blockers,
+  };
+}
+
+/** CMS view of a premium product's photos. Private sizes are shown through short-lived signed URLs. */
+async function loadAdminPhotobook(deps: AdminDeps, productId: string, viewer: string): Promise<AdminPhotobook> {
+  const p = (await deps.db.query<{ kind: string; status: string; version: number; locked: boolean; rights_active: boolean }>(
+    `select kind, status, version, public.photos_locked(id) as locked, public.photo_rights_active(id) as rights_active
+       from public.products where id = $1`,
+    [productId],
+  )).rows[0];
+  if (!p || p.kind !== "premium") throw new AppError("not_found", "premium product");
+  const photos = await deps.db.query(
+    `select ph.*, j.last_error from public.photos ph
+       left join public.media_jobs j on j.photo_id = ph.id and j.kind = 'photo_process'
+      where ph.product_id = $1 order by ph.position`,
+    [productId],
+  );
+  const canSeeRights = (await deps.db.query<{ ok: boolean }>("select public.staff_has_role($1, $2) as ok", [viewer, ["finance"]])).rows[0]?.ok;
+  const rights = canSeeRights
+    ? (await deps.db.query(
+        `select id, holder, terms_ref, starts_at, ends_at, continuing_access,
+                (starts_at <= now() and (ends_at is null or ends_at > now())) as active
+           from public.photo_rights where product_id = $1 order by starts_at desc`,
+        [productId],
+      )).rows.map((r) => ({
+        id: r.id, holder: r.holder, termsRef: r.terms_ref, startsAt: iso(r.starts_at) as string, endsAt: iso(r.ends_at),
+        continuingAccess: r.continuing_access, active: r.active,
+      }))
+    : null;
+  const signed = (key: string | null) => (key ? deps.store.presignGet("private", key, LISTEN_TTL) : Promise.resolve(null));
+  return {
+    productId,
+    version: p.version,
+    locked: p.locked,
+    readOnly: p.status === "published" || p.status === "delisted",
+    rightsActive: p.rights_active,
+    rights,
+    photos: await Promise.all(photos.rows.map(async (ph) => ({
+      id: ph.id, position: ph.position, altText: ph.alt_text, state: ph.state, width: ph.width, height: ph.height,
+      masterBytes: Number(ph.master_bytes), approved: ph.approved, reviewedAt: iso(ph.reviewed_at), reviewNote: ph.review_note,
+      sampleUrl: ph.sample_key ? `${deps.publicBaseUrl}/${ph.sample_key}` : null,
+      blocked: ph.blocked, blockedReason: ph.blocked_reason,
+      thumbUrl: await signed(ph.thumb_key), viewUrl: await signed(ph.view_key),
+      lastError: ph.state === "failed" ? (ph.last_error ?? null) : null,
+    }))),
   };
 }
 
@@ -954,9 +1012,10 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const id = uuid.parse(p.id);
         const b = await readJson(req, AdminVersioned);
         try {
-          if (!deps.longFormEnabled) {
+          if (!deps.longFormEnabled || !deps.photobookEnabled) {
             const k = await db.query<{ kind: string }>("select kind from public.products where id = $1", [id]);
-            if (k.rows[0]?.kind === "sleep") throw new AppError("conflict", "publish_blocked: sleep_not_enabled");
+            if (k.rows[0]?.kind === "sleep" && !deps.longFormEnabled) throw new AppError("conflict", "publish_blocked: sleep_not_enabled");
+            if (k.rows[0]?.kind === "premium" && !deps.photobookEnabled) throw new AppError("conflict", "publish_blocked: photobook_not_enabled");
           }
           const r = await db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4,$5) as v", [
             user.id, id, b.expectedVersion, deps.environment, deps.requireDualApproval ?? true,
@@ -1061,6 +1120,144 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const withdrawn = r.rows[0]?.w;
         if (withdrawn) await deps.store.delete("public", withdrawn);
         return json({ ok: true }, 202);
+      },
+    },
+
+    // --------------------------------------------------------------- photobooks (premium; ADR-0018)
+    {
+      method: "GET", pattern: ["products", ":id", "photobook"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photobook.read");
+        return json(await loadAdminPhotobook(deps, uuid.parse(p.id), user.id));
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", "upload"], run: async (req) => {
+        const user = await staff(deps, req, E, "photo.upload_begin");
+        const b = await readJson(req, AdminPhotoUpload);
+        const r = await db.query<{ photo_id: string; photo_key: string; photo_position: number }>(
+          "select * from public.admin_begin_photo_upload($1,$2,$3,$4,$5)",
+          [user.id, b.productId, b.bytes, b.sha256, PHOTO_CONTENT_TYPES[b.contentType]],
+        );
+        const ph = one(r.rows);
+        const upload = await deps.store.presignPut("private", ph.photo_key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: IMAGE_UPLOAD_TTL });
+        return json({ photoId: ph.photo_id, position: ph.photo_position, upload }, 201);
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "complete"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.upload_complete");
+        const id = uuid.parse(p.id);
+        const ph = (await db.query<{ master_key: string }>("select master_key from public.photos where id = $1", [id])).rows[0];
+        if (!ph) throw new AppError("not_found", "photo");
+        // The server checks the stored object itself; the client's "done" is not trusted.
+        const head = await deps.store.head("private", ph.master_key);
+        if (!head) throw new AppError("conflict", "not_uploaded: object not found in storage");
+        const ext = ph.master_key.slice(ph.master_key.lastIndexOf(".") + 1);
+        const contentType = Object.entries(PHOTO_CONTENT_TYPES).find(([, e]) => e === ext)?.[0] ?? "";
+        const prefix = await deps.store.readPrefix("private", ph.master_key, 16);
+        if (!prefix || !imageSignatureOk(prefix, contentType)) throw new AppError("invalid_input", "not a valid image");
+        const r = await db.query<{ job: string }>("select public.admin_complete_photo_upload($1,$2,$3) as job", [user.id, id, head.bytes]);
+        return json({ jobId: r.rows[0]?.job }, 202);
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "retry"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.retry");
+        await db.query("select public.admin_retry_photo($1,$2)", [user.id, uuid.parse(p.id)]);
+        return json({ ok: true }, 202);
+      },
+    },
+    {
+      method: "DELETE", pattern: ["photos", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.delete");
+        const r = await db.query<{ bucket: "private" | "public"; object_key: string }>("select * from public.admin_delete_photo($1,$2)", [user.id, uuid.parse(p.id)]);
+        for (const o of r.rows) {
+          await deps.store.delete(o.bucket, o.object_key).catch((e: Error) => deps.log?.("photo object delete failed", { key: o.object_key, error: e.message }));
+        }
+        return new Response(null, { status: 204 });
+      },
+    },
+    {
+      method: "PUT", pattern: ["products", ":id", "photos", "order"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.reorder");
+        const b = await readJson(req, AdminPhotoReorder);
+        const r = await db.query<{ v: number }>("select public.admin_reorder_photos($1,$2,$3,$4) as v", [user.id, uuid.parse(p.id), b.expectedVersion, b.photoIds]);
+        return json({ version: r.rows[0]?.v });
+      },
+    },
+    {
+      method: "PUT", pattern: ["photos", ":id", "alt"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.alt");
+        const b = await readJson(req, AdminPhotoAlt);
+        await db.query("select public.admin_set_photo_alt($1,$2,$3)", [user.id, uuid.parse(p.id), b.altText]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "review"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.review");
+        const b = await readJson(req, AdminPhotoReview);
+        const r = await db.query<{ w: string | null }>("select public.admin_review_photo($1,$2,$3,$4) as w", [user.id, uuid.parse(p.id), b.approved, b.note ?? null]);
+        const withdrawn = r.rows[0]?.w;
+        if (withdrawn) await deps.store.delete("public", withdrawn);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "sample"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.sample");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminPhotoSample);
+        if (!b.sample) {
+          const r = await db.query<{ w: string | null }>("select public.admin_set_photo_sample($1,$2,false,null) as w", [user.id, id]);
+          const withdrawn = r.rows[0]?.w;
+          if (withdrawn) await deps.store.delete("public", withdrawn);
+          return json({ ok: true });
+        }
+        const ph = (await db.query<{ product_id: string; sample_staging_key: string | null; approved: boolean; blocked: boolean; sample_key: string | null }>(
+          "select product_id, sample_staging_key, approved, blocked, sample_key from public.photos where id = $1", [id],
+        )).rows[0];
+        if (!ph) throw new AppError("not_found", "photo");
+        if (ph.sample_key) return json({ ok: true });
+        if (!ph.approved || ph.blocked || !ph.sample_staging_key) throw new AppError("conflict", "only approved photos can be samples");
+        // Public copy first (an independent, smaller file), then the DB; undo the copy if the DB refuses.
+        const key = `artwork/photobooks/${ph.product_id}/${id}.jpg`;
+        await deps.store.copy({ bucket: "private", key: ph.sample_staging_key }, { bucket: "public", key }, "image/jpeg");
+        try {
+          await db.query("select public.admin_set_photo_sample($1,$2,true,$3)", [user.id, id, key]);
+        } catch (e) {
+          await deps.store.delete("public", key).catch(() => undefined);
+          throw e;
+        }
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "block"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "photo.block");
+        const b = await readJson(req, AdminPhotoBlock);
+        const r = await db.query<{ w: string | null }>("select public.admin_block_photo($1,$2,$3) as w", [user.id, uuid.parse(p.id), b.basis]);
+        const withdrawn = r.rows[0]?.w;
+        if (withdrawn) await deps.store.delete("public", withdrawn);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["photos", ":id", "unblock"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "photo.unblock");
+        const b = await readJson(req, AdminPhotoUnblock);
+        await db.query("select public.admin_unblock_photo($1,$2,$3)", [user.id, uuid.parse(p.id), b.note]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "photo-rights"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "photo_rights.upsert");
+        const b = await readJson(req, AdminPhotoRightsInput);
+        const r = await db.query<{ id: string }>("select public.admin_upsert_photo_rights($1,$2,$3,$4,$5,$6,$7,$8) as id", [
+          user.id, b.id ?? null, uuid.parse(p.id), b.holder, b.termsRef, b.startsAt, b.endsAt, b.continuingAccess,
+        ]);
+        return json({ id: r.rows[0]?.id }, 201);
       },
     },
 

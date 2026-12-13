@@ -4,6 +4,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
+import { Image } from "expo-image";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { track } from "../../src/analytics";
@@ -72,7 +73,9 @@ export default function ProductScreen() {
 
   const owned = new Set(p.ownedTrackIds);
   const ownedCount = p.tracks.filter((t) => owned.has(t.id)).length;
-  const allOwned = p.tracks.length > 0 && ownedCount === p.tracks.length;
+  const premium = p.kind === "premium";
+  // A premium product is owned only through its own purchase: singles do not include the photos.
+  const allOwned = premium ? p.photobook?.owned === true : p.tracks.length > 0 && ownedCount === p.tracks.length;
   const tags = [...new Set(p.tracks.flatMap((t) => t.tags))];
   const queue = queueOf(p, owned);
   const play = (trackId?: string) => {
@@ -106,7 +109,7 @@ export default function ProductScreen() {
               <Artwork uri={null} size={26} label="" seed={p.cast.name} round />
               <Text style={[s.body, { fontWeight: "700" }]}>{p.cast.name}</Text>
             </Pressable>
-            <Sub>{`${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
+            <Sub>{`${KIND_LABEL[p.kind]}・${p.photobook ? `写真${p.photobook.photoCount}枚・` : ""}${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
@@ -150,8 +153,23 @@ export default function ProductScreen() {
 
           {p.description ? <Body style={{ color: theme.sub, lineHeight: 24 }}>{p.description}</Body> : null}
 
+          {p.photobook ? (
+            <View style={{ gap: theme.space(1) }}>
+              <Text style={s.h2} accessibilityRole="header">写真集</Text>
+              <Sub>{`デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`}</Sub>
+              {p.photobook.samples.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabel={`見本 ${p.photobook.samples.length}枚`}>
+                  {p.photobook.samples.map((x) => (
+                    <Image key={x.url} source={{ uri: x.url }} style={{ width: 180, height: 240, borderRadius: 10, backgroundColor: theme.card }} contentFit="cover" accessible accessibilityLabel={`見本：${x.alt}`} />
+                  ))}
+                </ScrollView>
+              ) : null}
+              {p.photobook.owned ? <Button label="写真集を見る" kind="secondary" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} /> : null}
+            </View>
+          ) : null}
+
           <View style={{ gap: 2 }}>
-            <Text style={[s.h2, { marginBottom: 4 }]} accessibilityRole="header">収録内容</Text>
+            <Text style={[s.h2, { marginBottom: 4 }]} accessibilityRole="header">{premium ? "収録音声" : "収録内容"}</Text>
             {p.tracks.map((t) => {
               const mine = owned.has(t.id);
               return (
@@ -191,7 +209,7 @@ export default function ProductScreen() {
         locations={[0, 0.35]}
         style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: theme.space(2), paddingTop: theme.space(4), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
       >
-        {ownedCount > 0 && !allOwned ? <Banner>{`このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
+        {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本は単品で購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
         {allOwned ? (
           <Button label="再生する" kind="light" onPress={() => play()} />
         ) : !p.purchasable ? (

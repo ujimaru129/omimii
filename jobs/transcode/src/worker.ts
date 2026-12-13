@@ -3,12 +3,15 @@ import { join } from "node:path";
 import type { ObjectStore } from "@mimii/server";
 import type pg from "pg";
 import { makePreview, qcMaster, sha256File, transcodeDelivery, type MasterFormat } from "./media";
+import { PhotoError, processPhoto } from "./photo";
 
 /**
  * media_jobs queue worker (SPEC 6: queued → processing → ready/failed).
  *   probe              master QC (format, stereo/not mono, loudness measured only) + sha256 check
  *   transcode_delivery AAC-LC 256k faststart → private delivery/<track>/v<n>/audio.m4a
  *   make_preview       30–90 s independent file → private previews-staging/... (public only after review)
+ *   photo_process      photobook photo: orientation applied, metadata (EXIF/GPS) stripped, view / sample /
+ *                      thumb JPEGs → private photos/<product>/<photo>/ (samples go public only via the CMS)
  * The worker reports through finish_media_job(); it never writes catalog tables itself.
  */
 export interface WorkerDeps {
@@ -20,10 +23,11 @@ export interface WorkerDeps {
 
 interface ClaimedJob {
   id: string;
-  kind: "probe" | "transcode_delivery" | "make_preview";
+  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process";
   params: Record<string, unknown>;
   attempts: number;
-  source_asset_id: string;
+  source_asset_id: string | null;
+  photo_id: string | null;
 }
 
 interface MasterRow {
@@ -36,7 +40,7 @@ interface MasterRow {
 
 /** Claims and processes one job. Returns false when the queue is empty. */
 export async function runOnce(deps: WorkerDeps): Promise<boolean> {
-  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id from public.claim_media_job()");
+  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id from public.claim_media_job()");
   const job = claimed.rows[0];
   if (!job) return false;
   const dir = join(deps.workDir, job.id);
@@ -74,6 +78,7 @@ async function finish(deps: WorkerDeps, job: ClaimedJob, ok: boolean, error: str
 }
 
 async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
+  if (job.kind === "photo_process") return processPhotoJob(deps, job, dir);
   const m = (await deps.db.query<MasterRow>(
     "select track_id, version, object_key, sha256, duration_ms from public.assets where id = $1 and kind = 'master'",
     [job.source_asset_id],
@@ -112,4 +117,33 @@ async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promi
     return { objectKey, durationMs: p.probe.durationMs, bytes: p.bytes, sha256: p.sha256, codec: p.probe.codec, channels: p.probe.channels, sampleRate: p.probe.sampleRate, startSec: start };
   }
   fail(`unknown job kind ${String(job.kind)}`);
+}
+
+async function processPhotoJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
+  const ph = (await deps.db.query<{ id: string; product_id: string; master_key: string; master_sha256: string }>(
+    "select id, product_id, master_key, master_sha256 from public.photos where id = $1",
+    [job.photo_id],
+  )).rows[0];
+  if (!ph) fail("photo not found (deleted)");
+  const master = join(dir, `master${ph.master_key.slice(ph.master_key.lastIndexOf("."))}`);
+  await deps.store.download("private", ph.master_key, master);
+  if ((await sha256File(master)) !== ph.master_sha256) fail("checksum mismatch: the stored file differs from the uploaded one");
+  let out;
+  try {
+    out = await processPhoto(master, (name) => join(dir, `${name}.jpg`));
+  } catch (e) {
+    if (e instanceof PhotoError) fail(e.message);
+    throw e;
+  }
+  const prefix = `photos/${ph.product_id}/${ph.id}`;
+  const keys = { view: `${prefix}/view.jpg`, sample: `${prefix}/sample.jpg`, thumb: `${prefix}/thumb.jpg` };
+  for (const name of ["view", "sample", "thumb"] as const) {
+    await deps.store.upload("private", keys[name], out.outputs[name].file, "image/jpeg");
+  }
+  return {
+    viewKey: keys.view, sampleKey: keys.sample, thumbKey: keys.thumb,
+    width: out.outputs.view.width, height: out.outputs.view.height, viewBytes: out.outputs.view.bytes,
+    viewSha256: out.outputs.view.sha256,
+    source: out.source, warnings: out.warnings,
+  };
 }

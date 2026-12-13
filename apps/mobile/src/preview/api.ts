@@ -1,4 +1,4 @@
-import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type LibraryItem, type MediaPurpose, type MediaTicketResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
+import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
@@ -197,6 +197,17 @@ export const previewApi = {
     await wait(900);
     requireSession();
     return { status: "verified" as const, grantedTrackIds: [...owned()] };
+  },
+  /** The preview catalog has no PREMIUM products: behave like a server with FEATURE_PHOTOBOOK_VIEWER off. */
+  async photobooks(): Promise<PhotobookListResponse> {
+    await wait();
+    requireSession();
+    throw new ApiError(404, "not_found", "photobooks are not enabled", undefined, "feature_disabled");
+  },
+  async photobook(_productId: string): Promise<PhotobookDetail> {
+    await wait();
+    requireSession();
+    throw new ApiError(404, "not_found", "photobooks are not enabled", undefined, "feature_disabled");
   },
   async playlists() {
     await wait();

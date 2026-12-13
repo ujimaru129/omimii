@@ -16,7 +16,7 @@ type Props = {
  */
 export function ProductActions({ product: p }: Props) {
   const { ready, signedIn } = useAuth();
-  const [owned, setOwned] = useState<Set<string> | null>(null);
+  const [owned, setOwned] = useState<{ tracks: Set<string>; photobook: boolean } | null>(null);
   const [playing, setPlaying] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [previewError, setPreviewError] = useState(false);
@@ -28,12 +28,14 @@ export function ProductActions({ product: p }: Props) {
   useEffect(() => {
     if (!signedIn) return setOwned(null);
     let live = true;
-    api<ProductDetail>("GET", `/v1/products/${p.id}`).then((d) => live && setOwned(new Set(d.ownedTrackIds))).catch(() => live && setOwned(null));
+    api<ProductDetail>("GET", `/v1/products/${p.id}`).then((d) => live && setOwned({ tracks: new Set(d.ownedTrackIds), photobook: d.photobook?.owned === true })).catch(() => live && setOwned(null));
     return () => { live = false; };
   }, [signedIn, p.id]);
 
-  const ownedCount = owned ? p.trackIds.filter((t) => owned.has(t)).length : 0;
-  const allOwned = p.trackIds.length > 0 && ownedCount === p.trackIds.length;
+  const premium = p.kind === "premium";
+  const ownedCount = owned ? p.trackIds.filter((t) => owned.tracks.has(t)).length : 0;
+  // A premium product is owned only through its own purchase: singles do not include the photos.
+  const allOwned = premium ? owned?.photobook === true : p.trackIds.length > 0 && ownedCount === p.trackIds.length;
 
   function togglePreview() {
     const a = audio.current;
@@ -68,9 +70,14 @@ export function ProductActions({ product: p }: Props) {
       ) : null}
 
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        {ownedCount > 0 && !allOwned ? <span className="sub">{`このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
+        {ownedCount > 0 && !allOwned ? <span className="sub">{premium ? `音声のうち${ownedCount}本は単品で購入済み（写真集は含まれません・差額の精算はありません）` : `このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
         {allOwned ? (
-          <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
+          premium ? (
+            <span style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <a className="btn" href={`/library/photobooks/${p.id}`}>写真集を見る</a>
+              <a className="btn ghost" href="/library"><Icon name="play" size={18} />音声を聴く</a>
+            </span>
+          ) : <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
         ) : !p.purchasable || p.price == null ? (
           <span className="btn" role="button" aria-disabled="true">現在販売していません</span>
         ) : !ready ? (

@@ -81,7 +81,8 @@ export async function handleMedia(req: Request, env: MediaEnv, nowSeconds?: numb
     ...cors,
     "accept-ranges": "bytes",
     etag: head.httpEtag,
-    "content-type": "audio/mp4",
+    // Photobook photos (ADR-0018) are JPEG; the ticket schema ties purpose "photo" to photos/ keys.
+    "content-type": verdict.payload.pur === "photo" ? "image/jpeg" : "audio/mp4",
   };
 
   if (range.kind === "unsatisfiable") {

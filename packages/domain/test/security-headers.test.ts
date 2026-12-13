@@ -13,7 +13,9 @@ describe("security headers", () => {
     expect(directive(csp, "frame-ancestors")).toBe("frame-ancestors 'none'");
     expect(directive(csp, "base-uri")).toBe("base-uri 'self'");
     expect(directive(csp, "form-action")).toBe("form-action 'self' https://checkout.stripe.com");
-    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).not.toContain("'unsafe-eval'");
+    // WebAssembly compilation only (CMS upload hashing), never eval
+    expect(directive(csp, "script-src")).toContain("'wasm-unsafe-eval'");
     expect(csp).toContain("upgrade-insecure-requests");
   });
 

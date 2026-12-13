@@ -95,6 +95,8 @@ const CATALOG_SQL = `
        and (p.sale_end_at is null or p.sale_end_at > now())
        and public.cast_sales_permitted(p.cast_id) -- contract ended: new sales stop (playback is separate)
        and agg.track_count > 0
+       -- Premium (photobook + voice): only while the feature is on and the photo rights are active (ADR-0018).
+       and (p.kind <> 'premium' or ($11::boolean and public.photo_rights_active(p.id)))
   ) x
   where ($1::text is null or x.kind = $1)
     and ($2::text is null or x.cast_slug = $2)
@@ -128,7 +130,12 @@ function toCatalogItem(r: CatalogRow): CatalogItem {
   };
 }
 
-export async function queryCatalog(db: Db, q: CatalogQuery): Promise<{ items: CatalogItem[]; nextCursor: string | null }> {
+export interface CatalogOptions {
+  /** FEATURE_PHOTOBOOK_VIEWER: premium (photobook + voice) products are listed only while on. */
+  premium?: boolean;
+}
+
+export async function queryCatalog(db: Db, q: CatalogQuery, opts: CatalogOptions = {}): Promise<{ items: CatalogItem[]; nextCursor: string | null }> {
   const after = decodeCursor("catalog", q.cursor);
   const tags = q.tags ? q.tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 10) : [];
   const text = q.q ? q.q : null;
@@ -144,6 +151,7 @@ export async function queryCatalog(db: Db, q: CatalogQuery): Promise<{ items: Ca
     after?.sortKey ?? null,
     after?.id ?? null,
     q.limit + 1,
+    opts.premium === true,
   ]);
   const rows = r.rows.slice(0, q.limit);
   const last = rows.at(-1);
@@ -152,8 +160,8 @@ export async function queryCatalog(db: Db, q: CatalogQuery): Promise<{ items: Ca
 }
 
 /** GET /v1/catalog — public, cursor paginated (H01/H02). */
-export function listCatalog(deps: Pick<ApiDeps, "db" | "log">): Handler {
-  return handle(async (req) => json(await queryCatalog(deps.db, CatalogQuery.parse(queryParams(req)))), deps.log);
+export function listCatalog(deps: Pick<ApiDeps, "db" | "log" | "photobookEnabled">): Handler {
+  return handle(async (req) => json(await queryCatalog(deps.db, CatalogQuery.parse(queryParams(req)), { premium: deps.photobookEnabled === true })), deps.log);
 }
 
 // ------------------------------------------------------------------------------------- casts
@@ -165,7 +173,7 @@ export function listCasts(deps: Pick<ApiDeps, "db" | "log">): Handler {
 }
 
 /** Public cast profile + on-sale products (C01). `userId` adds the follow state. null when not published. */
-export async function loadCast(db: Db, slug: string, userId: string | null): Promise<CastDetail | null> {
+export async function loadCast(db: Db, slug: string, userId: string | null, opts: CatalogOptions = {}): Promise<CastDetail | null> {
   if (!SLUG.test(slug)) return null;
   const c = await db.query<{ id: string; slug: string; name: string; bio: string | null; image_url: string | null; image_approved: boolean }>(
     "select id, slug, name, bio, image_url, image_approved from public.casts where slug = $1 and published",
@@ -176,7 +184,7 @@ export async function loadCast(db: Db, slug: string, userId: string | null): Pro
   const following = userId
     ? (await db.query("select 1 from public.follows where user_id = $1 and cast_id = $2", [userId, cast.id])).rowCount === 1
     : false;
-  const { items } = await queryCatalog(db, { cast: cast.slug, limit: 50 });
+  const { items } = await queryCatalog(db, { cast: cast.slug, limit: 50 }, opts);
   return { id: cast.id, slug: cast.slug, name: cast.name, bio: cast.bio, imageUrl: castImage(cast), following, products: items };
 }
 
@@ -191,11 +199,11 @@ export async function queryCasts(db: Db): Promise<CastSummary[]> {
 }
 
 /** GET /v1/casts/:slug — public profile + on-sale products (C01). `following` needs a token. */
-export function getCast(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt">): (req: Request, slug: string) => Promise<Response> {
+export function getCast(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt" | "photobookEnabled">): (req: Request, slug: string) => Promise<Response> {
   return (req, slug) =>
     handle(async () => {
       const user = SLUG.test(slug) ? await optionalUser(req, deps.verifyJwt) : null;
-      const cast = await loadCast(deps.db, slug, user?.id ?? null);
+      const cast = await loadCast(deps.db, slug, user?.id ?? null, { premium: deps.photobookEnabled === true });
       if (!cast) throw new AppError("not_found", "cast not found");
       return json(cast);
     }, deps.log)(req);
