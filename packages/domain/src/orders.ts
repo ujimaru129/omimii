@@ -79,6 +79,8 @@ export interface AdminOrderDetail extends AdminOrderSummary {
   /** Tracks this order granted (composition snapshot) and whether access from THIS order is active. */
   items: { trackId: string; title: string; grantedAt: string | null; revokedAt: string | null; revokedReason: string | null; alsoOwnedElsewhere: boolean }[];
   activeLicenses: number;
+  /** Photobook orders: the purchase code marked into the buyer's copies (ADR-0021). */
+  photobookMark: { code: string; state: "queued" | "ready" | "failed" | "purged"; copies: number } | null;
   events: AdminBillingEvent[];
 }
 

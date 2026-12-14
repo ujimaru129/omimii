@@ -3,6 +3,8 @@
  *   pnpm tone <seconds> <out.wav>                 synthetic stereo test master
  *   pnpm process <master.wav|.flac> <trackId> [version] QC → delivery m4a → preview → JSON metadata
  *   pnpm worker                                    media_jobs queue worker (DATABASE_URL + STORAGE_* env)
+ *   pnpm mark-read <photo.jpg> [reveal.png]        purchase code in a (leaked) photobook photo (ADR-0021);
+ *                                                  look the code up in the CMS order search (XXXX-XXXX)
  * Output goes under jobs/transcode/out/{delivery,previews}/<trackId>/v<version>/ (git-ignored).
  * In production this runs as a queue worker (media_jobs) against R2; uploading is out of scope here.
  */
@@ -51,6 +53,18 @@ if (cmd === "tone") {
   log("media worker started", { storage: process.env.STORAGE_DRIVER ?? "local" });
   await runWorker({ db, store: objectStoreFromEnv(process.env), workDir: join(OUT, "work"), log }, { signal: ac.signal, pollMs: 3000 });
   await db.end();
+} else if (cmd === "mark-read") {
+  // mark-read <photo.jpg> [--original <view.jpg>] [reveal.png]
+  const o = args.indexOf("--original");
+  const reference = o >= 0 ? args[o + 1] : undefined;
+  const [photo, reveal] = o >= 0 ? args.filter((_, i) => i !== o && i !== o + 1) : args;
+  if (!photo || (o >= 0 && !reference)) throw new Error("usage: mark-read <photo.jpg> [--original <view.jpg>] [reveal.png]");
+  const { readMark, revealMark } = await import("./watermark");
+  const r = await readMark(photo, { reference });
+  if (reveal) await revealMark(photo, reveal, { reference });
+  console.info(JSON.stringify(r
+    ? { found: true, code: `${r.code.slice(0, 4)}-${r.code.slice(4)}`, confidence: r.confidence, levels: r.levels, corner: r.corner, withOriginal: Boolean(reference), reveal: reveal ?? null }
+    : { found: false, note: reference ? "no readable purchase code (cropped, heavily resized, or not this photo)" : "no readable purchase code; try again with --original <view.jpg> (the unmarked viewing copy of the same photo)", reveal: reveal ?? null }));
 } else {
-  throw new Error("unknown command; use tone | process | worker");
+  throw new Error("unknown command; use tone | process | worker | mark-read");
 }

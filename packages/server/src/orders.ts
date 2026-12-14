@@ -6,7 +6,9 @@ import {
   type AdminOrderQuery,
   type AdminOrderSummary,
   type BillingEnvironment,
+  formatMarkCode,
   orderCursor,
+  PHOTOBOOK_MARK_CODE,
   parseOrderCursor,
 } from "@mimii/domain";
 import type { z } from "zod";
@@ -67,10 +69,11 @@ function mapEvent(r: Row): AdminBillingEvent {
 const EVENT_COLS = "provider, environment, event_id, event_type, event_at, status, attempts, next_attempt_at, last_error, order_id, received_at, processed_at";
 
 /** What kind of search term this is; audited instead of the term itself (it may be an e-mail). */
-export function queryKind(q: string): "none" | "id" | "support_id" | "email" | "provider_id" {
+export function queryKind(q: string): "none" | "id" | "support_id" | "mark_code" | "email" | "provider_id" {
   if (!q) return "none";
   if (UUID.test(q)) return "id";
   if (SUPPORT_ID.test(q)) return "support_id";
+  if (PHOTOBOOK_MARK_CODE.test(q)) return "mark_code";
   if (q.includes("@")) return "email";
   return "provider_id";
 }
@@ -86,6 +89,8 @@ export async function searchOrders(db: Db, env: BillingEnvironment, f: z.infer<t
   const kind = queryKind(q);
   if (kind === "id") add((n) => `(o.id = $${n}::uuid or o.user_id = $${n}::uuid)`, q);
   if (kind === "support_id") add((n) => `o.user_id::text like $${n}`, `${(SUPPORT_ID.exec(q)?.[1] ?? "").toLowerCase()}-%`);
+  // Purchase code read from a (leaked) photobook photo (ADR-0021), shown as XXXX-XXXX.
+  if (kind === "mark_code") add((n) => `exists (select 1 from public.photobook_marks m where m.order_id = o.id and m.code = $${n})`, q.replace("-", "").toUpperCase());
   // Exact provider ids: store transaction id, payment intent (external_tx_id) or checkout session.
   if (kind === "provider_id") add((n) => `(o.external_tx_id = $${n} or o.provider_session_id = $${n})`, q);
   if (kind === "email") add((n) => `lower(u.email) like $${n} escape '\\'`, `${likeEscape(q.toLowerCase())}%`);
@@ -139,6 +144,11 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string): Pr
       order by coalesce(event_at, received_at) limit 100`,
     [id, env, row.external_tx_id, row.provider_session_id],
   );
+  const mark = (await db.query<{ code: string; state: string; copies: number }>(
+    `select m.code, m.state, (select count(*)::int from public.photobook_mark_copies c where c.order_id = m.order_id) as copies
+       from public.photobook_marks m where m.order_id = $1`,
+    [id],
+  )).rows[0];
   return {
     ...mapSummary(row),
     environment: row.environment as AdminOrderDetail["environment"],
@@ -159,6 +169,9 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string): Pr
       alsoOwnedElsewhere: i.elsewhere as boolean,
     })),
     activeLicenses: lic.rows[0]?.n ?? 0,
+    photobookMark: mark
+      ? { code: formatMarkCode(mark.code), state: mark.state as NonNullable<AdminOrderDetail["photobookMark"]>["state"], copies: mark.copies }
+      : null,
     events: ev.rows.map(mapEvent),
   };
 }

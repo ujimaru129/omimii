@@ -30,6 +30,8 @@ const money = (o: Pick<AdminOrderSummary, "amount" | "currency">) => (o.amount =
 const isSupportNote = (e: AdminBillingEvent) => e.status === "done" && !!e.note && (e.note.startsWith("rejected:") || e.note === "transfer_needs_support");
 
 /** Counts that need a person; shown on the dashboard and on the orders page. */
+const MARK_STATE = { queued: "作成待ち", ready: "作成済み", failed: "作成に失敗（自動で再試行）", purged: "削除済み（返金・取消・退会）" } as const;
+
 export function BillingAttentionCards() {
   const { data } = useAdmin<AdminBillingAttention>("billing/attention");
   if (!data) return null;
@@ -117,7 +119,7 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
       <form className="roy-tools order-search" onSubmit={submit} role="search">
         <label className="visually-hidden" htmlFor="order-q">注文を検索</label>
         <input id="order-q" className="input sm" type="search" value={form.q} onChange={(e) => setForm({ ...form, q: e.target.value })}
-          placeholder="メールアドレス・問い合わせID・注文ID・取引ID（pi_… / cs_… / ストア取引ID）" />
+          placeholder="メールアドレス・問い合わせID・注文ID・取引ID（pi_… / cs_… / ストア取引ID）・写真集の購入コード" />
         <label className="visually-hidden" htmlFor="order-state">状態</label>
         <select id="order-state" className="input sm" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })}>
           <option value="">すべての状態</option>
@@ -135,7 +137,7 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
         </label>
         <button type="submit" className="btn small">検索</button>
       </form>
-      <p className="hint">メールは前方一致、そのほかの ID は完全一致です。問い合わせ ID はアプリの「お問い合わせ」に表示される英数字（例：1a2b3c4d-202612121530）です。検索した記録は操作ログに残ります（検索語そのものは残しません）。</p>
+      <p className="hint">メールは前方一致、そのほかの ID は完全一致です。問い合わせ ID はアプリの「お問い合わせ」に表示される英数字（例：1a2b3c4d-202612121530）です。写真集の購入コード（例：K7Q2-M9XD）は、流出した写真から読み取ったコードで購入者の注文を探すときに使います（読み取り手順は運営者向け手順書）。検索した記録は操作ログに残ります（検索語そのものは残しません）。</p>
       {error ? <Loading error={error} /> : !pages.length ? <Loading /> : (
         <section className="panel">
           <table className="t">
@@ -274,6 +276,7 @@ export function OrderView({ id }: { id: string }) {
             {o.provider === "stripe" ? <><dt>決済セッション</dt><dd className="mono">{o.providerSessionId ?? "—"}</dd></> : null}
             {o.reviewNote ? <><dt>確認メモ</dt><dd>{o.reviewNote}</dd></> : null}
             {o.reviewedAt ? <><dt>確認</dt><dd>{fmtDate(o.reviewedAt)}・{o.reviewedByEmail ?? "—"}</dd></> : null}
+            {o.photobookMark ? <><dt>写真集の購入コード</dt><dd><span className="mono">{o.photobookMark.code}</span><div className="sub">{MARK_STATE[o.photobookMark.state]}・透かし入りの写真 {o.photobookMark.copies} 枚</div></dd></> : null}
             {o.recheckedAt ? <><dt>再確認</dt><dd>{fmtDate(o.recheckedAt)}・{billingNoteText(o.recheckNote) || o.recheckNote}</dd></> : null}
           </dl>
         </section>

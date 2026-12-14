@@ -1,10 +1,11 @@
-import { type PhotobookDetail, photoPositionLabel } from "@mimii/domain";
+import { PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, photoPositionLabel } from "@mimii/domain";
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, FlatList, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
+import { useAuth } from "../../src/auth";
 import { Banner, IconButton } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { useConnectivity } from "../../src/prefs";
@@ -22,6 +23,7 @@ const RENEW_BEFORE_MS = 30_000;
 export default function PhotobookViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width, height } = useWindowDimensions();
+  const { userId } = useAuth();
   const insets = useSafeAreaInsets();
   const net = useConnectivity();
   const [book, setBook] = useState<PhotobookDetail | null>(null);
@@ -43,6 +45,13 @@ export default function PhotobookViewer() {
   useEffect(() => {
     if (!book) return;
     const t = setTimeout(() => void load(), Math.max(5_000, Date.parse(book.expiresAt) - Date.now() - RENEW_BEFORE_MS));
+    return () => clearTimeout(t);
+  }, [book, load]);
+
+  // The buyer's watermarked copies are made after the purchase (ADR-0021): ask again until ready.
+  useEffect(() => {
+    if (book?.status !== "preparing") return;
+    const t = setTimeout(() => void load(), PHOTOBOOK_PREPARING_POLL_MS);
     return () => clearTimeout(t);
   }, [book, load]);
 
@@ -86,13 +95,17 @@ export default function PhotobookViewer() {
           <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
             {item.available && item.view ? (
               <Image
-                source={{ uri: item.view.stream.url, headers: item.view.stream.headers, cacheKey: `${item.id}:view` }}
+                source={{ uri: item.view.stream.url, headers: item.view.stream.headers, cacheKey: `${item.id}:view:${userId ?? ""}` }}
                 cachePolicy="memory"
                 style={{ width, height: stageH }}
                 contentFit="contain"
                 accessibilityLabel={`${photoPositionLabel(i, book.photos.length)}：${item.alt}`}
                 accessible
               />
+            ) : item.available ? (
+              <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLiveRegion="polite">
+                {book.status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
+              </Text>
             ) : (
               <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={`${photoPositionLabel(i, book.photos.length)}：${item.alt}`}>{item.alt}</Text>
             )}

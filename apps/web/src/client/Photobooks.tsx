@@ -1,5 +1,5 @@
 "use client";
-import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
+import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, PHOTOBOOK_PREPARING_POLL_MS, photoPositionLabel, type PhotoSource } from "@mimii/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -154,6 +154,12 @@ export function PhotobookViewer({ id }: { id: string }) {
     }
   }, [id]);
   useEffect(() => { if (signedIn) void refresh(); }, [signedIn, refresh]);
+  // The buyer's watermarked copies are made after the purchase (ADR-0021): ask again until ready.
+  useEffect(() => {
+    if (book?.status !== "preparing") return;
+    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
+    return () => clearTimeout(t);
+  }, [book, refresh]);
   const images = useTicketedImages(refresh);
 
   const photos = book?.photos ?? [];
@@ -228,6 +234,10 @@ export function PhotobookViewer({ id }: { id: string }) {
         <div className="viewer-stage">
           {!current ? <p className="gone">写真はありません。</p> : !current.available ? (
             <p className="gone">{current.alt}</p>
+          ) : book.status === "preparing" ? (
+            <p className="gone" role="status"><span className="spinner" aria-hidden="true" style={{ margin: "0 auto 12px", display: "block" }} />写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。</p>
+          ) : book.status === "failed" ? (
+            <p className="gone" role="alert">写真集の準備に失敗しました。数分おいてから、もう一度開いてください。<br /><button type="button" className="btn ghost small" onClick={() => void refresh()}>もう一度読み込む</button></p>
           ) : imgError ? (
             <p className="gone" role="alert">写真を読み込めませんでした。通信状態を確認して、もう一度お試しください。<br /><button type="button" className="btn ghost small" onClick={() => { setImgError(false); void refresh(); }}>再読み込み</button></p>
           ) : viewUrl ? (

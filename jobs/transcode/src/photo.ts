@@ -12,7 +12,7 @@ import { sha256File } from "./media";
  * Transparent PNG / WebP areas are flattened onto white.
  */
 export const PHOTO_OUTPUTS = {
-  view: { longEdge: 2400, quality: 85 },
+  view: { longEdge: 2000, quality: 88 },
   sample: { longEdge: 1200, quality: 80 },
   thumb: { longEdge: 480, quality: 78 },
 } as const;

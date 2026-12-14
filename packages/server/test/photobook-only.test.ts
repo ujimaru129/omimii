@@ -32,7 +32,7 @@ async function cms(method: string, path: string, user: string, body?: unknown) {
       headers: { authorization: `Bearer ${await tokenFor(user, { aal: "aal2" })}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
-    path.split("/"),
+    path.split("?")[0]!.split("/"),
   );
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
@@ -102,6 +102,24 @@ async function publishedPhotobook(price = 1980) {
   expect((await cms("POST", `products/${p.id}/publish`, EDITOR, { expectedVersion: await version(p.id) })).status).toBe(200);
   return p;
 }
+/** Stand-in for the media worker's photo_mark job (jobs/transcode tests make real marked files). */
+async function makeCopies(product: string): Promise<number> {
+  const jobs = await db.query<{ id: string; order_id: string; code: string }>(
+    `select j.id, j.order_id, m.code from media_jobs j join photobook_marks m on m.order_id = j.order_id
+      where j.kind = 'photo_mark' and j.state = 'queued' and m.product_id = $1`,
+    [product],
+  );
+  for (const j of jobs.rows) {
+    const att = (await db.query<{ attempts: number }>(
+      "update media_jobs set state = 'processing', attempts = attempts + 1, locked_at = now() where id = $1 returning attempts", [j.id],
+    )).rows[0]!.attempts;
+    const photos = await db.query<{ id: string }>("select id from photos where product_id = $1 and state = 'ready' and approved", [product]);
+    const copies = photos.rows.map((p) => ({ photoId: p.id, viewKey: `photos/${product}/${p.id}/m/${j.order_id}.jpg` }));
+    await db.query("select finish_media_job($1,$2,true,null,$3)", [j.id, att, JSON.stringify({ code: j.code, copies })]);
+  }
+  return jobs.rows.length;
+}
+
 async function buy(user: string, slug: string, env = "sandbox", tx = `tx-pbo-${randomUUID()}`) {
   const r = await db.query("select * from apply_verified_purchase('apple',$4,$1,$2,$3,1980,'JPY',now())", [user, skuOf(slug), tx, env]);
   expect(r.rows[0].outcome).toBe("granted");
@@ -247,5 +265,84 @@ describe("photobook-only products: buying and viewing (only apply_verified_purch
     expect((await cms("POST", `products/${p.id}/publish`, EDITOR, { expectedVersion: await version(p.id) })).status).toBe(200);
     await runNotifications({ db, notificationsEnabled: true, photobookEnabled: false, pushSender: createLogPushSender() });
     expect((await db.query("select state, reason from notification_events where product_id = $1", [p.id])).rows[0]).toEqual({ state: "skipped", reason: "kind_hidden" });
+  });
+});
+
+const SUPPORT = await staff("support");
+describe("buyer copies with the purchase code (ADR-0021)", () => {
+  it("each buyer is served only their own marked copies; staff find the order from the code; refunds remove them", async () => {
+    const p = await publishedPhotobook();
+    const a = await newUser();
+    const b = await newUser();
+    const txA = await buy(a, p.slug);
+    await buy(b, p.slug);
+    const orderOf = async (u: string) => (await db.query("select id from orders where user_id = $1 and product_id = $2", [u, p.id])).rows[0].id as string;
+    const [oa, ob] = [await orderOf(a), await orderOf(b)];
+    const marks = (await db.query("select order_id, code, state from photobook_marks where product_id = $1 order by code", [p.id])).rows;
+    expect(marks).toHaveLength(2);
+    expect(marks.every((m) => m.state === "queued" && /^[0-9A-HJKMNP-TV-Z]{8}$/.test(m.code))).toBe(true);
+    expect(marks[0].code).not.toBe(marks[1].code);
+
+    expect((await openBook(a, p.id)).body.status).toBe("preparing");
+    expect(await makeCopies(p.id)).toBe(2);
+    const keyOf = async (u: string) => {
+      const book = await openBook(u, p.id);
+      expect(book.body.status).toBe("ready");
+      const { verifyMediaTicket } = await import("@mimii/domain");
+      const t = await verifyMediaTicket(book.body.photos[0].view.stream.headers.authorization.replace("Bearer ", ""), deps.mediaTicketSecret);
+      return t.ok ? t.payload.key : null;
+    };
+    expect(await keyOf(a)).toBe(`photos/${p.id}/${p.photos[0]}/m/${oa}.jpg`);
+    expect(await keyOf(b)).toBe(`photos/${p.id}/${p.photos[0]}/m/${ob}.jpg`);
+
+    // Staff: the code read from a leaked photo (XXXX-XXXX) finds the order; the search is audited
+    // without the term; the order shows its code. Client roles never see codes.
+    const code = marks.find((m) => m.order_id === oa)!.code as string;
+    const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
+    const found = await cms("GET", `orders?q=${shown.toLowerCase()}`, SUPPORT);
+    expect(found.status).toBe(200);
+    expect(found.body.items.map((o: { id: string }) => o.id)).toEqual([oa]);
+    const audit = (await db.query("select detail from audit_logs where actor = $1 and action = 'order.search' order by id desc limit 1", [SUPPORT])).rows[0].detail;
+    expect(audit).toEqual({ kind: "mark_code", results: 1 });
+    const detail = await cms("GET", `orders/${oa}`, SUPPORT);
+    expect(detail.body.photobookMark).toEqual({ code: shown, state: "ready", copies: 2 });
+    expect((await cms("GET", `orders?q=0000-0000`, SUPPORT)).body.items).toEqual([]);
+
+    // Full refund: closed, and the copies are queued for deletion.
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [txA]);
+    expect((await openBook(a, p.id)).status).toBe(403);
+    expect((await db.query("select state from media_jobs where order_id = $1 and kind = 'photo_mark_purge'", [oa])).rows[0].state).toBe("queued");
+    expect((await openBook(b, p.id)).body.status).toBe("ready"); // the other buyer is unaffected
+  });
+
+  it("a failed copy job shows 'failed' and is retried after a pause; a missing copy is made again", async () => {
+    const p = await publishedPhotobook();
+    const u = await newUser();
+    await buy(u, p.slug);
+    const order = (await db.query("select id from orders where user_id = $1", [u])).rows[0].id;
+    const job = (await db.query("update media_jobs set state = 'processing', attempts = 1 where order_id = $1 and kind = 'photo_mark' returning id", [order])).rows[0].id;
+    await db.query("select finish_media_job($1, 1, false, 'disk full (test)', null)", [job]);
+    const failed = await openBook(u, p.id);
+    expect(failed.body.status).toBe("failed");
+    expect(failed.body.photos.every((x: { view: unknown }) => x.view === null)).toBe(true);
+    await db.query("update media_jobs set updated_at = now() - interval '6 minutes' where id = $1", [job]);
+    expect((await openBook(u, p.id)).body.status).toBe("preparing");
+    expect(await makeCopies(p.id)).toBe(1);
+    expect((await openBook(u, p.id)).body.status).toBe("ready");
+    await db.query("delete from photobook_mark_copies where order_id = $1 and photo_id = $2", [order, p.photos[1]]);
+    expect((await openBook(u, p.id)).body.status).toBe("preparing");
+    expect(await makeCopies(p.id)).toBe(1);
+    expect((await openBook(u, p.id)).body.status).toBe("ready");
+  });
+
+  it("the tables are not reachable by client roles", async () => {
+    for (const t of ["photobook_marks", "photobook_mark_copies"]) {
+      const r = await db.query("select has_table_privilege('authenticated', $1, 'select') as a, has_table_privilege('anon', $1, 'select') as b", [`public.${t}`]);
+      expect(r.rows[0]).toEqual({ a: false, b: false });
+    }
+    for (const f of ["queue_photobook_mark(uuid, boolean)", "queue_photobook_purge(uuid)", "new_photobook_mark_code()"]) {
+      const r = await db.query("select has_function_privilege('authenticated', $1, 'execute') as a", [`public.${f}`]);
+      expect(r.rows[0].a).toBe(false);
+    }
   });
 });

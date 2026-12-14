@@ -48,6 +48,9 @@ export async function tokenFor(userId: string, opts: { aal?: string; authTime?: 
 
 export const db = createDb(DB_URL, 10);
 afterAll(async () => {
+  // No media worker runs in these tests: buyer-copy jobs (ADR-0021) queued by paid photobook orders
+  // would otherwise be claimed by the worker stand-ins of the next test file (files run serially).
+  await db.query("delete from media_jobs where kind in ('photo_mark','photo_mark_purge') and state = 'queued'");
   await db.end();
 });
 

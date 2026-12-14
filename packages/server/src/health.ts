@@ -82,7 +82,7 @@ export async function opsStatus(db: Db, env: BillingEnvironment): Promise<OpsSta
     ["stale_checkouts", "ticket", `Web の決済が ${t.checkoutStaleMinutes} 分以上確定していません`],
     ["needs_review", "ticket", "要確認の注文があります"],
     ["stuck_jobs", "ticket", `音源の変換が ${t.jobStuckMinutes} 分以上止まっています（変換ワーカーを確認）`],
-    ["failed_jobs", "ticket", "音源の変換に失敗したものがあります（7 日以内）"],
+    ["failed_jobs", "ticket", "音源・写真の変換に失敗したものがあります（7 日以内。写真集の購入者用の透かし入りコピーを含む）"],
     ["notify_backlog", "ticket", `新作のお知らせが ${t.notifyBacklogMinutes} 分以上送信されていません（通知 cron を確認）`],
     ["notify_failed", "ticket", "新作のお知らせの送信に失敗したものがあります（24 時間以内）"],
   ];

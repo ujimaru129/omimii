@@ -117,6 +117,24 @@ async function publishedPremium(): Promise<{ id: string; slug: string; track: st
   return { ...p, photos };
 }
 
+/** Stand-in for the media worker's photo_mark job (jobs/transcode tests make real marked files). */
+async function makeCopies(product: string): Promise<number> {
+  const jobs = await db.query<{ id: string; order_id: string; code: string }>(
+    `select j.id, j.order_id, m.code from media_jobs j join photobook_marks m on m.order_id = j.order_id
+      where j.kind = 'photo_mark' and j.state = 'queued' and m.product_id = $1`,
+    [product],
+  );
+  for (const j of jobs.rows) {
+    const att = (await db.query<{ attempts: number }>(
+      "update media_jobs set state = 'processing', attempts = attempts + 1, locked_at = now() where id = $1 returning attempts", [j.id],
+    )).rows[0]!.attempts;
+    const photos = await db.query<{ id: string }>("select id from photos where product_id = $1 and state = 'ready' and approved", [product]);
+    const copies = photos.rows.map((p) => ({ photoId: p.id, viewKey: `photos/${product}/${p.id}/m/${j.order_id}.jpg` }));
+    await db.query("select finish_media_job($1,$2,true,null,$3)", [j.id, att, JSON.stringify({ code: j.code, copies })]);
+  }
+  return jobs.rows.length;
+}
+
 async function buy(user: string, slug: string, tx = `tx-pb-${randomUUID()}`) {
   const r = await db.query("select * from apply_verified_purchase('apple','sandbox',$1,$2,$3,3300,'JPY',now())", [user, skuOf(slug), tx]);
   expect(r.rows[0].outcome).toBe("granted");
@@ -349,15 +367,29 @@ describe("buying and viewing (grants only from apply_verified_purchase)", () => 
     await buy(u, p.slug);
     const list = await get(listPhotobooks(deps), "/v1/photobooks", u);
     expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, photoCount: 3, coverUrl: `https://previews.test/artwork/photobooks/${p.id}/${p.photos[0]}.jpg` })]);
+    // Right after the purchase the buyer's watermarked copies are being made (ADR-0021): thumbnails
+    // only, no viewing size; never the unmarked copy.
+    const preparing = await openBook(u, p.id);
+    expect(preparing.status).toBe(200);
+    expect(preparing.body.status).toBe("preparing");
+    expect(preparing.body.photos.every((x: { view: unknown; thumb: unknown }) => x.view === null && x.thumb !== null)).toBe(true);
+    expect(await makeCopies(p.id)).toBe(1);
     const book = await openBook(u, p.id);
     expect(book.status).toBe(200);
+    expect(book.body.status).toBe("ready");
     expect(book.body.photos.map((x: { id: string }) => x.id)).toEqual(p.photos);
     const first = book.body.photos[0];
     expect(first).toMatchObject({ position: 1, width: 2400, height: 1600, available: true, alt: "窓辺で笑う横顔（テスト用の説明）" });
     expect(first.view.url).toMatch(/^https:\/\/media\.test\/m\/v1\./);
     const ticket = first.view.stream.headers.authorization.replace("Bearer ", "");
     const v = await verifyMediaTicket(ticket, deps.mediaTicketSecret);
-    expect(v.ok && v.payload).toMatchObject({ sub: u, trk: p.photos[0], ast: p.id, pur: "photo", key: `photos/${p.id}/${p.photos[0]}/view.jpg` });
+    const order = (await db.query("select id from orders where user_id = $1 and product_id = $2", [u, p.id])).rows[0].id;
+    expect(v.ok && v.payload).toMatchObject({ sub: u, trk: p.photos[0], ast: p.id, pur: "photo", key: `photos/${p.id}/${p.photos[0]}/m/${order}.jpg` });
+    // The buyer never gets a ticket for the unmarked copy.
+    for (const x of book.body.photos) {
+      const t = await verifyMediaTicket(x.view.stream.headers.authorization.replace("Bearer ", ""), deps.mediaTicketSecret);
+      expect(t.ok && t.payload.key.endsWith("/view.jpg")).toBe(false);
+    }
     const thumb = await verifyMediaTicket(first.thumb.stream.headers.authorization.replace("Bearer ", ""), deps.mediaTicketSecret);
     expect(thumb.ok && thumb.payload.key).toBe(`photos/${p.id}/${p.photos[0]}/thumb.jpg`);
     expect(Date.parse(book.body.expiresAt) - Date.now()).toBeLessThanOrEqual(300_000);

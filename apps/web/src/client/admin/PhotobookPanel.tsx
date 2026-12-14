@@ -87,7 +87,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
         <p className="note">{book.readOnly ? "公開済みの写真集は写真の追加・削除・並べ替えができません。説明文の修正と掲載停止（管理者）だけができます。" : "注文があるか、承認済みのため写真の構成は確定しています。"}</p>
       ) : (
         <div className={`drop${phase ? " busy" : ""}`}>
-          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。長辺 2400px 以上を推奨します（小さい画像は拡大しません）。</p>
+          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。長辺 2000px 以上を推奨します（小さい画像は拡大しません）。</p>
           <input
             ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="visually-hidden" aria-label="写真を選ぶ（複数可）"
             onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) void upload(fs); }}

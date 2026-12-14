@@ -38,7 +38,7 @@
 | DELETE /v1/playlists/:id | 常に 204（他人のものは消えない）。作品・購入・ダウンロードには影響しない |
 | POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
 | GET /v1/photobooks | 認証必須。Phase2 写真集（ADR-0018、`FEATURE_PHOTOBOOK_VIEWER`。OFF の間はすべての photobooks API が 404 `reason: feature_disabled`）。この課金環境で閲覧できる写真集（支払い済み・一部返金で権利あり）。`{items: [{productId, slug, title, cast, photoCount, coverUrl, purchasedAt}]}` |
-| GET /v1/photobooks/:productId | 認証必須。写真の一覧とチケット：`{productId, slug, title, cast, photos: [{id, position, width, height, alt, available, view, thumb}], expiresAt}`。`view` / `thumb` は `{url, stream:{url, headers:{authorization}}}`（`stream` を優先、チケットは 5 分）。掲載停止の写真は `available: false`・`view` / `thumb` は null・`alt` は「掲載を終了した写真」。未所有・返金済み・存在しない ID・不正な ID はすべて 403。30 回／分を超えると 429 |
+| GET /v1/photobooks/:productId | 認証必須。写真の一覧とチケット：`{productId, slug, title, cast, status, photos: [{id, position, width, height, alt, available, view, thumb}], expiresAt}`。`view` は**その購入者の注文の透かし入りコピー**（購入コード、長辺 2000px、ADR-0021）。`status`：`ready` / `preparing`（コピーを作成中。`view` は null、クライアントは 4 秒ごとに読み直す）/ `failed`（作成に失敗。5 分後に開くと作り直しを依頼）。透かしの無い閲覧用ファイルは購入者には出さない。`view` / `thumb` は `{url, stream:{url, headers:{authorization}}}`（`stream` を優先、チケットは 5 分）。掲載停止の写真は `available: false`・`view` / `thumb` は null・`alt` は「掲載を終了した写真」。未所有・返金済み・存在しない ID・不正な ID はすべて 403。30 回／分を超えると 429 |
 | GET /v1/notifications/settings | 認証必須。Phase2 推しの新作のお知らせ（ADR-0019、`FEATURE_NOTIFICATIONS`。OFF の間は settings・push の API が 404 `reason: feature_disabled`）。`{enabled, quietStart, quietEnd, timeZone, showDetails, devices, notifyingCasts}`。未保存なら既定（オフ、22:00〜08:00、Asia/Tokyo、作品名を出さない） |
 | PUT /v1/notifications/settings | `{enabled, quietStart, quietEnd, timeZone, showDetails}` の置き換え（すべて必須、未知のキーは 400）。時刻は `HH:MM` の 15 分単位、開始と終了は別（おやすみ時間は必ずある）。`timeZone` は IANA 名（DB の一覧にないものは 400）。オフにすると送信待ちを取り消す。30 回／分 |
 | PUT /v1/push/devices | `{token: "ExponentPushToken[...]", platform: ios\|android}` → `{registered: true}`。同じトークンが別のアカウントにあれば移す。1 アカウント 10 台まで（古いものから消す）。20 回／分 |
@@ -118,8 +118,8 @@
 | Method/path | 備考 |
 |---|---|
 | GET billing/attention | `{needsReview, deadEvents, retryEvents, supportEvents, staleCheckouts}`（要確認の注文、停止した通知、再試行待ち、人の判断が要る通知（90 日）、1 時間以上支払い待ちの Web 注文） |
-| GET orders?q=&state=&provider=&review=1&cursor= | 新しい順に 30 件。`q`：注文 ID・ユーザー ID（UUID）、アプリの問い合わせ ID（`1a2b3c4d` または `1a2b3c4d-YYYYMMDDhhmm`）、メール（`@` を含むと前方一致）、それ以外はストア取引 ID・PaymentIntent・Checkout Session の完全一致。`q` を指定した検索は監査ログに残す（検索語は残さず、種類と件数だけ） |
-| GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知。閲覧は監査ログに残す |
+| GET orders?q=&state=&provider=&review=1&cursor= | 新しい順に 30 件。`q`：注文 ID・ユーザー ID（UUID）、アプリの問い合わせ ID（`1a2b3c4d` または `1a2b3c4d-YYYYMMDDhhmm`）、メール（`@` を含むと前方一致）、それ以外はストア取引 ID・PaymentIntent・Checkout Session の完全一致。`q` を指定した検索は監査ログに残す（検索語は残さず、種類と件数だけ）。`K7Q2-M9XD` の形（ハイフン付き）は写真集の購入コード（ADR-0021、種類 `mark_code`）として、そのコードの注文を探す |
+| GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知、`photobookMark`（写真集の注文のとき `{code, state: queued\|ready\|failed\|purged, copies}`、それ以外は null。ADR-0021）。閲覧は監査ログに残す |
 | POST orders/:id/review | `{decision: keep\|revoke, note}`（note は 5〜1000 文字）。要確認の注文だけ（それ以外は 409 `not_flagged`）。keep は support / finance、revoke は finance / admin（support は 403）。revoke は支払い済み・一部返金の注文だけ（409 `nothing_to_revoke`）で、この注文の権利とライセンスを止める。`{outcome}` |
 | POST orders/:id/recheck | 202 `{queued: true}`。決済会社への再確認を依頼する（管理画面の API は決済の鍵を持たないため、照合ジョブが 1 分以内に実行し、結果を注文詳細の `recheckNote` に残す）。退会済み・Session のない Web 注文は 409。20 回／分 |
 | GET billing-events?status=attention\|dead\|retry\|support | 最大 200 件。`note` は処理結果（成功時）またはエラー（失敗時） |

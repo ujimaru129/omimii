@@ -7,10 +7,11 @@ import { handle, json, type Handler } from "./http";
 import { rateLimit } from "./ratelimit";
 
 /**
- * Premium photobooks (Phase2 P2-5, ADR-0018). Viewing needs a paid premium order with an unrevoked
- * grant (has_photobook_access); refunds close the book with no extra step. Photos are private: each
- * response carries short-lived media tickets for the viewing size and the thumbnail, never a storage
- * URL. Behind FEATURE_PHOTOBOOK_VIEWER: while off every route answers 404 `feature_disabled`.
+ * Photobooks (Phase2 P2-5 ADR-0018, photobook-only P2-6 ADR-0020). Viewing needs a paid order
+ * (has_photobook_access); refunds close the book with no extra step. Photos are private: each
+ * response carries short-lived media tickets, never a storage URL. The viewing size is always the
+ * buyer's own watermarked copy (ADR-0021: purchase code marked into the photo); the unmarked copy is
+ * for CMS reviewers only. Behind FEATURE_PHOTOBOOK_VIEWER: while off every route answers 404.
  */
 export type PhotobookDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "photobookEnabled" | "mediaBaseUrl" | "mediaTicketSecret" | "mediaTicketTtlSeconds" | "previewBaseUrl">;
 
@@ -67,11 +68,27 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
         [productId],
       )).rows[0];
       if (!p) throw new AppError("forbidden", "no entitlement");
+      // The buyer's copies are made from their first paid order (queued at payment; queued here too
+      // for orders paid before watermarking existed, or retried after a failure).
+      const order = (await deps.db.query<{ id: string }>(
+        `select id from public.orders where user_id = $1 and product_id = $2 and environment = $3
+            and state in ('paid','partially_refunded') order by paid_at nulls last, created_at limit 1`,
+        [user.id, productId, deps.environment],
+      )).rows[0];
+      if (!order) throw new AppError("forbidden", "no entitlement");
+      let markState = (await deps.db.query<{ s: string | null }>("select public.queue_photobook_mark($1) as s", [order.id])).rows[0]?.s ?? null;
+      const copies = new Map<string, string>();
+      if (markState === "ready") {
+        const c = await deps.db.query<{ photo_id: string; view_key: string }>(
+          "select photo_id, view_key from public.photobook_mark_copies where order_id = $1", [order.id],
+        );
+        for (const r of c.rows) copies.set(r.photo_id, r.view_key);
+      }
       // Only photos that passed review are part of what was sold (publishing requires all of them).
       const photos = await deps.db.query<{
-        id: string; position: number; width: number; height: number; alt_text: string | null; blocked: boolean; view_key: string; thumb_key: string;
+        id: string; position: number; width: number; height: number; alt_text: string | null; blocked: boolean; thumb_key: string;
       }>(
-        `select id, position, width, height, alt_text, blocked, view_key, thumb_key from public.photos
+        `select id, position, width, height, alt_text, blocked, thumb_key from public.photos
           where product_id = $1 and state = 'ready' and approved order by position`,
         [productId],
       );
@@ -85,9 +102,17 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
         if (t.expiresAt < expiresAt) expiresAt = t.expiresAt;
         return { url: `${deps.mediaBaseUrl}/m/${t.ticket}`, stream: { url: `${deps.mediaBaseUrl}/m`, headers: { authorization: `Bearer ${t.ticket}` } } };
       };
+      if (markState === "ready" && photos.rows.some((ph) => !copies.has(ph.id))) {
+        // A copy is missing (should not happen: the photo set is fixed once sold): make them again.
+        markState = (await deps.db.query<{ s: string | null }>("select public.queue_photobook_mark($1, true) as s", [order.id])).rows[0]?.s ?? null;
+        copies.clear();
+      }
+      const status: PhotobookDetail["status"] = markState === "ready" ? "ready" : markState === "failed" ? "failed" : "preparing";
+      if (markState === "failed") deps.log?.("photobook copies failed", { orderId: order.id });
       const items: PhotobookPhoto[] = [];
       for (const ph of photos.rows) {
         const available = !ph.blocked;
+        const viewKey = copies.get(ph.id);
         items.push({
           id: ph.id,
           position: ph.position,
@@ -95,7 +120,7 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
           height: ph.height,
           alt: available ? (ph.alt_text ?? "") : "掲載を終了した写真",
           available,
-          view: available ? await source(ph.id, ph.view_key) : null,
+          view: available && viewKey ? await source(ph.id, viewKey) : null,
           thumb: available ? await source(ph.id, ph.thumb_key) : null,
         });
       }
@@ -105,6 +130,7 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
         title: p.title,
         cast: { slug: p.cast_slug, name: p.cast_name },
         photos: items,
+        status,
         expiresAt: expiresAt.toISOString(),
       };
       return json(body);

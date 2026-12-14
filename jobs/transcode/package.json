@@ -8,7 +8,8 @@
     "test": "vitest run",
     "tone": "tsx src/cli.ts tone",
     "process": "tsx src/cli.ts process",
-    "worker": "tsx src/cli.ts worker"
+    "worker": "tsx src/cli.ts worker",
+    "mark-read": "tsx src/cli.ts mark-read"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",

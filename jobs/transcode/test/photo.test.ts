@@ -26,7 +26,7 @@ describe("photobook photo processing (ADR-0018)", () => {
     const r = await processPhoto(src, out("rotated"));
     expect(r.source).toEqual({ format: "jpeg", width: 2000, height: 3000 });
     expect(r.warnings).toEqual([]);
-    const sizes = { view: [1600, 2400], sample: [800, 1200], thumb: [320, 480] } as const;
+    const sizes = { view: [1333, 2000], sample: [800, 1200], thumb: [320, 480] } as const;
     for (const name of ["view", "sample", "thumb"] as const) {
       const o = r.outputs[name];
       expect([o.width, o.height]).toEqual(sizes[name]);

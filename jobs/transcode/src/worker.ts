@@ -4,6 +4,7 @@ import type { ObjectStore } from "@mimii/server";
 import type pg from "pg";
 import { makePreview, qcMaster, sha256File, transcodeDelivery, type MasterFormat } from "./media";
 import { PhotoError, processPhoto } from "./photo";
+import { watermarkPhoto } from "./watermark";
 
 /**
  * media_jobs queue worker (SPEC 6: queued → processing → ready/failed).
@@ -12,6 +13,9 @@ import { PhotoError, processPhoto } from "./photo";
  *   make_preview       30–90 s independent file → private previews-staging/... (public only after review)
  *   photo_process      photobook photo: orientation applied, metadata (EXIF/GPS) stripped, view / sample /
  *                      thumb JPEGs → private photos/<product>/<photo>/ (samples go public only via the CMS)
+ *   photo_mark         one buyer's copies (ADR-0021): the purchase code marked into each viewing copy →
+ *                      private photos/<product>/<photo>/m/<order>.jpg
+ *   photo_mark_purge   deletes those copies (refund, revocation, account deletion)
  * The worker reports through finish_media_job(); it never writes catalog tables itself.
  */
 export interface WorkerDeps {
@@ -23,11 +27,12 @@ export interface WorkerDeps {
 
 interface ClaimedJob {
   id: string;
-  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process";
+  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process" | "photo_mark" | "photo_mark_purge";
   params: Record<string, unknown>;
   attempts: number;
   source_asset_id: string | null;
   photo_id: string | null;
+  order_id: string | null;
 }
 
 interface MasterRow {
@@ -40,7 +45,7 @@ interface MasterRow {
 
 /** Claims and processes one job. Returns false when the queue is empty. */
 export async function runOnce(deps: WorkerDeps): Promise<boolean> {
-  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id from public.claim_media_job()");
+  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id, order_id from public.claim_media_job()");
   const job = claimed.rows[0];
   if (!job) return false;
   const dir = join(deps.workDir, job.id);
@@ -79,6 +84,8 @@ async function finish(deps: WorkerDeps, job: ClaimedJob, ok: boolean, error: str
 
 async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
   if (job.kind === "photo_process") return processPhotoJob(deps, job, dir);
+  if (job.kind === "photo_mark") return markJob(deps, job, dir);
+  if (job.kind === "photo_mark_purge") return purgeMarkJob(deps, job);
   const m = (await deps.db.query<MasterRow>(
     "select track_id, version, object_key, sha256, duration_ms from public.assets where id = $1 and kind = 'master'",
     [job.source_asset_id],
@@ -146,4 +153,53 @@ async function processPhotoJob(deps: WorkerDeps, job: ClaimedJob, dir: string): 
     viewSha256: out.outputs.view.sha256,
     source: out.source, warnings: out.warnings,
   };
+}
+
+/** Copies needed in parallel per job: bounded so one big photobook does not hog the machine. */
+const MARK_CONCURRENCY = 3;
+
+async function markJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
+  const m = (await deps.db.query<{ code: string; product_id: string; markable: boolean }>(
+    "select code, product_id, public.photobook_order_markable(order_id) as markable from public.photobook_marks where order_id = $1",
+    [job.order_id],
+  )).rows[0];
+  if (!m) fail("purchase code not found");
+  // Refunded before the job ran: nothing to make (the result triggers the clean-up).
+  if (!m.markable) return { code: m.code, copies: [] };
+  const photos = (await deps.db.query<{ id: string; view_key: string }>(
+    `select id, view_key from public.photos
+      where product_id = $1 and state = 'ready' and approved and view_key is not null order by position`,
+    [m.product_id],
+  )).rows;
+  const copies: Array<{ photoId: string; viewKey: string }> = [];
+  let next = 0;
+  const one = async () => {
+    for (let i = next++; i < photos.length; i = next++) {
+      const ph = photos[i];
+      if (!ph) break;
+      const src = join(dir, `${ph.id}.jpg`);
+      const out = join(dir, `${ph.id}-m.jpg`);
+      await deps.store.download("private", ph.view_key, src);
+      await watermarkPhoto(src, out, m.code);
+      const viewKey = `photos/${m.product_id}/${ph.id}/m/${job.order_id}.jpg`;
+      await deps.store.upload("private", viewKey, out, "image/jpeg");
+      await rm(src, { force: true });
+      await rm(out, { force: true });
+      copies.push({ photoId: ph.id, viewKey });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(MARK_CONCURRENCY, photos.length) }, one));
+  return { code: m.code, copies };
+}
+
+async function purgeMarkJob(deps: WorkerDeps, job: ClaimedJob): Promise<Record<string, unknown>> {
+  const keys = (await deps.db.query<{ view_key: string }>(
+    "select view_key from public.photobook_mark_copies where order_id = $1", [job.order_id],
+  )).rows.map((r) => r.view_key);
+  const deleted: string[] = [];
+  for (const k of keys) {
+    await deps.store.delete("private", k);
+    deleted.push(k);
+  }
+  return { deleted };
 }

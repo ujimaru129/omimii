@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
 import { generateTestTone, probe, sha256File, sideChannelPeakDb } from "../src/media";
 import { runOnce } from "../src/worker";
+import { readMark } from "../src/watermark";
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? "postgresql://postgres@127.0.0.1:54322/postgres";
 const db = createDb(`${ADMIN_URL.slice(0, ADMIN_URL.lastIndexOf("/"))}/mimii_it_media`, 4);
@@ -172,7 +173,7 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     expect(await drain()).toBe(2);
 
     const rows = (await db.query("select id, state, width, height, view_key, thumb_key, sample_staging_key, approved from photos where product_id = $1 order by position", [product])).rows;
-    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2400, height: 1600, approved: false });
+    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2000, height: 1333, approved: false });
     expect(rows[0].view_key).toBe(`photos/${product}/${ok}/view.jpg`);
     for (const k of [rows[0].view_key, rows[0].thumb_key, rows[0].sample_staging_key]) {
       expect(await store.head("private", k)).not.toBeNull();
@@ -196,5 +197,105 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     const gone = await upload(jpg);
     await db.query("select * from admin_delete_photo($1,$2)", [editor, gone]);
     expect(await drain()).toBe(0);
+  });
+
+  it("buyer copies (ADR-0021): a paid order gets its own marked copies; refund and account deletion remove them", async () => {
+    const { editor } = await editorAndTrack();
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const product = (await db.query(
+      "insert into products(slug, title, cast_id, kind, price_jpy) values ($1, 'worker marks', $2, 'photobook', 1980) returning id",
+      [`wm-${randomUUID().slice(0, 8)}`, cast],
+    )).rows[0].id as string;
+    // A synthetic photo with texture (gradient + noise), processed by the worker like the CMS does.
+    const w = 2400;
+    const h = 1600;
+    const raw = Buffer.alloc(w * h * 3);
+    let seed = 7;
+    for (let i = 0; i < raw.length; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      raw[i] = Math.min(255, Math.max(0, 60 + Math.floor((i / 3 / w) / h * 150) + (seed % 9) - 4));
+    }
+    const jpg = join(dir, "m.jpg");
+    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 90 }).toFile(jpg);
+    const photos: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const { size } = await stat(jpg);
+      const ph = (await db.query("select * from admin_begin_photo_upload($1,$2,$3,$4,'jpg')", [editor, product, size, await sha256File(jpg)])).rows[0];
+      await store.upload("private", ph.photo_key, jpg, "image/jpeg");
+      await db.query("select admin_complete_photo_upload($1,$2,$3)", [editor, ph.photo_id, size]);
+      photos.push(ph.photo_id);
+    }
+    expect(await drain()).toBe(2);
+    await db.query("update photos set approved = true where product_id = $1", [product]);
+
+    const buyer = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [buyer, `${buyer}@test.invalid`]);
+    const order = (await db.query(
+      `insert into orders(user_id, product_id, provider, external_tx_id, state, amount_minor, environment, paid_at)
+       values ($1,$2,'stripe',$3,'paid',1980,'sandbox',now()) returning id`,
+      [buyer, product, `tx-${randomUUID()}`],
+    )).rows[0].id as string;
+    const mark = (await db.query("select code, state from photobook_marks where order_id = $1", [order])).rows[0];
+    expect(mark.state).toBe("queued");
+    expect(mark.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/);
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from photobook_marks where order_id = $1", [order])).rows[0].state).toBe("ready");
+    const copies = (await db.query("select photo_id, view_key from photobook_mark_copies where order_id = $1 order by view_key", [order])).rows;
+    expect(copies.map((c) => c.view_key).sort()).toEqual(photos.map((p) => `photos/${product}/${p}/m/${order}.jpg`).sort());
+    const local = join(dir, "copy.jpg");
+    await store.download("private", copies[0].view_key, local);
+    const meta = await sharp(local).metadata();
+    expect([meta.width, meta.height]).toEqual([2000, 1333]); // the 2000 px viewing size
+    expect(meta.exif).toBeUndefined();
+    expect((await readMark(local))?.code).toBe(mark.code);
+    // The unmarked viewing copy carries no code.
+    const plain = join(dir, "plain.jpg");
+    await store.download("private", (await db.query("select view_key from photos where id = $1", [photos[0]])).rows[0].view_key, plain);
+    expect(await readMark(plain)).toBeNull();
+
+    // A second buyer gets a different code and different files.
+    const buyer2 = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [buyer2, `${buyer2}@test.invalid`]);
+    const order2 = (await db.query(
+      `insert into orders(user_id, product_id, provider, external_tx_id, state, amount_minor, environment, paid_at)
+       values ($1,$2,'stripe',$3,'paid',1980,'sandbox',now()) returning id`,
+      [buyer2, product, `tx-${randomUUID()}`],
+    )).rows[0].id as string;
+    expect(await drain()).toBe(1);
+    const code2 = (await db.query("select code from photobook_marks where order_id = $1", [order2])).rows[0].code;
+    expect(code2).not.toBe(mark.code);
+
+    // Full refund → the copies are deleted; nothing brings them back.
+    await db.query("update orders set state = 'refunded', refunded_at = now() where id = $1", [order]);
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from photobook_marks where order_id = $1", [order])).rows[0].state).toBe("purged");
+    expect(await db.query("select count(*)::int as n from photobook_mark_copies where order_id = $1", [order]).then((r) => r.rows[0].n)).toBe(0);
+    for (const c of copies) expect(await store.head("private", c.view_key)).toBeNull();
+    expect((await db.query("select public.queue_photobook_mark($1) as s", [order])).rows[0].s).toBeNull();
+
+    // Account deletion (orders.user_id set to null by the FK) → the copies go too.
+    await db.query("delete from auth.users where id = $1", [buyer2]);
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from photobook_marks where order_id = $1", [order2])).rows[0].state).toBe("purged");
+
+    // Refunded while queued: the job makes nothing, and the mark ends purged.
+    const buyer3 = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [buyer3, `${buyer3}@test.invalid`]);
+    const order3 = (await db.query(
+      `insert into orders(user_id, product_id, provider, external_tx_id, state, amount_minor, environment, paid_at)
+       values ($1,$2,'stripe',$3,'paid',1980,'sandbox',now()) returning id`,
+      [buyer3, product, `tx-${randomUUID()}`],
+    )).rows[0].id as string;
+    await db.query("update orders set state = 'revoked' where id = $1", [order3]);
+    await drain();
+    expect((await db.query("select state from photobook_marks where order_id = $1", [order3])).rows[0].state).toBe("purged");
+    expect(await db.query("select count(*)::int as n from photobook_mark_copies where order_id = $1", [order3]).then((r) => r.rows[0].n)).toBe(0);
+
+    // The worker cannot report a copy outside the order's own key.
+    const job = (await db.query("select id from media_jobs where order_id = $1 and kind = 'photo_mark'", [order3])).rows[0].id;
+    await db.query("update media_jobs set state = 'processing', attempts = 9 where id = $1", [job]);
+    await expect(db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify({ code: "x", copies: [] })])).rejects.toThrow(/purchase code mismatch/);
+    const code3 = (await db.query("select code from photobook_marks where order_id = $1", [order3])).rows[0].code;
+    await expect(db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify({ code: code3, copies: [{ photoId: photos[0], viewKey: `photos/${product}/${photos[0]}/view.jpg` }] })])).rejects.toThrow(/unexpected copy/);
   });
 });

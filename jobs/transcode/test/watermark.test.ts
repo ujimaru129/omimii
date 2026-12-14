@@ -1,0 +1,165 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { MARK_ALPHABET, MARK_MIN_CONFIDENCE, markCheckChar, markLayout, markNoiseFloor, readMark, revealMark, watermarkPhoto } from "../src/watermark";
+
+// Synthetic images only (no real people, CLAUDE.md): gradients with sensor-like noise.
+const dir = process.env.MARK_TEST_DIR ?? mkdtempSync(join(tmpdir(), "mark-"));
+
+function rand(seed: number) {
+  let s = seed;
+  return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+}
+
+async function photo(name: string, width: number, height: number, opts: { noise?: number; base?: (x: number, y: number) => number } = {}) {
+  const r = rand(width * 7 + height);
+  const noise = opts.noise ?? 4;
+  const base = opts.base ?? ((x: number, y: number) => 40 + 170 * (y / height) + 30 * Math.sin(x / 90));
+  const data = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const v = base(x, y);
+      const n = (r() + r() + r() - 1.5) * noise * 2;
+      const i = (y * width + x) * 3;
+      data[i] = Math.max(0, Math.min(255, v + n + 12));
+      data[i + 1] = Math.max(0, Math.min(255, v + n));
+      data[i + 2] = Math.max(0, Math.min(255, v + n - 10));
+    }
+  }
+  const file = join(dir, name);
+  await sharp(data, { raw: { width, height, channels: 3 } }).jpeg({ quality: 85, mozjpeg: true }).toFile(file);
+  return file;
+}
+
+async function lumaOf(file: string) {
+  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+  const out = new Float32Array(info.width * info.height);
+  for (let p = 0, i = 0; p < out.length; p++, i += info.channels) out[p] = 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+  return { w: info.width, h: info.height, px: out };
+}
+
+describe("purchase-code watermark (ADR-0021)", () => {
+  it("glyphs are distinct enough to read back, and the check character catches a misread", () => {
+    const g = (c: string) => {
+      const s = new Set<string>();
+      // markCheckChar differs when one symbol changes
+      for (const x of MARK_ALPHABET) if (x !== c) s.add(markCheckChar(`${x}7Q2M9XD`));
+      return s;
+    };
+    expect(g("K").has(markCheckChar("K7Q2M9XD"))).toBe(false);
+    expect(MARK_ALPHABET).toHaveLength(32);
+  });
+
+  it("marks a 2000 px viewing copy invisibly and reads the code back from it", async () => {
+    const src = await photo("portrait.jpg", 1333, 2000);
+    const out = join(dir, "portrait-marked.jpg");
+    await watermarkPhoto(src, out, "K7Q2M9XD");
+    const m = await sharp(out).metadata();
+    expect([m.width, m.height]).toEqual([1333, 2000]);
+    expect(m.exif).toBeUndefined();
+    const read = await readMark(out);
+    expect(read?.code).toBe("K7Q2M9XD");
+    expect(read!.confidence).toBeGreaterThan(0.6);
+
+    // Invisible: small level changes, only in the two small corner blocks.
+    const a = await lumaOf(src);
+    const b = await lumaOf(out);
+    const L = markLayout(1333, 2000);
+    let sum = 0;
+    let maxInBlocks = 0;
+    let maxOutside = 0;
+    for (let y = 0; y < a.h; y++) {
+      for (let x = 0; x < a.w; x++) {
+        const d = Math.abs(a.px[y * a.w + x]! - b.px[y * a.w + x]!);
+        sum += d;
+        const inBlock = L.blocks.some((k) => x >= k.x - 8 && x < k.x + L.width + 8 && y >= k.y - 8 && y < k.y + L.height + 8);
+        if (inBlock) maxInBlocks = Math.max(maxInBlocks, d);
+        else maxOutside = Math.max(maxOutside, d);
+      }
+    }
+    expect(sum / (a.w * a.h)).toBeLessThan(1.5);
+    expect(maxInBlocks).toBeLessThan(14);
+    expect(L.width).toBeLessThan(1333 * 0.25); // small: about a fifth of the short edge
+  });
+
+  it("survives a smaller re-compressed copy (a typical repost), and a landscape photo", async () => {
+    const src = await photo("landscape.jpg", 2000, 1333);
+    const out = join(dir, "landscape-marked.jpg");
+    await watermarkPhoto(src, out, "0ABCDEFG");
+    expect((await readMark(out))?.code).toBe("0ABCDEFG");
+    const small = join(dir, "landscape-small.jpg");
+    await sharp(out).resize(1600).jpeg({ quality: 82 }).toFile(small);
+    expect((await readMark(small))?.code).toBe("0ABCDEFG");
+    const smaller = join(dir, "landscape-smaller.jpg");
+    await sharp(out).resize(1200).jpeg({ quality: 75 }).toFile(smaller);
+    expect((await readMark(smaller))?.code).toBe("0ABCDEFG");
+  });
+
+  it("changes a smooth, noise-free area by about one level at most, and still reads", async () => {
+    // Worst case for the eye: a clean studio-like gradient with no grain to hide anything.
+    const src = await photo("smooth.jpg", 1333, 2000, { noise: 0, base: (x, y) => 30 + 60 * (y / 2000) + 10 * Math.sin(x / 200) });
+    const out = join(dir, "smooth-marked.jpg");
+    await watermarkPhoto(src, out, "P31RJB1Q");
+    const read = await readMark(out);
+    expect(read?.code).toBe("P31RJB1Q");
+    expect(read!.levels).toBeGreaterThan(0.6);
+    const a = await lumaOf(src);
+    const b = await lumaOf(out);
+    const L = markLayout(1333, 2000);
+    let n = 0;
+    let within1 = 0;
+    for (const k of L.blocks) {
+      for (let y = k.y; y < k.y + L.height; y++) {
+        for (let x = k.x; x < k.x + L.width; x++) {
+          n++;
+          if (Math.abs(a.px[y * a.w + x]! - b.px[y * a.w + x]!) <= 1.5) within1++;
+        }
+      }
+    }
+    expect(within1 / n).toBeGreaterThan(0.97);
+    const small = join(dir, "smooth-small.jpg");
+    await sharp(out).resize(null, 1600).jpeg({ quality: 82 }).toFile(small);
+    expect((await readMark(small))?.code).toBe("P31RJB1Q");
+  });
+
+  it("reads a busy texture with the unmarked original as reference", async () => {
+    const base = (x: number, y: number) => 120 + 60 * Math.sin(x / 7) * Math.cos(y / 11);
+    const src = await photo("busy.jpg", 2000, 1333, { noise: 10, base });
+    const out = join(dir, "busy-marked.jpg");
+    await watermarkPhoto(src, out, "WXYZ2345");
+    const repost = join(dir, "busy-repost.jpg");
+    await sharp(out).resize(1200).jpeg({ quality: 75 }).toFile(repost);
+    const read = await readMark(repost, { reference: src });
+    expect(read?.code).toBe("WXYZ2345");
+    // ...and the reference alone (no mark in it) reads as nothing.
+    expect(await readMark(src, { reference: src })).toBeNull();
+  });
+
+  it("one clipped corner still leaves the other; an unmarked photo reads as nothing", async () => {
+    // Top-left corner pure white: no room to lighten, and darkening a clipped area is still readable.
+    const src = await photo("bright.jpg", 1600, 1200, { noise: 3, base: (x, y) => (x < 600 && y < 300 ? 255 : 120) });
+    const out = join(dir, "bright-marked.jpg");
+    await watermarkPhoto(src, out, "ZZ00ZZ11");
+    expect((await readMark(out))?.code).toBe("ZZ00ZZ11");
+    const plain = await photo("plain.jpg", 1600, 1200);
+    expect(await readMark(plain)).toBeNull();
+    const floor = await markNoiseFloor(plain);
+    expect(floor).toBeLessThan(MARK_MIN_CONFIDENCE);
+  });
+
+  it("refuses an invalid code; reveal renders both corners for a person", async () => {
+    const src = await photo("r.jpg", 1200, 1600);
+    await expect(watermarkPhoto(src, join(dir, "x.jpg"), "k7q2m9xd")).rejects.toThrow(/invalid purchase code/);
+    await expect(watermarkPhoto(src, join(dir, "x.jpg"), "IL0U0000")).rejects.toThrow(/invalid purchase code/);
+    const out = join(dir, "r-marked.jpg");
+    await watermarkPhoto(src, out, "M9XDK7Q2");
+    const png = join(dir, "r-reveal.png");
+    await revealMark(out, png);
+    const meta = await sharp(png).metadata();
+    expect(meta.format).toBe("png");
+    expect(meta.height).toBeGreaterThan(meta.width! / 4);
+    await revealMark(out, join(dir, "r-reveal-ref.png"), { reference: src });
+  });
+});

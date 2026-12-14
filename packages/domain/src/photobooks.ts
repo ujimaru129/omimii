@@ -14,7 +14,7 @@ export const PHOTOS_MAX = 120;
 export const PHOTO_SAMPLES_MAX = 3;
 export const PHOTO_ALT_MAX = 200;
 /** Long edge of the processed sizes (the worker resizes; it never enlarges). */
-export const PHOTO_SIZES = { view: 2400, sample: 1200, thumb: 480 } as const;
+export const PHOTO_SIZES = { view: 2000, sample: 1200, thumb: 480 } as const;
 export const PHOTO_CONTENT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 export type PhotoContentType = keyof typeof PHOTO_CONTENT_TYPES;
 
@@ -145,10 +145,24 @@ export const PhotobookDetail = z.object({
   title: z.string(),
   cast: CastRef,
   photos: z.array(PhotobookPhoto),
+  /**
+   * The buyer's own watermarked copies (ADR-0021): "preparing" the first time after a purchase (views
+   * are null; fetch again in a few seconds), "failed" when making them failed (retried later).
+   */
+  status: z.enum(["ready", "preparing", "failed"]),
   /** Tickets expire at this time; fetch the photobook again for new ones. */
   expiresAt: z.iso.datetime(),
 });
 export type PhotobookDetail = z.infer<typeof PhotobookDetail>;
+
+/** Purchase codes are shown and searched as XXXX-XXXX (Crockford base32, ADR-0021). */
+export const PHOTOBOOK_MARK_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/i;
+export function formatMarkCode(code: string): string {
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
+
+/** Milliseconds between polls while a photobook is being prepared. */
+export const PHOTOBOOK_PREPARING_POLL_MS = 4000;
 
 /** "12 / 40" style position text, also read by screen readers. */
 export function photoPositionLabel(index: number, total: number): string {
