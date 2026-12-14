@@ -54,6 +54,8 @@ export interface FeatureFlags {
   playlists: boolean;
   /** Phase2 new-release notifications (ADR-0019): push API 404 `feature_disabled`, nothing is sent. */
   notifications: boolean;
+  /** Phase2 purchase bonuses (ADR-0022): buyers' bonus API 404 `feature_disabled`, product pages list none. */
+  bonusContent: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -67,5 +69,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     sleepShelf: on("FEATURE_SLEEP_SHELF"),
     playlists: on("FEATURE_PLAYLISTS"),
     notifications: on("FEATURE_NOTIFICATIONS"),
+    bonusContent: on("FEATURE_BONUS_CONTENT"),
   };
 }

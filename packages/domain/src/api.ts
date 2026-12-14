@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Chapter } from "./chapters";
 import { MediaPurpose } from "./media-ticket";
+import { BonusTeaser } from "./bonuses";
 import { PhotobookInfo } from "./photobooks";
 
 /** API contract v1 (docs/api/API.v1.md). Shared by server (validation) and clients (typing). */
@@ -35,6 +36,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
 export const ErrorReason = z.enum([
   "stale_asset", "device_limit", "already_owned", "not_for_sale", "not_ready", "version_conflict", "feature_disabled", "playlist_limit",
   "report_duplicate", "report_overlap", "report_locked", "month_closed", "photos_frozen", "publish_blocked", "nothing_to_flag",
+  "bonus_released",
 ]);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 export const ApiError = z.object({
@@ -147,6 +149,10 @@ export const ProductDetail = z.object({
   previewUrl: z.url().nullable(),
   /** Premium (photobook + voice) only; null for other kinds (ADR-0018). */
   photobook: PhotobookInfo.nullable(),
+  /** Purchase bonuses (ADR-0022): reviewed, unblocked items, titles only. Empty while FEATURE_BONUS_CONTENT is off. */
+  bonuses: z.array(BonusTeaser),
+  /** The signed-in buyer may open this product's bonuses (has_bonus_access: a paid order of this product). */
+  bonusAccess: z.boolean(),
 });
 export type ProductDetail = z.infer<typeof ProductDetail>;
 

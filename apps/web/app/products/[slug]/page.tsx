@@ -1,4 +1,4 @@
-import { formatDuration, KIND_LABEL } from "@mimii/domain";
+import { BONUS_KIND_LABEL, bonusSummary, formatDuration, KIND_LABEL } from "@mimii/domain";
 import { loadProduct } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -103,6 +103,17 @@ export default async function ProductPage({ params }: Props) {
                 </ul>
               ) : null}
               <p className="sub" style={{ fontSize: 12 }}>見本は購入前に確認いただくための一部です。写真の無断転載・複製・AI 学習への利用は禁止されています。</p>
+            </section>
+          ) : null}
+
+          {p.bonuses.length ? (
+            <section className="section" aria-labelledby="bonuses" style={{ maxWidth: 720 }}>
+              <h2 id="bonuses">購入特典</h2>
+              <p className="sub">{`この作品を購入した方全員に、次の特典がつきます（${bonusSummary(p.bonuses)}）。壁紙は端末に保存できます。ボイス・動画はアプリとこのサイトでの再生のみです。`}</p>
+              <ul className="bonus-teasers">
+                {p.bonuses.map((b, i) => <li key={i}><span className="chip">{BONUS_KIND_LABEL[b.kind]}</span><span>{b.title}</span></li>)}
+              </ul>
+              <a className="btn ghost small" href={`/library/bonuses/${p.id}`}>購入済みの方：特典を開く</a>
             </section>
           ) : null}
 

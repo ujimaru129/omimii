@@ -1,6 +1,7 @@
 "use client";
 import { type AdminCastDetail, type AdminProductDetail, isPhotobookKind, PUBLISH_BLOCKER_LABELS } from "@mimii/domain";
 import { useEffect, useState } from "react";
+import { BonusPanel } from "./BonusPanel";
 import { PhotobookPanel } from "./PhotobookPanel";
 import { adm, fmtDate, fmtDur, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
 
@@ -68,6 +69,7 @@ export function ProductView({ id }: { id: string }) {
           <Details p={p} editable={editable} onSaved={reload} />
           {p.kind === "photobook" ? null : <Composition p={p} onSaved={reload} />}
           {isPhotobookKind(p.kind) ? <PhotobookPanel p={p} onProductChanged={reload} /> : null}
+          <BonusPanel productId={p.id} />
           <Skus p={p} onSaved={reload} />
         </div>
 

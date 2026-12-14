@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { artTint, formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import { artTint, BONUS_KIND_LABEL, bonusSummary, formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -171,6 +171,20 @@ export default function ProductScreen() {
                 </ScrollView>
               ) : null}
               {p.photobook.owned && !photosOnly ? <Button label="写真集を見る" kind="secondary" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} /> : null}
+            </View>
+          ) : null}
+
+          {p.bonuses.length ? (
+            <View style={{ gap: theme.space(1) }}>
+              <Text style={s.h2} accessibilityRole="header">購入特典</Text>
+              <Sub>{`この作品を購入した方全員につきます（${bonusSummary(p.bonuses)}）。壁紙は端末の写真に保存できます。ボイス・動画はアプリ内での再生のみです。`}</Sub>
+              {p.bonuses.map((b, i) => (
+                <View key={i} style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
+                  <Text style={[s.sub, { fontWeight: "700", minWidth: 48 }]}>{BONUS_KIND_LABEL[b.kind]}</Text>
+                  <Body style={{ flex: 1 }}>{b.title}</Body>
+                </View>
+              ))}
+              {p.bonusAccess ? <Button label="特典を開く" kind="secondary" onPress={() => router.push({ pathname: "/bonuses/[id]", params: { id: p.id } })} /> : null}
             </View>
           ) : null}
 

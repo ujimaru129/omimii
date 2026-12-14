@@ -1,4 +1,4 @@
-import { base64Decode, contentRange, parseRange, verifyMediaTicket } from "@mimii/domain";
+import { base64Decode, contentRange, parseRange, ticketContentType, verifyMediaTicket } from "@mimii/domain";
 
 /**
  * Minimal subset of the R2 bucket API we depend on. Kept structural so tests and the local dev
@@ -81,8 +81,9 @@ export async function handleMedia(req: Request, env: MediaEnv, nowSeconds?: numb
     ...cors,
     "accept-ranges": "bytes",
     etag: head.httpEtag,
-    // Photobook photos (ADR-0018) are JPEG; the ticket schema ties purpose "photo" to photos/ keys.
-    "content-type": verdict.payload.pur === "photo" ? "image/jpeg" : "audio/mp4",
+    // Photobook photos (ADR-0018) are JPEG; bonuses (ADR-0022) are JPEG / AAC / MP4 by extension. The
+    // ticket schema ties purpose "photo" to photos/ keys and "bonus" to bonuses/ keys.
+    "content-type": ticketContentType(verdict.payload),
   };
 
   if (range.kind === "unsatisfiable") {

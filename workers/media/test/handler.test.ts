@@ -109,6 +109,38 @@ describe("media worker", () => {
     await expect(sign("photo-masters/x/y.jpg", "photo")).rejects.toThrow();
   });
 
+  it("purchase bonuses (ADR-0022): content type from the extension; bonus tickets only open bonus files", async () => {
+    const DIR = "bonuses/44444444-4444-4444-8444-444444444444/66666666-6666-4666-8666-666666666666";
+    mkdirSync(join(root, DIR, "m"), { recursive: true });
+    const files: Array<[string, string]> = [
+      [`${DIR}/m/77777777-7777-4777-8777-777777777777.jpg`, "image/jpeg"],
+      [`${DIR}/thumb.jpg`, "image/jpeg"],
+      [`${DIR}/video.mp4`, "video/mp4"],
+      [`${DIR}/audio.m4a`, "audio/mp4"],
+    ];
+    const sign = (key: string, pur: "bonus" | "photo" | "stream") =>
+      signMediaTicket(
+        { sub: "11111111-1111-4111-8111-111111111111", trk: "66666666-6666-4666-8666-666666666666", ast: "44444444-4444-4444-8444-444444444444", ver: 1, key, pur },
+        SECRET,
+        { ttlSeconds: 300, nowSeconds: 1000 },
+      );
+    for (const [key, type] of files) {
+      writeFileSync(join(root, key), Buffer.from([1, 2, 3, 4]));
+      const { ticket: t } = await sign(key, "bonus");
+      const res = await handleMedia(new Request("https://media.test/m", { headers: { authorization: `Bearer ${t}` } }), env, 1001);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe(type);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      // A range works for video seeking.
+      const part = await handleMedia(new Request("https://media.test/m", { headers: { authorization: `Bearer ${t}`, range: "bytes=1-2" } }), env, 1001);
+      expect(part.status).toBe(206);
+    }
+    await expect(sign(`${DIR}/video.mp4`, "photo")).rejects.toThrow();
+    await expect(sign(`${DIR}/video.mp4`, "stream")).rejects.toThrow();
+    await expect(sign(KEY, "bonus")).rejects.toThrow();
+    await expect(sign("bonus-masters/x/y.mp4", "bonus")).rejects.toThrow();
+  });
+
   it("file bucket refuses path traversal", async () => {
     await expect(env.PRIVATE.head("../../etc/passwd")).resolves.toBeNull();
     await expect(env.PRIVATE.get("../../etc/passwd")).resolves.toBeNull();

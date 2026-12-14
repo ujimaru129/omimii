@@ -15,6 +15,8 @@ export const LIMITS = {
   playlistWrite: { windowSeconds: 60, max: 60 },
   /** Opening a photobook signs a ticket per photo; reopening after the tickets expire stays far below this. */
   photobookOpen: { windowSeconds: 60, max: 30 },
+  /** Opening a product's bonuses signs a few tickets; players refetch when one expires. */
+  bonusOpen: { windowSeconds: 60, max: 30 },
   /** Push token registration: once per app start / sign-in. */
   pushRegister: { windowSeconds: 60, max: 20 },
   notificationSettings: { windowSeconds: 60, max: 30 },

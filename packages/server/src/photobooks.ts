@@ -80,7 +80,7 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
       const copies = new Map<string, string>();
       if (markState === "ready") {
         const c = await deps.db.query<{ photo_id: string; view_key: string }>(
-          "select photo_id, view_key from public.photobook_mark_copies where order_id = $1", [order.id],
+          "select photo_id, view_key from public.photobook_mark_copies where order_id = $1 and photo_id is not null", [order.id],
         );
         for (const r of c.rows) copies.set(r.photo_id, r.view_key);
       }

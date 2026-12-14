@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ObjectStore } from "@mimii/server";
 import type pg from "pg";
+import { BonusError, processBonusAudio, processBonusVideo, processWallpaper, type BonusOutput } from "./bonus";
 import { makePreview, qcMaster, sha256File, transcodeDelivery, type MasterFormat } from "./media";
 import { PhotoError, processPhoto } from "./photo";
 import { watermarkPhoto } from "./watermark";
@@ -14,8 +15,11 @@ import { watermarkPhoto } from "./watermark";
  *   photo_process      photobook photo: orientation applied, metadata (EXIF/GPS) stripped, view / sample /
  *                      thumb JPEGs → private photos/<product>/<photo>/ (samples go public only via the CMS)
  *   photo_mark         one buyer's copies (ADR-0021): the purchase code marked into each viewing copy →
- *                      private photos/<product>/<photo>/m/<order>.jpg
+ *                      private photos/<product>/<photo>/m/<order>.jpg, and into each wallpaper bonus
+ *                      (ADR-0022) → bonuses/<product>/<bonus>/m/<order>.jpg. Only missing copies are made.
  *   photo_mark_purge   deletes those copies (refund, revocation, account deletion)
+ *   bonus_process      purchase bonus (ADR-0022): wallpaper JPEG + thumb, voice AAC, or video MP4 + poster
+ *                      → private bonuses/<product>/<bonus>/
  * The worker reports through finish_media_job(); it never writes catalog tables itself.
  */
 export interface WorkerDeps {
@@ -27,12 +31,13 @@ export interface WorkerDeps {
 
 interface ClaimedJob {
   id: string;
-  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process" | "photo_mark" | "photo_mark_purge";
+  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process" | "photo_mark" | "photo_mark_purge" | "bonus_process";
   params: Record<string, unknown>;
   attempts: number;
   source_asset_id: string | null;
   photo_id: string | null;
   order_id: string | null;
+  bonus_id: string | null;
 }
 
 interface MasterRow {
@@ -45,7 +50,7 @@ interface MasterRow {
 
 /** Claims and processes one job. Returns false when the queue is empty. */
 export async function runOnce(deps: WorkerDeps): Promise<boolean> {
-  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id, order_id from public.claim_media_job()");
+  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id, order_id, bonus_id from public.claim_media_job()");
   const job = claimed.rows[0];
   if (!job) return false;
   const dir = join(deps.workDir, job.id);
@@ -86,6 +91,7 @@ async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promi
   if (job.kind === "photo_process") return processPhotoJob(deps, job, dir);
   if (job.kind === "photo_mark") return markJob(deps, job, dir);
   if (job.kind === "photo_mark_purge") return purgeMarkJob(deps, job);
+  if (job.kind === "bonus_process") return processBonusJob(deps, job, dir);
   const m = (await deps.db.query<MasterRow>(
     "select track_id, version, object_key, sha256, duration_ms from public.assets where id = $1 and kind = 'master'",
     [job.source_asset_id],
@@ -166,30 +172,75 @@ async function markJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<
   if (!m) fail("purchase code not found");
   // Refunded before the job ran: nothing to make (the result triggers the clean-up).
   if (!m.markable) return { code: m.code, copies: [] };
-  const photos = (await deps.db.query<{ id: string; view_key: string }>(
-    `select id, view_key from public.photos
-      where product_id = $1 and state = 'ready' and approved and view_key is not null order by position`,
-    [m.product_id],
+  // Photobook photos and wallpaper bonuses of the product that this order has no copy of yet (a
+  // wallpaper added after the purchase, or a copy lost: the API removes the row and re-queues).
+  const sources = (await deps.db.query<{ photo_id: string | null; bonus_id: string | null; key: string }>(
+    `select ph.id as photo_id, null::uuid as bonus_id, ph.view_key as key from public.photos ph
+      where ph.product_id = $1 and ph.state = 'ready' and ph.approved and ph.view_key is not null
+        and not exists (select 1 from public.photobook_mark_copies c where c.order_id = $2 and c.photo_id = ph.id)
+     union all
+     select null, b.id, b.media_key from public.bonus_items b
+      where b.product_id = $1 and b.kind = 'wallpaper' and b.state = 'ready' and b.approved and not b.blocked
+        and not exists (select 1 from public.photobook_mark_copies c where c.order_id = $2 and c.bonus_id = b.id)`,
+    [m.product_id, job.order_id],
   )).rows;
-  const copies: Array<{ photoId: string; viewKey: string }> = [];
+  const copies: Array<{ photoId: string; viewKey: string } | { bonusId: string; viewKey: string }> = [];
   let next = 0;
   const one = async () => {
-    for (let i = next++; i < photos.length; i = next++) {
-      const ph = photos[i];
-      if (!ph) break;
-      const src = join(dir, `${ph.id}.jpg`);
-      const out = join(dir, `${ph.id}-m.jpg`);
-      await deps.store.download("private", ph.view_key, src);
+    for (let i = next++; i < sources.length; i = next++) {
+      const s = sources[i];
+      if (!s) break;
+      const id = s.photo_id ?? s.bonus_id ?? "";
+      const src = join(dir, `${id}.jpg`);
+      const out = join(dir, `${id}-m.jpg`);
+      await deps.store.download("private", s.key, src);
       await watermarkPhoto(src, out, m.code);
-      const viewKey = `photos/${m.product_id}/${ph.id}/m/${job.order_id}.jpg`;
+      const viewKey = s.photo_id
+        ? `photos/${m.product_id}/${s.photo_id}/m/${job.order_id}.jpg`
+        : `bonuses/${m.product_id}/${id}/m/${job.order_id}.jpg`;
       await deps.store.upload("private", viewKey, out, "image/jpeg");
       await rm(src, { force: true });
       await rm(out, { force: true });
-      copies.push({ photoId: ph.id, viewKey });
+      copies.push(s.photo_id ? { photoId: s.photo_id, viewKey } : { bonusId: id, viewKey });
     }
   };
-  await Promise.all(Array.from({ length: Math.min(MARK_CONCURRENCY, photos.length) }, one));
+  await Promise.all(Array.from({ length: Math.min(MARK_CONCURRENCY, sources.length) }, one));
   return { code: m.code, copies };
+}
+
+async function processBonusJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
+  const b = (await deps.db.query<{ id: string; product_id: string; kind: "wallpaper" | "audio" | "video"; master_key: string; master_sha256: string }>(
+    "select id, product_id, kind, master_key, master_sha256 from public.bonus_items where id = $1",
+    [job.bonus_id],
+  )).rows[0];
+  if (!b) fail("bonus not found (deleted)");
+  const master = join(dir, `master${b.master_key.slice(b.master_key.lastIndexOf("."))}`);
+  await deps.store.download("private", b.master_key, master);
+  if ((await sha256File(master)) !== b.master_sha256) fail("checksum mismatch: the stored file differs from the uploaded one");
+  const prefix = `bonuses/${b.product_id}/${b.id}`;
+  const ext = b.kind === "wallpaper" ? "jpg" : b.kind === "audio" ? "m4a" : "mp4";
+  const files = { media: join(dir, `${b.kind}.${ext}`), thumb: join(dir, "thumb.jpg") };
+  let out: BonusOutput;
+  try {
+    out = b.kind === "wallpaper" ? await processWallpaper(master, files)
+      : b.kind === "audio" ? await processBonusAudio(master, files)
+      : await processBonusVideo(master, files);
+  } catch (e) {
+    if (e instanceof BonusError) fail(e.message);
+    throw e;
+  }
+  const mediaKey = `${prefix}/${b.kind}.${ext}`;
+  const contentType = b.kind === "wallpaper" ? "image/jpeg" : b.kind === "audio" ? "audio/mp4" : "video/mp4";
+  await deps.store.upload("private", mediaKey, out.mediaFile, contentType);
+  let thumbKey: string | null = null;
+  if (out.thumbFile) {
+    thumbKey = `${prefix}/thumb.jpg`;
+    await deps.store.upload("private", thumbKey, out.thumbFile, "image/jpeg");
+  }
+  return {
+    mediaKey, thumbKey, mediaBytes: out.mediaBytes, mediaSha256: out.mediaSha256,
+    width: out.width, height: out.height, durationMs: out.durationMs, warnings: out.warnings,
+  };
 }
 
 async function purgeMarkJob(deps: WorkerDeps, job: ClaimedJob): Promise<Record<string, unknown>> {

@@ -54,17 +54,17 @@ if (cmd === "tone") {
   await runWorker({ db, store: objectStoreFromEnv(process.env), workDir: join(OUT, "work"), log }, { signal: ac.signal, pollMs: 3000 });
   await db.end();
 } else if (cmd === "mark-read") {
-  // mark-read <photo.jpg> [--original <view.jpg>] [reveal.png]
+  // mark-read <photo.jpg> [--original <view.jpg or wallpaper.jpg>] [reveal.png]
   const o = args.indexOf("--original");
   const reference = o >= 0 ? args[o + 1] : undefined;
   const [photo, reveal] = o >= 0 ? args.filter((_, i) => i !== o && i !== o + 1) : args;
-  if (!photo || (o >= 0 && !reference)) throw new Error("usage: mark-read <photo.jpg> [--original <view.jpg>] [reveal.png]");
+  if (!photo || (o >= 0 && !reference)) throw new Error("usage: mark-read <photo.jpg> [--original <view.jpg or wallpaper.jpg>] [reveal.png]");
   const { readMark, revealMark } = await import("./watermark");
   const r = await readMark(photo, { reference });
   if (reveal) await revealMark(photo, reveal, { reference });
   console.info(JSON.stringify(r
     ? { found: true, code: `${r.code.slice(0, 4)}-${r.code.slice(4)}`, confidence: r.confidence, levels: r.levels, corner: r.corner, withOriginal: Boolean(reference), reveal: reveal ?? null }
-    : { found: false, note: reference ? "no readable purchase code (cropped, heavily resized, or not this photo)" : "no readable purchase code; try again with --original <view.jpg> (the unmarked viewing copy of the same photo)", reveal: reveal ?? null }));
+    : { found: false, note: reference ? "no readable purchase code (cropped, heavily resized, or not this photo)" : "no readable purchase code; try again with --original <view.jpg> (the unmarked viewing copy of the same photo, or the bonus wallpaper.jpg)", reveal: reveal ?? null }));
 } else {
   throw new Error("unknown command; use tone | process | worker | mark-read");
 }

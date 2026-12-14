@@ -13,7 +13,7 @@
 ## 実装済み
 | Method/path | 備考 |
 |---|---|
-| GET /v1/products/:idOrSlug | 認証任意。写真集のみ（`kind: photobook`、ADR-0020）は `tracks: []`・`previewUrl: null`・`photobook` あり、`purchasable` は写真集の所有で決まる（PREMIUM と同じくフラグ OFF の間は 404）。`artworkUrl` が無いときは 1 枚目の見本。`photobook`：PREMIUM（写真集＋ボイス、ADR-0018）のとき `{photoCount, samples: [{url, width, height, alt}], owned}`、それ以外は null。PREMIUM は `FEATURE_PHOTOBOOK_VIEWER` が OFF の間は 404。PREMIUM の `purchasable` は写真集の所有（`owned`）で決まり、音声を単品で持っていても写真集は未所有。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
+| GET /v1/products/:idOrSlug | 認証任意。写真集のみ（`kind: photobook`、ADR-0020）は `tracks: []`・`previewUrl: null`・`photobook` あり、`purchasable` は写真集の所有で決まる（PREMIUM と同じくフラグ OFF の間は 404）。`artworkUrl` が無いときは 1 枚目の見本。`photobook`：PREMIUM（写真集＋ボイス、ADR-0018）のとき `{photoCount, samples: [{url, width, height, alt}], owned}`、それ以外は null。PREMIUM は `FEATURE_PHOTOBOOK_VIEWER` が OFF の間は 404。PREMIUM の `purchasable` は写真集の所有（`owned`）で決まり、音声を単品で持っていても写真集は未所有。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015）。購入特典（ADR-0022）：`bonuses: [{kind, title}]`（審査済み・配信中のもの。`FEATURE_BONUS_CONTENT` が OFF の間は `[]`）、`bonusAccess`（ログイン中の人がこの作品の特典を開けるか） |
 | POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, stream:{url, headers:{authorization}}, expiresAt, assetVersion}`。`stream` を優先（チケットを URL に載せない）。未所有と存在しない ID はどちらも 403（推測不可、T02） |
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409 `reason: stale_asset`（新しい版を DL し直す）、未所有・再生停止中は 403、端末上限は 409 `reason: device_limit` |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
@@ -39,6 +39,7 @@
 | POST /v1/events | 認証なし（ADR-0013）。`{platform: ios\|android\|web, events: [{name, productId}\|{name, trackId}]}`（1〜20 件、未知のキーは 400）。`name`：`view_product` `preview_start` `preview_complete` `checkout_start`（productId）、`play_start` `play_complete`（trackId）。202 `{accepted}`。公開中でない作品・存在しない ID は数えずに捨てる。日ごとの合計だけを保存し、利用者・端末・IP は保存しない。IP（HMAC）あたり 60 回／分、超えると 429 |
 | GET /v1/photobooks | 認証必須。Phase2 写真集（ADR-0018、`FEATURE_PHOTOBOOK_VIEWER`。OFF の間はすべての photobooks API が 404 `reason: feature_disabled`）。この課金環境で閲覧できる写真集（支払い済み・一部返金で権利あり）。`{items: [{productId, slug, title, cast, photoCount, coverUrl, purchasedAt}]}` |
 | GET /v1/photobooks/:productId | 認証必須。写真の一覧とチケット：`{productId, slug, title, cast, status, photos: [{id, position, width, height, alt, available, view, thumb}], expiresAt}`。`view` は**その購入者の注文の透かし入りコピー**（購入コード、長辺 2000px、ADR-0021）。`status`：`ready` / `preparing`（コピーを作成中。`view` は null、クライアントは 4 秒ごとに読み直す）/ `failed`（作成に失敗。5 分後に開くと作り直しを依頼）。透かしの無い閲覧用ファイルは購入者には出さない。`view` / `thumb` は `{url, stream:{url, headers:{authorization}}}`（`stream` を優先、チケットは 5 分）。掲載停止の写真は `available: false`・`view` / `thumb` は null・`alt` は「掲載を終了した写真」。未所有・返金済み・存在しない ID・不正な ID はすべて 403。30 回／分を超えると 429 |
+| GET /v1/products/:id/bonuses | 認証必須。購入特典（ADR-0022、`FEATURE_BONUS_CONTENT`。OFF の間は 404 `reason: feature_disabled`）。`has_bonus_access`（この課金環境で支払い済みの注文＋音声のある作品は有効な権利）が無い人と存在しない作品は同じ 403。写真集の作品は写真集のフラグも要る。1 分 30 回。`{productId, slug, title, status: ready\|preparing\|failed, expiresAt, items: [{id, kind, title, description, available, width, height, durationMs, media, thumb, saveable}]}`。`media` はメディアチケット（目的 `bonus`）：壁紙は**自分の注文の購入コード入りのコピー**（作成中は `status: preparing`・`media: null`、4 秒ごとに読み直す）、ボイス・動画は 15 分。配信停止の特典は `available: false`・題名「配信を終了した特典」・ファイルなし。`saveable` は壁紙だけ true |
 | GET /v1/notifications/settings | 認証必須。Phase2 推しの新作のお知らせ（ADR-0019、`FEATURE_NOTIFICATIONS`。OFF の間は settings・push の API が 404 `reason: feature_disabled`）。`{enabled, quietStart, quietEnd, timeZone, showDetails, devices, notifyingCasts}`。未保存なら既定（オフ、22:00〜08:00、Asia/Tokyo、作品名を出さない） |
 | PUT /v1/notifications/settings | `{enabled, quietStart, quietEnd, timeZone, showDetails}` の置き換え（すべて必須、未知のキーは 400）。時刻は `HH:MM` の 15 分単位、開始と終了は別（おやすみ時間は必ずある）。`timeZone` は IANA 名（DB の一覧にないものは 400）。オフにすると送信待ちを取り消す。30 回／分 |
 | PUT /v1/push/devices | `{token: "ExponentPushToken[...]", platform: ios\|android}` → `{registered: true}`。同じトークンが別のアカウントにあれば移す。1 アカウント 10 台まで（古いものから消す）。20 回／分 |
@@ -82,6 +83,15 @@
 | POST photos/:id/sample | `{sample}`。審査済みの写真の見本サイズを public バケットへコピーして作品ページに出す（最大 3 枚、超えると 409 `sample_limit`）。外すと公開コピーを削除 |
 | POST photos/:id/block・unblock | admin のみ。block は `{basis}`（10 文字以上）で**購入者からも見えなくする**。unblock は `{note}` |
 | POST products/:id/photo-rights | admin のみ。`{id?, holder, termsRef, startsAt, endsAt, continuingAccess}`（`id` があれば更新）。PREMIUM のみ |
+| GET products/:id/bonuses | 購入特典（ADR-0022）の一覧：種類・状態・題名・説明・契約の参照・審査・公開済み（`released`）・配信停止・変換失敗の理由・確認用の署名付き GET URL。`uploadedByMe`（自分のアップロードは審査できない）、`enabled`（フラグの状態） |
+| POST bonuses/upload | `{productId, kind: wallpaper\|audio\|video, bytes, sha256, contentType}`。壁紙 JPEG/PNG/WebP ≤40MB、ボイス WAV/FLAC ≤2GB、動画 MP4/MOV ≤4GB。1 作品 30 個まで → 201 `{bonusId, position, upload}`（private バケットへの署名付き PUT） |
+| POST bonuses/:id/complete | サーバーが保存先を HEAD・先頭のシグネチャを確認して変換ジョブ（`bonus_process`）を登録 → 202。形式が違えば 400 |
+| POST bonuses/:id/retry | 変換に失敗した特典の再実行 → 202 |
+| PUT bonuses/:id/text | `{title(≤60), description(≤500), rightsRef(≤200)}`。公開済み（購入者に見えた後）は 409 `bonus_released` |
+| POST bonuses/:id/review | `{approved, note?}`。アップロードした本人は 403。承認には題名・説明・契約の参照が要る。差し戻しは理由必須。販売中の作品なら承認と同時に公開済みになる |
+| DELETE bonuses/:id | 204。公開済みは 409 `bonus_released`（管理者の配信停止を使う） |
+| PUT products/:id/bonuses/order | `{bonusIds}`（全件）。公開済みの特典があっても並べ替えはできる |
+| POST bonuses/:id/block・unblock | admin のみ。block は `{basis}`（10 文字以上）、unblock は `{note}`。監査ログに残る |
 | POST images/upload・complete・review | キャスト画像・ジャケット。JPEG/PNG/WebP 5 MB まで。complete で先頭バイトを検査し、不正なら削除。差し替えると未審査に戻る |
 
 ### ロイヤリティ精算（finance / admin、型は `packages/domain/src/royalty.ts`、ADR-0011）

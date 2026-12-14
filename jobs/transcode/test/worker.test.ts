@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { createDb, createFileStore } from "@mimii/server";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
-import { generateTestTone, probe, sha256File, sideChannelPeakDb } from "../src/media";
+import { generateTestVideo } from "../src/bonus";
+import { generateTestTone, probe, sha256File, sideChannelPeakDb, topLevelBoxes } from "../src/media";
 import { runOnce } from "../src/worker";
 import { readMark } from "../src/watermark";
 
@@ -297,5 +298,129 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     await expect(db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify({ code: "x", copies: [] })])).rejects.toThrow(/purchase code mismatch/);
     const code3 = (await db.query("select code from photobook_marks where order_id = $1", [order3])).rows[0].code;
     await expect(db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify({ code: code3, copies: [{ photoId: photos[0], viewKey: `photos/${product}/${photos[0]}/view.jpg` }] })])).rejects.toThrow(/unexpected copy/);
+  });
+
+  it("purchase bonuses (ADR-0022): wallpaper, voice and video processed privately; buyers get marked wallpaper copies", async () => {
+    const { editor } = await editorAndTrack();
+    const reviewer = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [reviewer, `${reviewer}@test.invalid`]);
+    await db.query("insert into staff_roles(user_id, role) values ($1, 'editor')", [reviewer]);
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    // A voice product (not a photobook): only a visible wallpaper makes its orders markable.
+    const product = (await db.query(
+      "insert into products(slug, title, cast_id, kind, price_jpy) values ($1, 'worker bonuses', $2, 'story', 1200) returning id",
+      [`wb-${randomUUID().slice(0, 8)}`, cast],
+    )).rows[0].id as string;
+    const upload = async (kind: string, file: string, ext: string, type: string, sha?: string) => {
+      const { size } = await stat(file);
+      const b = (await db.query("select * from admin_begin_bonus_upload($1,$2,$3,$4,$5,$6)", [editor, product, kind, size, sha ?? (await sha256File(file)), ext])).rows[0];
+      expect(b.bonus_key).toBe(`bonus-masters/${product}/${b.bonus_id}.${ext}`);
+      await store.upload("private", b.bonus_key, file, type);
+      await db.query("select admin_complete_bonus_upload($1,$2,$3)", [editor, b.bonus_id, size]);
+      return b.bonus_id as string;
+    };
+    // Synthetic media only: a textured wallpaper, a tone, colour bars.
+    const w = 1800;
+    const h = 3200;
+    const raw = Buffer.alloc(w * h * 3);
+    let seed = 11;
+    for (let i = 0; i < raw.length; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      raw[i] = Math.min(255, Math.max(0, 70 + Math.floor((i / 3 / w) / h * 120) + (seed % 9) - 4));
+    }
+    const wallSrc = join(dir, "wall.png");
+    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).withExif({ IFD0: { Make: "TestCam" } }).png().toFile(wallSrc);
+    const voiceSrc = join(dir, "bonus-voice.wav");
+    await generateTestTone(voiceSrc, 6);
+    const videoSrc = join(dir, "bonus-video.mov");
+    await generateTestVideo(videoSrc, 2, "1280x720");
+
+    const wall = await upload("wallpaper", wallSrc, "png", "image/png");
+    const voice = await upload("audio", voiceSrc, "wav", "audio/wav");
+    const video = await upload("video", videoSrc, "mov", "video/quicktime");
+    const broken = await upload("wallpaper", wallSrc, "png", "image/png", "0".repeat(64));
+    expect(await drain()).toBe(4);
+
+    const rows = Object.fromEntries((await db.query(
+      "select id, state, media_key, thumb_key, width, height, duration_ms, approved from bonus_items where product_id = $1", [product],
+    )).rows.map((r) => [r.id, r]));
+    expect(rows[wall]).toMatchObject({ state: "ready", media_key: `bonuses/${product}/${wall}/wallpaper.jpg`, thumb_key: `bonuses/${product}/${wall}/thumb.jpg`, width: 1688, height: 3000, approved: false });
+    expect(rows[voice]).toMatchObject({ state: "ready", media_key: `bonuses/${product}/${voice}/audio.m4a`, thumb_key: null });
+    expect(Math.abs(rows[voice].duration_ms - 6000)).toBeLessThan(150);
+    expect(rows[video]).toMatchObject({ state: "ready", media_key: `bonuses/${product}/${video}/video.mp4`, width: 1280, height: 720 });
+    expect(rows[broken].state).toBe("failed");
+    expect((await db.query("select last_error from media_jobs where bonus_id = $1", [broken])).rows[0].last_error).toMatch(/checksum mismatch/);
+    for (const id of [wall, voice, video]) {
+      for (const k of [rows[id].media_key, rows[id].thumb_key].filter(Boolean)) {
+        expect(await store.head("private", k)).not.toBeNull();
+        expect(await store.head("public", k)).toBeNull(); // bonuses never reach the public bucket
+      }
+    }
+    const localVideo = join(dir, "bonus-check.mp4");
+    await store.download("private", rows[video].media_key, localVideo);
+    const boxes = await topLevelBoxes(localVideo);
+    expect(boxes.indexOf("moov")).toBeLessThan(boxes.indexOf("mdat"));
+    const localWall = join(dir, "bonus-wall.jpg");
+    await store.download("private", rows[wall].media_key, localWall);
+    expect((await sharp(localWall).metadata()).exif).toBeUndefined();
+
+    // A buyer who paid before any wallpaper was visible: not markable yet, no copies.
+    const buyer = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [buyer, `${buyer}@test.invalid`]);
+    const order = (await db.query(
+      `insert into orders(user_id, product_id, provider, external_tx_id, state, amount_minor, environment, paid_at)
+       values ($1,$2,'stripe',$3,'paid',1200,'sandbox',now()) returning id`,
+      [buyer, product, `tx-${randomUUID()}`],
+    )).rows[0].id as string;
+    expect(await db.query("select count(*)::int as n from photobook_marks where order_id = $1", [order]).then((r) => r.rows[0].n)).toBe(0);
+
+    // Reviewed by a second editor → visible; the order is now markable and the API queues the copies.
+    await db.query("select admin_set_bonus_text($1,$2,'壁紙 A','青いグラデーションの壁紙','CONTRACT-TEST-1')", [editor, wall]);
+    await db.query("select admin_review_bonus($1,$2,true,null)", [reviewer, wall]);
+    expect((await db.query("select public.queue_photobook_mark($1) as s", [order])).rows[0].s).toBe("queued");
+    expect(await drain()).toBe(1);
+    const mark = (await db.query("select code, state from photobook_marks where order_id = $1", [order])).rows[0];
+    expect(mark.state).toBe("ready");
+    const copies = (await db.query("select photo_id, bonus_id, view_key from photobook_mark_copies where order_id = $1", [order])).rows;
+    expect(copies).toEqual([{ photo_id: null, bonus_id: wall, view_key: `bonuses/${product}/${wall}/m/${order}.jpg` }]);
+    const copy = join(dir, "bonus-copy.jpg");
+    await store.download("private", copies[0].view_key, copy);
+    const cm = await sharp(copy).metadata();
+    expect([cm.width, cm.height]).toEqual([1688, 3000]);
+    expect((await readMark(copy))?.code).toBe(mark.code);
+    expect(await readMark(localWall)).toBeNull();
+    // A resized repost still reads, given the unmarked wallpaper as the reference (its size is not 2000 px).
+    const small = join(dir, "bonus-copy-small.jpg");
+    await sharp(copy).resize({ height: 2000 }).jpeg({ quality: 85 }).toFile(small);
+    expect((await readMark(small, { reference: localWall }))?.code).toBe(mark.code);
+
+    // A second wallpaper added after the sale: a forced re-queue makes only the missing copy.
+    const wall2 = await upload("wallpaper", wallSrc, "png", "image/png");
+    expect(await drain()).toBe(1);
+    await db.query("select admin_set_bonus_text($1,$2,'壁紙 B','同じ柄のもう一枚','CONTRACT-TEST-1')", [editor, wall2]);
+    await db.query("select admin_review_bonus($1,$2,true,null)", [reviewer, wall2]);
+    const firstCopyAt = (await stat(join(root, "private", copies[0].view_key)).catch(() => null))?.mtimeMs;
+    expect((await db.query("select public.queue_photobook_mark($1, true) as s", [order])).rows[0].s).toBe("queued");
+    expect(await drain()).toBe(1);
+    const after = (await db.query("select bonus_id from photobook_mark_copies where order_id = $1 order by bonus_id", [order])).rows.map((r) => r.bonus_id);
+    expect(after.sort()).toEqual([wall, wall2].sort());
+    if (firstCopyAt !== undefined) expect((await stat(join(root, "private", copies[0].view_key))).mtimeMs).toBe(firstCopyAt);
+
+    // Full refund → every wallpaper copy of the order is removed.
+    const allKeys = (await db.query("select view_key from photobook_mark_copies where order_id = $1", [order])).rows.map((r) => r.view_key);
+    await db.query("update orders set state = 'refunded', refunded_at = now() where id = $1", [order]);
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from photobook_marks where order_id = $1", [order])).rows[0].state).toBe("purged");
+    for (const k of allKeys) expect(await store.head("private", k)).toBeNull();
+
+    // The worker cannot report bonus files outside the item's own folder.
+    const job = (await db.query("select id from media_jobs where bonus_id = $1", [broken])).rows[0].id;
+    await db.query("update media_jobs set state = 'processing', attempts = 9 where id = $1", [job]);
+    await db.query("update bonus_items set state = 'processing' where id = $1", [broken]);
+    const finish = (r: Record<string, unknown>) => db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify(r)]);
+    await expect(finish({ mediaKey: `bonuses/${product}/${wall}/wallpaper.jpg`, thumbKey: `bonuses/${product}/${broken}/thumb.jpg`, mediaBytes: 10, width: 1, height: 1 })).rejects.toThrow(/unexpected object key/);
+    await expect(finish({ mediaKey: `bonuses/${product}/${broken}/wallpaper.jpg`, mediaBytes: 10, width: 1, height: 1 })).rejects.toThrow(/unexpected object key/);
+    await expect(finish({ mediaKey: `photos/${product}/${broken}/view.jpg`, thumbKey: `bonuses/${product}/${broken}/thumb.jpg`, mediaBytes: 10, width: 1, height: 1 })).rejects.toThrow(/unexpected object key/);
+    expect((await db.query("select state from bonus_items where id = $1", [broken])).rows[0].state).toBe("processing");
   });
 });

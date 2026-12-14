@@ -62,6 +62,18 @@ const config: ExpoConfig = {
         recordAudioAndroid: false,
       },
     ],
+    // Phase2 P2-8 purchase bonuses (ADR-0022): wallpapers are saved to Photos (add-only access, asked
+    // when the buyer taps 保存); the app never reads the library. Video plays in the app only.
+    [
+      "expo-media-library",
+      {
+        photosPermission: "購入特典の壁紙を写真に保存するために使います。",
+        savePhotosPermission: "購入特典の壁紙を写真に保存するために使います。",
+        isAccessMediaLocationEnabled: false,
+        granularPermissions: ["photo"],
+      },
+    ],
+    ["expo-video", { supportsBackgroundPlayback: false, supportsPictureInPicture: false }],
   ],
   experiments: { typedRoutes: false },
   extra: {

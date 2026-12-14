@@ -63,6 +63,15 @@ import {
   AdminPhotoSample,
   AdminPhotoUnblock,
   AdminPhotoUpload,
+  AdminBonusBlock,
+  AdminBonusReorder,
+  AdminBonusReview,
+  AdminBonusText,
+  AdminBonusUnblock,
+  AdminBonusUpload,
+  type AdminBonuses,
+  type BonusKind,
+  bonusExtension,
   PHOTO_CONTENT_TYPES,
 } from "@mimii/domain";
 import type pg from "pg";
@@ -96,6 +105,8 @@ export interface AdminDeps {
   longFormEnabled?: boolean;
   /** Phase2 premium photobooks (FEATURE_PHOTOBOOK_VIEWER, default off): premium cannot be published without it (ADR-0018). */
   photobookEnabled?: boolean;
+  /** Phase2 purchase bonuses (FEATURE_BONUS_CONTENT, default off): shown to the CMS so editors know buyers cannot see them yet (ADR-0022). */
+  bonusEnabled?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -360,6 +371,46 @@ function imageSignatureOk(bytes: Uint8Array, contentType: string): boolean {
   return false;
 }
 const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** Bonus masters (ADR-0022): the stored file's first bytes must match its declared format. */
+function bonusSignatureOk(bytes: Uint8Array, ext: string): boolean {
+  const s = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (ext === "jpg") return imageSignatureOk(bytes, "image/jpeg");
+  if (ext === "png") return imageSignatureOk(bytes, "image/png");
+  if (ext === "webp") return imageSignatureOk(bytes, "image/webp");
+  if (ext === "wav") return s(0, 4) === "RIFF" && s(8, 12) === "WAVE";
+  if (ext === "flac") return s(0, 4) === "fLaC";
+  // ISO BMFF / QuickTime: the first box is ftyp (QuickTime may start with wide / free / mdat / moov).
+  if (ext === "mp4") return s(4, 8) === "ftyp";
+  if (ext === "mov") return ["ftyp", "wide", "free", "skip", "mdat", "moov"].includes(s(4, 8));
+  return false;
+}
+
+/** CMS view of a product's bonuses; reviewers get short-lived signed URLs to the processed files. */
+async function loadAdminBonuses(deps: AdminDeps, productId: string, viewer: string): Promise<AdminBonuses> {
+  const p = (await deps.db.query("select 1 from public.products where id = $1", [productId])).rows[0];
+  if (!p) throw new AppError("not_found", "product");
+  const rows = (await deps.db.query(
+    `select b.*, j.last_error from public.bonus_items b
+       left join public.media_jobs j on j.bonus_id = b.id and j.kind = 'bonus_process'
+      where b.product_id = $1 order by b.position`,
+    [productId],
+  )).rows;
+  const signed = (key: string | null) => (key ? deps.store.presignGet("private", key, LISTEN_TTL) : Promise.resolve(null));
+  return {
+    productId,
+    enabled: deps.bonusEnabled === true,
+    items: await Promise.all(rows.map(async (b) => ({
+      id: b.id, kind: b.kind as BonusKind, position: b.position, title: b.title, description: b.description, rightsRef: b.rights_ref,
+      state: b.state, width: b.width, height: b.height, durationMs: b.duration_ms,
+      masterBytes: Number(b.master_bytes), mediaBytes: b.media_bytes == null ? null : Number(b.media_bytes),
+      uploadedByMe: b.uploaded_by === viewer, approved: b.approved, reviewedAt: iso(b.reviewed_at), reviewNote: b.review_note,
+      released: b.released_at !== null, blocked: b.blocked, blockedReason: b.blocked_reason,
+      mediaUrl: await signed(b.media_key), thumbUrl: await signed(b.thumb_key),
+      lastError: b.state === "failed" ? (b.last_error ?? null) : null,
+    }))),
+  };
+}
 
 // ------------------------------------------------------------------------------------- router
 type Route = { method: string; pattern: string[]; run: (req: Request, p: Record<string, string>) => Promise<Response> };
@@ -1248,6 +1299,101 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, ["admin"], "photo.unblock");
         const b = await readJson(req, AdminPhotoUnblock);
         await db.query("select public.admin_unblock_photo($1,$2,$3)", [user.id, uuid.parse(p.id), b.note]);
+        return json({ ok: true });
+      },
+    },
+    // --------------------------------------------------------------- purchase bonuses (ADR-0022)
+    {
+      method: "GET", pattern: ["products", ":id", "bonuses"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.read");
+        return json(await loadAdminBonuses(deps, uuid.parse(p.id), user.id));
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", "upload"], run: async (req) => {
+        const user = await staff(deps, req, E, "bonus.upload_begin");
+        const b = await readJson(req, AdminBonusUpload);
+        const r = await db.query<{ bonus_id: string; bonus_key: string; bonus_position: number }>(
+          "select * from public.admin_begin_bonus_upload($1,$2,$3,$4,$5,$6)",
+          [user.id, b.productId, b.kind, b.bytes, b.sha256, bonusExtension(b.kind, b.contentType)],
+        );
+        const x = one(r.rows);
+        const ttl = b.kind === "wallpaper" ? IMAGE_UPLOAD_TTL : MASTER_UPLOAD_TTL;
+        const upload = await deps.store.presignPut("private", x.bonus_key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: ttl });
+        return json({ bonusId: x.bonus_id, position: x.bonus_position, upload }, 201);
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", ":id", "complete"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.upload_complete");
+        const id = uuid.parse(p.id);
+        const x = (await db.query<{ master_key: string }>("select master_key from public.bonus_items where id = $1", [id])).rows[0];
+        if (!x) throw new AppError("not_found", "bonus");
+        // The server checks the stored object itself; the client's "done" is not trusted.
+        const head = await deps.store.head("private", x.master_key);
+        if (!head) throw new AppError("conflict", "not_uploaded: object not found in storage");
+        const prefix = await deps.store.readPrefix("private", x.master_key, 16);
+        if (!prefix || !bonusSignatureOk(prefix, x.master_key.slice(x.master_key.lastIndexOf(".") + 1))) {
+          throw new AppError("invalid_input", "the file does not match its format");
+        }
+        const r = await db.query<{ job: string }>("select public.admin_complete_bonus_upload($1,$2,$3) as job", [user.id, id, head.bytes]);
+        return json({ jobId: r.rows[0]?.job }, 202);
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", ":id", "retry"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.retry");
+        await db.query("select public.admin_retry_bonus($1,$2)", [user.id, uuid.parse(p.id)]);
+        return json({ ok: true }, 202);
+      },
+    },
+    {
+      method: "PUT", pattern: ["bonuses", ":id", "text"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.text");
+        const b = await readJson(req, AdminBonusText);
+        await db.query("select public.admin_set_bonus_text($1,$2,$3,$4,$5)", [user.id, uuid.parse(p.id), b.title, b.description, b.rightsRef]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", ":id", "review"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.review");
+        const b = await readJson(req, AdminBonusReview);
+        await db.query("select public.admin_review_bonus($1,$2,$3,$4)", [user.id, uuid.parse(p.id), b.approved, b.note ?? null]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "DELETE", pattern: ["bonuses", ":id"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.delete");
+        const r = await db.query<{ object_key: string }>("select * from public.admin_delete_bonus($1,$2)", [user.id, uuid.parse(p.id)]);
+        for (const o of r.rows) {
+          await deps.store.delete("private", o.object_key).catch((e: Error) => deps.log?.("bonus object delete failed", { key: o.object_key, error: e.message }));
+        }
+        return new Response(null, { status: 204 });
+      },
+    },
+    {
+      method: "PUT", pattern: ["products", ":id", "bonuses", "order"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "bonus.reorder");
+        const b = await readJson(req, AdminBonusReorder);
+        await db.query("select public.admin_reorder_bonuses($1,$2,$3)", [user.id, uuid.parse(p.id), b.bonusIds]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", ":id", "block"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "bonus.block");
+        const b = await readJson(req, AdminBonusBlock);
+        await db.query("select public.admin_block_bonus($1,$2,$3)", [user.id, uuid.parse(p.id), b.basis]);
+        return json({ ok: true });
+      },
+    },
+    {
+      method: "POST", pattern: ["bonuses", ":id", "unblock"], run: async (req, p) => {
+        const user = await staff(deps, req, ["admin"], "bonus.unblock");
+        const b = await readJson(req, AdminBonusUnblock);
+        await db.query("select public.admin_unblock_bonus($1,$2,$3)", [user.id, uuid.parse(p.id), b.note]);
         return json({ ok: true });
       },
     },

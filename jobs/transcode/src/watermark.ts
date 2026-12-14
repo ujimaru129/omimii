@@ -231,15 +231,17 @@ async function luma(file: string, size?: { w: number; h: number }): Promise<Luma
 }
 
 /**
- * Where to look: the photo's own layout, and the layout of a viewing copy (long edge
- * `MARK_VIEW_LONG_EDGE`) scaled down or up to this size (a resized repost; cell sizes are rounded
- * to whole pixels when marking, so the scaled one is not the same as the own one).
+ * Where to look: the photo's own layout, and the layout of the marked original (long edge
+ * `MARK_VIEW_LONG_EDGE` for a photobook page, or the reference's own long edge, e.g. a wallpaper)
+ * scaled down or up to this size (a resized repost; cell sizes are rounded to whole pixels when
+ * marking, so the scaled one is not the same as the own one).
  */
-function geometries(w: number, h: number): MarkLayout[] {
+function geometries(w: number, h: number, originalLongEdges: number[] = [MARK_VIEW_LONG_EDGE]): MarkLayout[] {
   const out = [markLayout(w, h)];
   const long = Math.max(w, h);
-  if (long !== MARK_VIEW_LONG_EDGE) {
-    const s = long / MARK_VIEW_LONG_EDGE;
+  for (const base of new Set(originalLongEdges)) {
+    if (long === base) continue;
+    const s = long / base;
     const o = markLayout(Math.round(w / s), Math.round(h / s));
     out.push({ cell: o.cell * s, width: o.width * s, height: o.height * s, blocks: o.blocks.map((b) => ({ x: b.x * s, y: b.y * s })) });
   }
@@ -343,19 +345,22 @@ function decode(d: number[]): { text: string; confidence: number; levels: number
  * With the unmarked original (the CMS reviewers' copy), the photo itself cancels out and only the
  * mark is left: busy textures read far better.
  */
-async function lumaFor(file: string, reference?: string): Promise<Luma> {
+async function lumaFor(file: string, reference?: string): Promise<Luma & { originals: number[] }> {
   const img = await luma(file);
-  if (!reference) return img;
+  if (!reference) return { ...img, originals: [MARK_VIEW_LONG_EDGE] };
+  // The reference's own size is the size the mark was laid out at (a wallpaper is not 2000 px).
+  const meta = await sharp(reference).metadata();
+  const refLong = Math.max(meta.width ?? 0, meta.height ?? 0);
   const ref = await luma(reference, { w: img.w, h: img.h });
   const px = new Float32Array(img.px.length);
   for (let i = 0; i < px.length; i++) px[i] = (img.px[i] ?? 0) - (ref.px[i] ?? 0);
-  return { ...img, px };
+  return { ...img, px, originals: refLong > 0 ? [refLong, MARK_VIEW_LONG_EDGE] : [MARK_VIEW_LONG_EDGE] };
 }
 
 async function readings(file: string, reference?: string): Promise<Array<MarkReading & { valid: boolean }>> {
   const img = await lumaFor(file, reference);
   const out: Array<MarkReading & { valid: boolean }> = [];
-  for (const L of geometries(img.w, img.h)) {
+  for (const L of geometries(img.w, img.h, img.originals)) {
     const ds = L.blocks.map((b) => cellDiffs(img, L, b));
     const [d0, d1] = ds;
     // Both corners carry the same code: their mean has less noise than either alone.
@@ -408,7 +413,7 @@ export async function revealMark(file: string, output: string, opts: { reference
   const img = await lumaFor(file, opts.reference);
   // The geometry that reads best (own layout or the scaled viewing-copy layout).
   let best: { rows: number[][]; score: number } = { rows: [], score: -Infinity };
-  for (const L of geometries(img.w, img.h)) {
+  for (const L of geometries(img.w, img.h, img.originals)) {
     const [d0, d1] = L.blocks.map((b) => cellDiffs(img, L, b));
     const both = d0 && d1 ? d0.map((v, i) => (v + (d1[i] ?? 0)) / 2) : (d0 ?? d1 ?? null);
     const rows = [both ?? [], d0 ?? [], d1 ?? []];

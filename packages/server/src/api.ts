@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 import { optionalUser, requireUser, type JwtVerifier } from "./auth";
 import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat, verifyStripeSession } from "./billing/service";
+import { loadBonusTeasers } from "./bonuses";
 import { checkRevenueCatAuthorization, RevenueCatWebhookBody } from "./billing/revenuecat";
 import { AppError } from "./errors";
 import { rateLimit } from "./ratelimit";
@@ -38,6 +39,8 @@ export interface ApiDeps extends BillingDeps {
   playlistsEnabled?: boolean;
   /** Phase2 premium photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018). Off unless set. */
   photobookEnabled?: boolean;
+  /** Phase2 purchase bonuses (FEATURE_BONUS_CONTENT, ADR-0022). Off unless set. */
+  bonusEnabled?: boolean;
   /** Phase2 new-release notifications (FEATURE_NOTIFICATIONS, ADR-0019). Off unless set. */
   notificationsEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
@@ -49,7 +52,7 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled">;
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled">;
 
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
@@ -90,6 +93,10 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   // page (buyers can see what they own) but nothing can be bought.
   const onSale = row.on_sale === true;
   const photobook = isPhotobookKind(row.kind) ? await loadPhotobookInfo(deps, productId, userId) : null;
+  // Purchase bonuses (ADR-0022): titles only; who may open them is has_bonus_access (a paid order).
+  const bonuses = deps.bonusEnabled ? await loadBonusTeasers(deps.db, productId) : [];
+  const bonusAccess = deps.bonusEnabled === true && userId !== null && bonuses.length > 0
+    && ((await deps.db.query<{ ok: boolean }>("select public.has_bonus_access($1,$2,$3) as ok", [userId, productId, deps.environment])).rows[0]?.ok ?? false);
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {
@@ -111,6 +118,8 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     // Public preview: an independent short file, never the full track.
     previewUrl: firstPreview ? `${deps.previewBaseUrl}/${firstPreview}` : null,
     photobook,
+    bonuses,
+    bonusAccess,
   };
 }
 

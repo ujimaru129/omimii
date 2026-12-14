@@ -178,6 +178,8 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     purchasable: ownedIds.length < ts.length,
     previewUrl: mediaUrl("preview"),
     photobook: null,
+    bonuses: [],
+    bonusAccess: false,
   };
 }
 

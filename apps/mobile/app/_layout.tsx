@@ -62,6 +62,7 @@ export default function RootLayout() {
                 <Stack.Screen name="playlists/[id]" options={{ title: "" }} />
                 <Stack.Screen name="photobooks/index" options={{ title: "写真集" }} />
                 <Stack.Screen name="photobooks/[id]" options={{ title: "" }} />
+                <Stack.Screen name="bonuses/[id]" options={{ title: "購入特典" }} />
                 <Stack.Screen name="notifications" options={{ title: "お知らせ設定" }} />
                 <Stack.Screen name="account/delete" options={{ title: "退会" }} />
                 <Stack.Screen name="legal/[doc]" options={{ title: "" }} />

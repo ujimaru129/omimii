@@ -49,6 +49,7 @@ export function adminDeps(): AdminDeps {
     requireDualApproval: process.env.CMS_SINGLE_APPROVER !== "1" || parseAppEnv(process.env.APP_ENV) === "prod",
     longFormEnabled: featureFlagsFromEnv(process.env).sleepShelf,
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
+    bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;
@@ -65,6 +66,7 @@ export function readDeps(): CatalogReadDeps {
     environment: billingEnvironmentFor(parseAppEnv(process.env.APP_ENV)),
     previewBaseUrl: required("PREVIEW_BASE_URL"),
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
+    bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
   };
   return readCached;
 }
@@ -98,6 +100,7 @@ export function deps(): ApiDeps {
     processInline: true,
     playlistsEnabled: featureFlagsFromEnv(process.env).playlists,
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
+    bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     notificationsEnabled: featureFlagsFromEnv(process.env).notifications,
     log,
     async deleteAuthUser(userId) {
