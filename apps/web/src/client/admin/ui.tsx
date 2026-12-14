@@ -97,7 +97,7 @@ export function Status({ s, label }: { s: ContentStatus | string; label?: string
   return <span className={`st ${s}`}>{label ?? STATUS_LABEL[s] ?? s}</span>;
 }
 
-export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス" };
+export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス", photobook: "写真集のみ" };
 export const ROLE_LABEL: Record<StaffRole, string> = { admin: "管理者", editor: "編集", finance: "経理", support: "サポート" };
 export const JOB_LABEL: Record<string, string> = { probe: "マスター検査", transcode_delivery: "配信用に変換", make_preview: "試聴を切り出し" };
 

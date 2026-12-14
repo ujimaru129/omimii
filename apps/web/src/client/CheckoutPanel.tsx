@@ -1,5 +1,5 @@
 "use client";
-import { formatYen, type ProductDetail } from "@mimii/domain";
+import { formatYen, isPhotobookKind, type ProductDetail } from "@mimii/domain";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icons";
 import { api, errorText } from "./api";
@@ -36,7 +36,7 @@ export function CheckoutPanel({ product: p }: Props) {
     );
   }
 
-  const premium = p.kind === "premium";
+  const premium = isPhotobookKind(p.kind);
   const ownedCount = owned ? p.trackIds.filter((t) => owned.tracks.has(t)).length : 0;
   const allOwned = premium ? owned?.photobook === true : p.trackIds.length > 0 && ownedCount === p.trackIds.length;
   if (allOwned) {
@@ -74,10 +74,12 @@ export function CheckoutPanel({ product: p }: Props) {
           : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</p>
       ) : null}
       <dl className="kv">
-        <dt>商品</dt><dd>{`${p.title}（1点・${premium ? "デジタル写真集とデジタル音声" : "デジタル音声"}）`}</dd>
+        <dt>商品</dt><dd>{`${p.title}（1点・${p.kind === "photobook" ? "デジタル写真集。音声は含まれません" : premium ? "デジタル写真集とデジタル音声" : "デジタル音声"}）`}</dd>
         <dt>支払方法</dt><dd>クレジットカード等（Stripe の決済画面で選択）</dd>
         <dt>支払時期</dt><dd>決済画面で支払いを完了した時点</dd>
-        <dt>提供時期</dt><dd>{premium ? "決済の確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "決済の確認後すぐにライブラリで再生できます"}</dd>
+        <dt>提供時期</dt><dd>{p.kind === "photobook"
+          ? "決済の確認後すぐにライブラリで閲覧できます（オンラインで表示します）"
+          : premium ? "決済の確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "決済の確認後すぐにライブラリで再生できます"}</dd>
         <dt>キャンセル</dt><dd>デジタルコンテンツのため、購入後の返品・キャンセルはできません</dd>
         <dt>アカウント</dt><dd>{email ?? "ログイン中"}</dd>
       </dl>

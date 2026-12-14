@@ -1,5 +1,5 @@
 "use client";
-import { formatYen, type ProductDetail } from "@mimii/domain";
+import { formatYen, isPhotobookKind, type ProductDetail } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
 import { api } from "./api";
@@ -32,9 +32,10 @@ export function ProductActions({ product: p }: Props) {
     return () => { live = false; };
   }, [signedIn, p.id]);
 
-  const premium = p.kind === "premium";
+  const premium = isPhotobookKind(p.kind);
+  const withVoice = p.kind !== "photobook";
   const ownedCount = owned ? p.trackIds.filter((t) => owned.tracks.has(t)).length : 0;
-  // A premium product is owned only through its own purchase: singles do not include the photos.
+  // A photobook product is owned only through its own purchase: singles do not include the photos.
   const allOwned = premium ? owned?.photobook === true : p.trackIds.length > 0 && ownedCount === p.trackIds.length;
 
   function togglePreview() {
@@ -75,7 +76,7 @@ export function ProductActions({ product: p }: Props) {
           premium ? (
             <span style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <a className="btn" href={`/library/photobooks/${p.id}`}>写真集を見る</a>
-              <a className="btn ghost" href="/library"><Icon name="play" size={18} />音声を聴く</a>
+              {withVoice ? <a className="btn ghost" href="/library"><Icon name="play" size={18} />音声を聴く</a> : null}
             </span>
           ) : <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
         ) : !p.purchasable || p.price == null ? (

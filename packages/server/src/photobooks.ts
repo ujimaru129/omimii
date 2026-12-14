@@ -34,7 +34,7 @@ export function listPhotobooks(deps: PhotobookDeps): Handler {
               (select min(o.paid_at) from public.orders o where o.user_id = $1 and o.product_id = p.id and o.environment = $2
                   and o.state in ('paid','partially_refunded')) as purchased_at
          from public.products p join public.casts c on c.id = p.cast_id
-        where p.kind = 'premium' and public.has_photobook_access($1, p.id, $2)
+        where p.kind in ('premium','photobook') and public.has_photobook_access($1, p.id, $2)
         order by purchased_at desc, p.id`,
       [user.id, deps.environment],
     );

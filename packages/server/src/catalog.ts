@@ -68,6 +68,8 @@ interface CatalogRow {
   duration_ms: string;
   tags: string[];
   artwork_url: string | null;
+  sample_key: string | null;
+  photo_count: number | null;
 }
 
 // Published, on-sale products of published casts. Delisted / out-of-window products are excluded
@@ -76,7 +78,8 @@ const CATALOG_SQL = `
   select * from (
     select p.id, p.slug, p.title, p.kind, p.price_jpy, p.published_at,
            c.slug as cast_slug, c.name as cast_name,
-           agg.track_count, agg.duration_ms, agg.tags, agg.artwork_url
+           agg.track_count, agg.duration_ms, agg.tags, agg.artwork_url,
+           ph.sample_key, ph.photo_count
       from public.products p
       join public.casts c on c.id = p.cast_id and c.published
       cross join lateral (
@@ -90,18 +93,29 @@ const CATALOG_SQL = `
           from public.product_tracks pt join public.tracks t on t.id = pt.track_id
          where pt.product_id = p.id
       ) agg
+      -- Photobook kinds (ADR-0018 / ADR-0020): photo count and the first reviewed public sample, which is
+      -- the cover when there is no approved track artwork (a photobook-only product has no tracks).
+      left join lateral (
+        select count(*) filter (where ph1.state = 'ready' and ph1.approved)::int as photo_count,
+               (array_agg(ph1.sample_key order by ph1.position)
+                  filter (where ph1.sample_key is not null and ph1.approved and not ph1.blocked))[1] as sample_key
+          from public.photos ph1 where ph1.product_id = p.id and p.kind in ('premium','photobook')
+      ) ph on true
      where p.status = 'published' and p.published_at is not null
        and (p.sale_starts_at is null or p.sale_starts_at <= now())
        and (p.sale_end_at is null or p.sale_end_at > now())
        and public.cast_sales_permitted(p.cast_id) -- contract ended: new sales stop (playback is separate)
-       and agg.track_count > 0
-       -- Premium (photobook + voice): only while the feature is on and the photo rights are active (ADR-0018).
-       and (p.kind <> 'premium' or ($11::boolean and public.photo_rights_active(p.id)))
+       and (agg.track_count > 0 or p.kind = 'photobook')
+       -- Photobook kinds (premium = photobook + voice, photobook = photos only): only while the feature is
+       -- on and the photo rights are active (ADR-0018, ADR-0020).
+       and (p.kind not in ('premium','photobook') or ($11::boolean and public.photo_rights_active(p.id)))
   ) x
   where ($1::text is null or x.kind = $1)
     and ($2::text is null or x.cast_slug = $2)
     and ($3::text[] is null or x.tags && $3)
     and ($4::text is null or x.title ilike $4 escape '\\' or x.cast_name ilike $4 escape '\\' or $5 = any(x.tags))
+    -- A length filter is about listening time: products without audio never match it.
+    and (($6::bigint is null and $7::bigint is null) or x.track_count > 0)
     and ($6::bigint is null or x.duration_ms > $6)
     and ($7::bigint is null or x.duration_ms <= $7)
     and ($8::timestamptz is null or (x.published_at, x.id) < ($8, $9::uuid))
@@ -114,7 +128,8 @@ const DURATION_BOUNDS: Record<NonNullable<CatalogQuery["duration"]>, [number | n
   gt60: [60 * 60_000, null],
 };
 
-function toCatalogItem(r: CatalogRow): CatalogItem {
+function toCatalogItem(r: CatalogRow, sampleBaseUrl: string | undefined): CatalogItem {
+  const sampleUrl = r.sample_key && sampleBaseUrl ? `${sampleBaseUrl}/${r.sample_key}` : null;
   return {
     id: r.id,
     slug: r.slug,
@@ -124,15 +139,18 @@ function toCatalogItem(r: CatalogRow): CatalogItem {
     trackCount: r.track_count,
     durationMs: Number(r.duration_ms),
     tags: r.tags,
-    artworkUrl: r.artwork_url,
+    artworkUrl: r.artwork_url ?? sampleUrl,
     webPriceJpy: r.price_jpy,
     publishedAt: r.published_at.toISOString(),
+    ...(r.photo_count != null && (r.kind === "premium" || r.kind === "photobook") ? { photoCount: r.photo_count } : {}),
   };
 }
 
 export interface CatalogOptions {
-  /** FEATURE_PHOTOBOOK_VIEWER: premium (photobook + voice) products are listed only while on. */
+  /** FEATURE_PHOTOBOOK_VIEWER: photobook kinds (premium, photobook) are listed only while on. */
   premium?: boolean;
+  /** Public bucket base URL (previewBaseUrl): a photobook's first sample photo is its cover. */
+  sampleBaseUrl?: string;
 }
 
 export async function queryCatalog(db: Db, q: CatalogQuery, opts: CatalogOptions = {}): Promise<{ items: CatalogItem[]; nextCursor: string | null }> {
@@ -156,12 +174,15 @@ export async function queryCatalog(db: Db, q: CatalogQuery, opts: CatalogOptions
   const rows = r.rows.slice(0, q.limit);
   const last = rows.at(-1);
   const nextCursor = r.rows.length > q.limit && last ? encodeCursor("catalog", last.published_at, last.id) : null;
-  return { items: rows.map(toCatalogItem), nextCursor };
+  return { items: rows.map((row) => toCatalogItem(row, opts.sampleBaseUrl)), nextCursor };
 }
 
 /** GET /v1/catalog — public, cursor paginated (H01/H02). */
-export function listCatalog(deps: Pick<ApiDeps, "db" | "log" | "photobookEnabled">): Handler {
-  return handle(async (req) => json(await queryCatalog(deps.db, CatalogQuery.parse(queryParams(req)), { premium: deps.photobookEnabled === true })), deps.log);
+export function listCatalog(deps: Pick<ApiDeps, "db" | "log" | "photobookEnabled" | "previewBaseUrl">): Handler {
+  return handle(
+    async (req) => json(await queryCatalog(deps.db, CatalogQuery.parse(queryParams(req)), { premium: deps.photobookEnabled === true, sampleBaseUrl: deps.previewBaseUrl })),
+    deps.log,
+  );
 }
 
 // ------------------------------------------------------------------------------------- casts
@@ -199,11 +220,11 @@ export async function queryCasts(db: Db): Promise<CastSummary[]> {
 }
 
 /** GET /v1/casts/:slug — public profile + on-sale products (C01). `following` needs a token. */
-export function getCast(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt" | "photobookEnabled">): (req: Request, slug: string) => Promise<Response> {
+export function getCast(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt" | "photobookEnabled" | "previewBaseUrl">): (req: Request, slug: string) => Promise<Response> {
   return (req, slug) =>
     handle(async () => {
       const user = SLUG.test(slug) ? await optionalUser(req, deps.verifyJwt) : null;
-      const cast = await loadCast(deps.db, slug, user?.id ?? null, { premium: deps.photobookEnabled === true });
+      const cast = await loadCast(deps.db, slug, user?.id ?? null, { premium: deps.photobookEnabled === true, sampleBaseUrl: deps.previewBaseUrl });
       if (!cast) throw new AppError("not_found", "cast not found");
       return json(cast);
     }, deps.log)(req);

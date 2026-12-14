@@ -13,10 +13,11 @@ import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Chip, ProductRow, ProductTile, s, StateView, Sub } from "../../src/ui";
 
 /**
- * H01 ホーム: 時間帯のあいさつ / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / キャスト.
+ * H01 ホーム: 時間帯のあいさつ / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / 写真集 / キャスト.
+ * 写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them (FEATURE_PHOTOBOOK_VIEWER).
  * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
-type HomeKind = Exclude<ProductKind, "premium">;
+type HomeKind = Exclude<ProductKind, "premium" | "photobook">;
 const FILTERS: { value: HomeKind | null; label: string }[] = [
   { value: null, label: "すべて" },
   { value: "short", label: "10分" },
@@ -36,14 +37,17 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<HomeKind | null>(null);
   const data = useAsync(async () => {
-    const [latest, short, story, sleep, casts] = await Promise.all([
+    const [latest, short, story, sleep, withVoice, photosOnly, casts] = await Promise.all([
       api.catalog({ limit: 10 }),
       api.catalog({ kind: "short", limit: 10 }),
       api.catalog({ kind: "story", limit: 10 }),
       api.catalog({ kind: "sleep", limit: 10 }),
+      api.catalog({ kind: "premium", limit: 10 }),
+      api.catalog({ kind: "photobook", limit: 10 }),
       api.casts(),
     ]);
-    return { latest: latest.items, short: short.items, story: story.items, sleep: sleep.items, casts: casts.items };
+    const photobooks = [...withVoice.items, ...photosOnly.items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 10);
+    return { latest: latest.items, short: short.items, story: story.items, sleep: sleep.items, photobooks, casts: casts.items };
   }, []);
   const brand = String(Constants.expoConfig?.extra?.brandName ?? "");
   const tagline = String(Constants.expoConfig?.extra?.tagline ?? "");
@@ -80,6 +84,7 @@ export default function Home() {
           <Shelf title="10分で聴ける" items={d.short} />
           <Shelf title="まとめて聴けるセット" items={d.story} />
           <Shelf title="眠る前に" items={d.sleep} />
+          <Shelf title="写真集" items={d.photobooks} />
           {d.casts.length ? <Casts casts={d.casts} /> : null}
         </>
       ) : null}

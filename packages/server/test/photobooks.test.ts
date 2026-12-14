@@ -133,7 +133,7 @@ describe("premium publish gate (SPEC 7: 画像審査・写真権利)", () => {
   it("each photobook rule blocks on its own; a complete premium product has no blockers", async () => {
     const p = await premium();
     await addSkus(p); // freezes the voice composition (the photo set is a separate lock)
-    expect(await blockers(p.id)).toEqual(["photobook_no_photos"]);
+    expect(await blockers(p.id)).toEqual(["photo_rights_missing", "photobook_no_photos", "photobook_no_sample"]);
     const a = await processedPhoto(p.id, null);
     expect(await blockers(p.id)).toEqual(["photo_rights_missing", "photobook_alt_missing", "photobook_no_sample", "photobook_photo_unapproved"]);
     expect((await cms("PUT", `photos/${a}/alt`, EDITOR, { altText: "  ソファでくつろぐ全身（テスト）  " })).status).toBe(200);

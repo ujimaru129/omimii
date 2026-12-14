@@ -13,7 +13,7 @@
 ## 実装済み
 | Method/path | 備考 |
 |---|---|
-| GET /v1/products/:idOrSlug | 認証任意。`photobook`：PREMIUM（写真集＋ボイス、ADR-0018）のとき `{photoCount, samples: [{url, width, height, alt}], owned}`、それ以外は null。PREMIUM は `FEATURE_PHOTOBOOK_VIEWER` が OFF の間は 404。PREMIUM の `purchasable` は写真集の所有（`owned`）で決まり、音声を単品で持っていても写真集は未所有。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
+| GET /v1/products/:idOrSlug | 認証任意。写真集のみ（`kind: photobook`、ADR-0020）は `tracks: []`・`previewUrl: null`・`photobook` あり、`purchasable` は写真集の所有で決まる（PREMIUM と同じくフラグ OFF の間は 404）。`artworkUrl` が無いときは 1 枚目の見本。`photobook`：PREMIUM（写真集＋ボイス、ADR-0018）のとき `{photoCount, samples: [{url, width, height, alt}], owned}`、それ以外は null。PREMIUM は `FEATURE_PHOTOBOOK_VIEWER` が OFF の間は 404。PREMIUM の `purchasable` は写真集の所有（`owned`）で決まり、音声を単品で持っていても写真集は未所有。UUID（アプリ）と slug（Web の SEO URL）のどちらでも可。`purchasable` は販売期間・公開中のキャスト・**有効な契約**（`product_on_sale()`）と未所有トラックの有無で決まる。契約が切れた作品もページは表示する（購入者が所有を確認できるように）が購入はできない。`description`・`artworkUrl`（承認済みのみ）を追加。`ownedTrackIds`（重複警告用）、`purchasable`、`skuIds`（価格は含まない）、`webPrice`、`previewUrl`（独立短尺、public バケット）。`tracks[].chapters`：内訳・頭出し位置 `[{startMs, kind: voice\|asmr\|ambient\|loop, label}]` または null（Phase2 長尺、ADR-0015） |
 | POST /v1/media/ticket | `{trackId, purpose: stream\|download}` → `{url, stream:{url, headers:{authorization}}, expiresAt, assetVersion}`。`stream` を優先（チケットを URL に載せない）。未所有と存在しない ID はどちらも 403（推測不可、T02） |
 | POST /v1/media/license | `{trackId, deviceId, assetVersion}` → `{license, expiresAt, serverTime}`。assetVersion 不一致は 409 `reason: stale_asset`（新しい版を DL し直す）、未所有・再生停止中は 403、端末上限は 409 `reason: device_limit` |
 | PUT /v1/progress/:trackId | `{positionMs}`。所有確認、0..duration |
@@ -23,7 +23,7 @@
 | POST /v1/webhooks/revenuecat | Authorization 一致必須（401）。`{received, duplicate}` |
 | POST /v1/webhooks/stripe | `Stripe-Signature` 検証（400） |
 | DELETE /v1/account | 直近 5 分以内の認証が必要（403）。202 `{deletionId}` |
-| GET /v1/catalog | 認証不要。キャストの契約が有効な作品だけ（契約終了で自動的に販売停止）。`cursor, limit(1–50), kind, cast, tags(カンマ区切り・いずれか一致), q, duration(lte15\|16to60\|gt60)`。未知のパラメータは 400。公開中かつ販売期間内のみ、新しい順。`q` は作品名・キャスト名の部分一致（`%` `_` は文字として扱う）とタグ完全一致。`{items, nextCursor}` |
+| GET /v1/catalog | 認証不要。キャストの契約が有効な作品だけ（契約終了で自動的に販売停止）。`cursor, limit(1–50), kind, cast, tags(カンマ区切り・いずれか一致), q, duration(lte15\|16to60\|gt60)`。未知のパラメータは 400。公開中かつ販売期間内のみ、新しい順。`q` は作品名・キャスト名の部分一致（`%` `_` は文字として扱う）とタグ完全一致。`{items, nextCursor}`。`kind` は `short\|story\|sleep\|premium\|photobook`（写真集の 2 種類は `FEATURE_PHOTOBOOK_VIEWER` が ON で写真の権利が有効なときだけ）。写真集のみの item は `trackCount: 0`・`durationMs: 0`・`photoCount`（審査済みの写真の数。写真集の 2 種類のみ）で、`duration` の絞り込みには出ない。`artworkUrl` が無い写真集は 1 枚目の見本 |
 | GET /v1/casts | 認証不要。公開キャスト一覧（H01/H02 用）。画像は承認済みのみ |
 | GET /v1/casts/:slug | 認証任意。プロフィール＋販売中作品。`following` はトークンがある時だけ true になり得る |
 | GET /v1/library | 認証必須。`cursor, limit, sort(purchased\|played)`。トラック単位で 1 行（単品とセットの重複は 1 行）。`grant: active\|revoked\|blocked`。**メディア URL は返さない**（再生は都度 /media/ticket）。返金済みは `revoked`・`assetVersion: null`。`chapters`（作品ページと同じ形、プレイヤーの頭出し用） |

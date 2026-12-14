@@ -4,8 +4,9 @@ import { z } from "zod";
 const CastRef = z.object({ slug: z.string(), name: z.string() });
 
 /**
- * PREMIUM = digital photobook + voice (Phase2 P2-5, ADR-0018). Photos are private content: buyers
- * view them through the media Worker with short-lived tickets; only reviewed sample photos are public.
+ * PREMIUM = digital photobook + voice (Phase2 P2-5, ADR-0018); PHOTOBOOK = the photobook alone, no
+ * voice (P2-6, ADR-0020). Photos are private content: buyers view them through the media Worker with
+ * short-lived tickets; only reviewed sample photos are public.
  */
 
 export const PHOTO_MASTER_MAX_BYTES = 40 * 1024 ** 2;

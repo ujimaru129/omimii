@@ -10,6 +10,7 @@ import {
   AdminDelist,
   AdminImageComplete,
   AdminImageReview,
+  isPhotobookKind,
   AdminImageUpload,
   type AdminJob,
   AdminJobRetry,
@@ -230,7 +231,7 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
   const dual = deps.requireDualApproval ?? true;
   if (dual && !published && !approvals.rows.some((a) => a.approver !== viewer)) blockers.push("second_approval_missing");
   if (summary.kind === "sleep" && !published && !deps.longFormEnabled) blockers.push("sleep_not_enabled");
-  if (summary.kind === "premium" && !published && !deps.photobookEnabled) blockers.push("photobook_not_enabled");
+  if (isPhotobookKind(summary.kind) && !published && !deps.photobookEnabled) blockers.push("photobook_not_enabled");
   return {
     ...summary,
     description: p.description,
@@ -256,7 +257,7 @@ async function loadAdminPhotobook(deps: AdminDeps, productId: string, viewer: st
        from public.products where id = $1`,
     [productId],
   )).rows[0];
-  if (!p || p.kind !== "premium") throw new AppError("not_found", "premium product");
+  if (!p || !isPhotobookKind(p.kind)) throw new AppError("not_found", "photobook product");
   const photos = await deps.db.query(
     `select ph.*, j.last_error from public.photos ph
        left join public.media_jobs j on j.photo_id = ph.id and j.kind = 'photo_process'
@@ -1015,7 +1016,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           if (!deps.longFormEnabled || !deps.photobookEnabled) {
             const k = await db.query<{ kind: string }>("select kind from public.products where id = $1", [id]);
             if (k.rows[0]?.kind === "sleep" && !deps.longFormEnabled) throw new AppError("conflict", "publish_blocked: sleep_not_enabled", undefined, "publish_blocked");
-            if (k.rows[0]?.kind === "premium" && !deps.photobookEnabled) throw new AppError("conflict", "publish_blocked: photobook_not_enabled", undefined, "publish_blocked");
+            if (isPhotobookKind(k.rows[0]?.kind ?? "") && !deps.photobookEnabled) throw new AppError("conflict", "publish_blocked: photobook_not_enabled", undefined, "publish_blocked");
           }
           const r = await db.query<{ v: number }>("select public.publish_product($1,$2,$3,$4,$5) as v", [
             user.id, id, b.expectedVersion, deps.environment, deps.requireDualApproval ?? true,

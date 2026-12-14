@@ -9,7 +9,10 @@ import { readDeps } from "../../../src/deps";
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
-const load = cache((slug: string) => loadCast(readDeps().db, slug, null, { premium: featureFlagsFromEnv(process.env).photobookViewer }));
+const load = cache((slug: string) => {
+  const { db, previewBaseUrl } = readDeps();
+  return loadCast(db, slug, null, { premium: featureFlagsFromEnv(process.env).photobookViewer, sampleBaseUrl: previewBaseUrl });
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await load((await params).slug);

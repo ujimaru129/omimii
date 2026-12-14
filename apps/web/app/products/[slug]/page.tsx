@@ -16,7 +16,9 @@ const load = cache((slug: string) => loadProduct(readDeps(), slug, null));
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).slug);
   if (!p) return { title: "作品が見つかりません", robots: { index: false } };
-  const description = p.description ?? (p.photobook
+  const description = p.description ?? (p.kind === "photobook" && p.photobook
+    ? `${p.cast.name}のデジタル写真集（写真${p.photobook.photoCount}枚）。見本の写真があります。`
+    : p.photobook
     ? `${p.cast.name}の${KIND_LABEL[p.kind]}（写真${p.photobook.photoCount}枚・音声${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。見本の写真と試聴があります。`
     : `${p.cast.name}の${KIND_LABEL[p.kind]}音声作品（${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。無料で試聴できます。`);
   return {
@@ -52,17 +54,22 @@ export default async function ProductPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={p.artworkUrl} alt={`${p.title}のジャケット`} seed={p.title} className="shadow" /></div>
+          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} className="shadow" /></div>
           <div className="hero-meta">
             <p className="eyebrow">{KIND_LABEL[p.kind]}</p>
             <h1>{p.title}</h1>
             <p className="meta-line">
               <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
               <span className="dot" />
-              {p.photobook ? <><span>{`写真${p.photobook.photoCount}枚`}</span><span className="dot" /></> : null}
-              <span>{`${p.tracks.length}本`}</span>
-              <span className="dot" />
-              <span>{`合計${formatDuration(p.durationMs)}`}</span>
+              {p.photobook ? <span>{`写真${p.photobook.photoCount}枚`}</span> : null}
+              {p.kind === "photobook" ? null : (
+                <>
+                  {p.photobook ? <span className="dot" /> : null}
+                  <span>{`${p.tracks.length}本`}</span>
+                  <span className="dot" />
+                  <span>{`合計${formatDuration(p.durationMs)}`}</span>
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -83,7 +90,9 @@ export default async function ProductPage({ params }: Props) {
           {p.photobook ? (
             <section className="section" aria-labelledby="photobook">
               <h2 id="photobook">写真集</h2>
-              <p className="sub">{`デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`}</p>
+              <p className="sub">{p.kind === "photobook"
+                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`
+                : `デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`}</p>
               {p.photobook.samples.length ? (
                 <ul className="photo-samples" aria-label={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((s) => (
@@ -97,7 +106,7 @@ export default async function ProductPage({ params }: Props) {
             </section>
           ) : null}
 
-          <section className="section" aria-labelledby="tracks">
+          {p.kind === "photobook" ? null : <section className="section" aria-labelledby="tracks">
             <h2 id="tracks">{p.photobook ? "収録音声" : "収録内容"}</h2>
             <div>
               <div className="track-head" aria-hidden="true"><span style={{ textAlign: "right" }}>#</span><span>タイトル</span><span /><span>時間</span></div>
@@ -113,7 +122,7 @@ export default async function ProductPage({ params }: Props) {
               </ol>
             </div>
             {p.kind === "story" ? <p className="sub">セットの収録内容は発売時に確定し、後から変わりません。単品をお持ちの場合も差額の精算はありません。</p> : null}
-          </section>
+          </section>}
 
           {p.tracks.some((t) => t.chapters) ? (
             <section className="section" aria-labelledby="breakdown" style={{ maxWidth: 720 }}>

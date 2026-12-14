@@ -1,4 +1,4 @@
-import { artTint, type CatalogItem, formatDuration, KIND_LABEL } from "@mimii/domain";
+import { artTint, type CatalogItem, formatDuration, itemLengthLabel, KIND_LABEL } from "@mimii/domain";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
@@ -139,6 +139,7 @@ export function Artwork({ uri, size, label, seed, round, style }: { uri: string 
 }
 
 function productA11y(p: CatalogItem) {
+  if (p.kind === "photobook") return `${p.title}、${p.cast.name}、${KIND_LABEL[p.kind]}、${itemLengthLabel(p)}`;
   return `${p.title}、${p.cast.name}、${KIND_LABEL[p.kind]}、${p.trackCount}本、${formatDuration(p.durationMs)}`;
 }
 
@@ -160,7 +161,7 @@ export function ProductRow({ item, onPress }: { item: CatalogItem; onPress: () =
       <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[s.body, { fontWeight: "600" }]} numberOfLines={1}>{item.title}</Text>
-        <Text style={s.sub} numberOfLines={1}>{`${KIND_LABEL[item.kind]}・${item.cast.name}・${formatDuration(item.durationMs)}`}</Text>
+        <Text style={s.sub} numberOfLines={1}>{`${KIND_LABEL[item.kind]}・${item.cast.name}・${itemLengthLabel(item)}`}</Text>
       </View>
     </Pressable>
   );

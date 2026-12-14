@@ -136,3 +136,17 @@ describe("display format", () => {
     expect(formatYen(1650)).toBe("¥1,650");
   });
 });
+
+describe("photobook-only products (ADR-0020)", () => {
+  it("photobook kinds, labels and the length text without audio", async () => {
+    const { isPhotobookKind, PHOTOBOOK_KINDS, ProductKind } = await import("../src/api");
+    const { itemLengthLabel, KIND_LABEL } = await import("../src/format");
+    expect(ProductKind.safeParse("photobook").success).toBe(true);
+    expect(PHOTOBOOK_KINDS).toEqual(["premium", "photobook"]);
+    expect(["short", "story", "sleep", "premium", "photobook"].filter(isPhotobookKind)).toEqual(["premium", "photobook"]);
+    expect(KIND_LABEL.photobook).toBe("写真集");
+    expect(itemLengthLabel({ kind: "photobook", durationMs: 0, photoCount: 24 })).toBe("写真24枚");
+    expect(itemLengthLabel({ kind: "premium", durationMs: 600_000, photoCount: 24 })).toBe("10分");
+    expect(itemLengthLabel({ kind: "short", durationMs: 600_000 })).toBe("10分");
+  });
+});

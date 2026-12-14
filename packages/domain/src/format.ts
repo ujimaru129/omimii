@@ -18,7 +18,16 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス" } as const;
+export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス", photobook: "写真集" } as const;
+
+/**
+ * Short "how much is in it" text for a catalog item: listening time, or the photo count for a
+ * photobook-only product (it has no audio, ADR-0020).
+ */
+export function itemLengthLabel(p: { kind: keyof typeof KIND_LABEL; durationMs: number; photoCount?: number | undefined }): string {
+  if (p.kind === "photobook") return `写真${p.photoCount ?? 0}枚`;
+  return formatDuration(p.durationMs);
+}
 
 export function formatYen(amount: number): string {
   return `¥${amount.toLocaleString("ja-JP")}`;

@@ -1,5 +1,5 @@
 "use client";
-import { type AdminCastDetail, type AdminProductDetail, PUBLISH_BLOCKER_LABELS } from "@mimii/domain";
+import { type AdminCastDetail, type AdminProductDetail, isPhotobookKind, PUBLISH_BLOCKER_LABELS } from "@mimii/domain";
 import { useEffect, useState } from "react";
 import { PhotobookPanel } from "./PhotobookPanel";
 import { adm, fmtDate, fmtDur, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
@@ -17,7 +17,11 @@ const CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "収録内容が確定している", codes: ["composition_not_frozen"] },
   { label: "公開する人とは別の担当者が承認している", codes: ["second_approval_missing"] },
 ];
-/** Extra conditions for PREMIUM (photobook + voice) products, ADR-0018. */
+/** Conditions that are about audio: not shown for a photobook-only product (it has no tracks, ADR-0020). */
+const AUDIO_CODES = new Set(["no_tracks", "multi_cast_not_supported_in_phase1", "artwork_unapproved", "delivery_asset_not_ready", "preview_asset_not_ready"]);
+const PHOTOBOOK_ONLY_CONDITIONS = CONDITIONS.filter((c) => !c.codes.some((code) => AUDIO_CODES.has(code)))
+  .map((c) => (c.codes.includes("composition_not_frozen") ? { ...c, label: "販売 ID（SKU）を登録して内容が確定している" } : c));
+/** Extra conditions for PREMIUM (photobook + voice) and photobook-only products, ADR-0018 / ADR-0020. */
 const PREMIUM_CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "写真集：写真が 1 枚以上ある", codes: ["photobook_no_photos"] },
   { label: "写真集：すべての写真が変換済み・審査済み", codes: ["photobook_photo_not_ready", "photobook_photo_unapproved", "photobook_photo_blocked"] },
@@ -62,8 +66,8 @@ export function ProductView({ id }: { id: string }) {
       <div className="cols">
         <div className="stack">
           <Details p={p} editable={editable} onSaved={reload} />
-          <Composition p={p} onSaved={reload} />
-          {p.kind === "premium" ? <PhotobookPanel p={p} onProductChanged={reload} /> : null}
+          {p.kind === "photobook" ? null : <Composition p={p} onSaved={reload} />}
+          {isPhotobookKind(p.kind) ? <PhotobookPanel p={p} onProductChanged={reload} /> : null}
           <Skus p={p} onSaved={reload} />
         </div>
 
@@ -71,7 +75,13 @@ export function ProductView({ id }: { id: string }) {
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
             <ul className="checks">
-              {(p.kind === "sleep" ? [...CONDITIONS, ...SLEEP_CONDITIONS] : p.kind === "premium" ? [...CONDITIONS, ...PREMIUM_CONDITIONS] : CONDITIONS).map((c) => {
+              {(p.kind === "sleep"
+                ? [...CONDITIONS, ...SLEEP_CONDITIONS]
+                : p.kind === "premium"
+                  ? [...CONDITIONS, ...PREMIUM_CONDITIONS]
+                  : p.kind === "photobook"
+                    ? [...PHOTOBOOK_ONLY_CONDITIONS, ...PREMIUM_CONDITIONS]
+                    : CONDITIONS).map((c) => {
                 const failing = c.codes.filter((code) => blockers.has(code));
                 return (
                   <li key={c.label}>
@@ -150,6 +160,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
                 <option value="story">セット</option>
                 <option value="sleep">睡眠</option>
                 <option value="premium">写真集＋ボイス</option>
+                <option value="photobook">写真集のみ（音声なし）</option>
               </select>
             </div>
             <div className="field">
@@ -301,6 +312,7 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
         <p className="empty">まだ登録されていません。</p>
       )}
       {!p.compositionFrozen && p.tracks.length > 0 ? <p className="note">最初の SKU を登録すると収録内容が確定し、以後は変更できません。</p> : null}
+      {!p.compositionFrozen && p.kind === "photobook" ? <p className="note">最初の SKU を登録すると種類（写真集のみ）が確定し、以後は変更できません。写真の構成は、審査に出すまで変更できます。</p> : null}
       <form
         className="form"
         onSubmit={(e) => {
@@ -335,7 +347,7 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
           <span className="hint">{prov.hint}。ストア側で先に作成し、同じ ID を入力します。</span>
         </div>
         <div className="btn-row">
-          <button className="btn ghost" disabled={busy != null || p.tracks.length === 0}>SKU を登録</button>
+          <button className="btn ghost" disabled={busy != null || (p.tracks.length === 0 && p.kind !== "photobook")}>SKU を登録</button>
         </div>
       </form>
       {toast.node}

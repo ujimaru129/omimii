@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import { formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
@@ -108,7 +108,9 @@ export default function PurchaseScreen() {
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={s.body} numberOfLines={2}>{product.title}</Text>
           <Sub>{product.cast.name}</Sub>
-          <Sub>{`${KIND_LABEL[product.kind]}・${product.photobook ? `写真${product.photobook.photoCount}枚・` : ""}${product.tracks.length}本・合計${formatDuration(product.durationMs)}`}</Sub>
+          <Sub>{product.kind === "photobook"
+            ? `${KIND_LABEL[product.kind]}・写真${product.photobook?.photoCount ?? 0}枚`
+            : `${KIND_LABEL[product.kind]}・${product.photobook ? `写真${product.photobook.photoCount}枚・` : ""}${product.tracks.length}本・合計${formatDuration(product.durationMs)}`}</Sub>
         </View>
       </View>
 
@@ -116,9 +118,11 @@ export default function PurchaseScreen() {
         <Card style={{ alignItems: "center", gap: theme.space(2), paddingVertical: theme.space(3) }}>
           <Ionicons name="checkmark-circle" size={56} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" />
           <H2>購入が完了しました</H2>
-          <Body style={{ textAlign: "center", color: theme.sub }}>ライブラリに追加しました。同じアカウントでログインすれば、別の端末でも再生できます。</Body>
-          <Button label="今すぐ聴く" onPress={listenNow} style={{ alignSelf: "stretch" }} />
-          {product.kind === "premium" ? <Button label="写真集を見る" kind="secondary" onPress={() => { router.dismissAll(); router.push({ pathname: "/photobooks/[id]", params: { id: product.id } }); }} style={{ alignSelf: "stretch" }} /> : null}
+          <Body style={{ textAlign: "center", color: theme.sub }}>{product.kind === "photobook"
+            ? "ライブラリの「写真集」に追加しました。同じアカウントでログインすれば、別の端末でも閲覧できます。"
+            : "ライブラリに追加しました。同じアカウントでログインすれば、別の端末でも再生できます。"}</Body>
+          {product.kind === "photobook" ? null : <Button label="今すぐ聴く" onPress={listenNow} style={{ alignSelf: "stretch" }} />}
+          {isPhotobookKind(product.kind) ? <Button label="写真集を見る" kind={product.kind === "photobook" ? "primary" : "secondary"} onPress={() => { router.dismissAll(); router.push({ pathname: "/photobooks/[id]", params: { id: product.id } }); }} style={{ alignSelf: "stretch" }} /> : null}
           <Button label="閉じる" kind="secondary" onPress={() => router.back()} style={{ alignSelf: "stretch" }} />
         </Card>
       ) : phase.kind === "confirming" ? (
@@ -161,7 +165,7 @@ export default function PurchaseScreen() {
           </Card>
 
           {ownedCount > 0 ? (
-            <Banner tone="warn">{product.kind === "premium"
+            <Banner tone="warn">{isPhotobookKind(product.kind)
               ? `音声のうち${ownedCount}本は単品で購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
               : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</Banner>
           ) : null}

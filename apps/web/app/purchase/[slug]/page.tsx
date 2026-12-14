@@ -25,7 +25,9 @@ export default async function PurchasePage({ params }: { params: Promise<{ slug:
         <Art src={p.artworkUrl} alt="" seed={p.title} className="shadow" />
         <div style={{ display: "grid", gap: 2 }}>
           <b style={{ fontSize: 18 }}>{p.title}</b>
-          <span className="sub">{`${p.cast.name}・${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</span>
+          <span className="sub">{p.kind === "photobook"
+            ? `${p.cast.name}・${KIND_LABEL[p.kind]}・写真${p.photobook?.photoCount ?? 0}枚`
+            : `${p.cast.name}・${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</span>
         </div>
       </div>
       <CheckoutPanel product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }} />

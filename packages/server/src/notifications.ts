@@ -235,7 +235,7 @@ export interface NotificationRunDeps {
   db: Db;
   notificationsEnabled?: boolean;
   /**
-   * FEATURE_PHOTOBOOK_VIEWER. While off, PREMIUM products are hidden everywhere (404), so their
+   * FEATURE_PHOTOBOOK_VIEWER. While off, photobook kinds (PREMIUM and photobook-only) are hidden everywhere (404), so their
    * releases are not announced either: a notification must never open a page that does not exist.
    */
   photobookEnabled?: boolean;
@@ -288,13 +288,13 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
   if (!deps.photobookEnabled) {
     await db.query(
       `update public.notification_events e set state = 'skipped', reason = 'kind_hidden', processed_at = $1
-         from public.products p where p.id = e.product_id and e.state = 'pending' and p.kind = 'premium'`,
+         from public.products p where p.id = e.product_id and e.state = 'pending' and p.kind in ('premium','photobook')`,
       [now],
     );
     await db.query(
       `update public.notification_deliveries d set state = 'cancelled', reason = 'kind_hidden', updated_at = $1
          from public.notification_events e join public.products p on p.id = e.product_id
-        where e.id = d.event_id and d.state = 'queued' and p.kind = 'premium'`,
+        where e.id = d.event_id and d.state = 'queued' and p.kind in ('premium','photobook')`,
       [now],
     );
   }

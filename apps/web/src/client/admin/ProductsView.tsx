@@ -107,6 +107,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
                 <option value="story">セット</option>
                 <option value="sleep">睡眠</option>
                 <option value="premium">写真集＋ボイス</option>
+                <option value="photobook">写真集のみ（音声なし）</option>
               </select>
             </div>
             <div className="field">

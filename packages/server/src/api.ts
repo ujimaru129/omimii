@@ -2,6 +2,7 @@ import {
   type BillingEnvironment,
   BillingSyncRequest,
   CheckoutRequest,
+  isPhotobookKind,
   MediaLicenseRequest,
   MediaTicketRequest,
   PHOTO_SIZES,
@@ -66,8 +67,9 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   );
   const row = p.rows[0];
   if (!row) return null;
-  // Premium (photobook + voice) exists only while FEATURE_PHOTOBOOK_VIEWER is on (ADR-0018).
-  if (row.kind === "premium" && !deps.photobookEnabled) return null;
+  // Photobook kinds (premium = photobook + voice, photobook = photos only) exist only while
+  // FEATURE_PHOTOBOOK_VIEWER is on (ADR-0018, ADR-0020).
+  if (isPhotobookKind(row.kind) && !deps.photobookEnabled) return null;
   const productId: string = row.id;
   const tracks = await deps.db.query(
     `select t.id, t.title, t.duration_ms, pt.position, t.tags, t.chapters, case when t.artwork_approved then t.artwork_url end as artwork_url,
@@ -87,7 +89,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   // Sale window, published cast and an active contract (product_on_sale). Not on sale still shows the
   // page (buyers can see what they own) but nothing can be bought.
   const onSale = row.on_sale === true;
-  const photobook = row.kind === "premium" ? await loadPhotobookInfo(deps, productId, userId) : null;
+  const photobook = isPhotobookKind(row.kind) ? await loadPhotobookInfo(deps, productId, userId) : null;
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {
@@ -96,14 +98,15 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     title: row.title,
     description: row.description ?? null,
     kind: row.kind,
-    artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? null,
+    // A photobook-only product has no track artwork: its first public sample photo is the cover.
+    artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? photobook?.samples[0]?.url ?? null,
     cast: { slug: row.cast_slug, name: row.cast_name },
     tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags, chapters: t.chapters ?? null })),
     durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
     skuIds: { apple: sku("apple"), google: sku("google") },
     webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
     ownedTrackIds: owned,
-    // Premium: owning every voice track as singles does not own the photos.
+    // Photobook kinds: owning every voice track as singles does not own the photos.
     purchasable: onSale && (photobook ? !photobook.owned : owned.length < tracks.rows.length),
     // Public preview: an independent short file, never the full track.
     previewUrl: firstPreview ? `${deps.previewBaseUrl}/${firstPreview}` : null,
@@ -258,7 +261,7 @@ export function checkout(deps: ApiDeps): Handler {
     // photobook could not be opened, so the buyer would pay for something they cannot use.
     if (!deps.photobookEnabled) {
       const k = await deps.db.query<{ kind: string }>("select kind from public.products where id = $1", [body.productId]);
-      if (k.rows[0]?.kind === "premium") throw new AppError("conflict", "not_for_sale: photobooks are not enabled", undefined, "not_for_sale");
+      if (isPhotobookKind(k.rows[0]?.kind ?? "")) throw new AppError("conflict", "not_for_sale: photobooks are not enabled", undefined, "not_for_sale");
     }
     const r = await deps.db.query<{ order_id: string; reused: boolean; sku_external_id: string; amount_minor: string }>(
       "select * from public.create_checkout_order($1,$2,$3,$4)",

@@ -8,19 +8,23 @@ export const dynamic = "force-dynamic";
 
 const brand = brandFromEnv(process.env);
 
-/** Storefront top: shelves (新着 / 10分 / セット / 睡眠 / 写真集＋ボイス) and キャスト. */
+/** Storefront top: shelves (新着 / 10分 / セット / 睡眠 / 写真集) and キャスト. */
 export default async function Home() {
-  const { db } = readDeps();
-  // PREMIUM (写真集＋ボイス) is listed only with FEATURE_PHOTOBOOK_VIEWER on (ADR-0018).
+  const { db, previewBaseUrl } = readDeps();
+  // Photobooks (写真集＋ボイス, 写真集のみ) are listed only with FEATURE_PHOTOBOOK_VIEWER on (ADR-0018, ADR-0020).
   const premium = featureFlagsFromEnv(process.env).photobookViewer;
-  const [latest, short, story, sleep, photobooks, casts] = await Promise.all([
-    queryCatalog(db, { limit: 20 }, { premium }),
+  const opts = { premium, sampleBaseUrl: previewBaseUrl };
+  const [latest, short, story, sleep, withVoice, photosOnly, casts] = await Promise.all([
+    queryCatalog(db, { limit: 20 }, opts),
     queryCatalog(db, { kind: "short", limit: 20 }),
     queryCatalog(db, { kind: "story", limit: 20 }),
     queryCatalog(db, { kind: "sleep", limit: 20 }),
-    premium ? queryCatalog(db, { kind: "premium", limit: 20 }, { premium }) : Promise.resolve({ items: [] }),
+    premium ? queryCatalog(db, { kind: "premium", limit: 20 }, opts) : Promise.resolve({ items: [] }),
+    premium ? queryCatalog(db, { kind: "photobook", limit: 20 }, opts) : Promise.resolve({ items: [] }),
     queryCasts(db),
   ]);
+  // One shelf for both photobook kinds, newest first.
+  const photobooks = [...withVoice.items, ...photosOnly.items].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 20);
   const empty = !latest.items.length && !casts.length;
   return (
     <>
@@ -37,7 +41,7 @@ export default async function Home() {
         <Section title="10分で聴ける" items={short.items} />
         <Section title="まとめて聴けるセット" items={story.items} />
         <Section title="眠る前に" items={sleep.items} />
-        <Section title="写真集＋ボイス" items={photobooks.items} />
+        <Section title="写真集" items={photobooks} />
         {casts.length ? (
           <section className="section" aria-labelledby="casts">
             <h2 id="casts">キャスト</h2>

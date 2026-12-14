@@ -1,4 +1,4 @@
-import { artTint, type CastSummary, type CatalogItem, formatDuration, KIND_LABEL } from "@mimii/domain";
+import { artTint, type CastSummary, type CatalogItem, itemLengthLabel, KIND_LABEL } from "@mimii/domain";
 import type { CSSProperties } from "react";
 
 /** CSS variables for the per-work tint (placeholder art and header washes). */
@@ -22,7 +22,7 @@ export function ProductTile({ p }: { p: CatalogItem }) {
     <a className="tile" href={`/products/${p.slug}`}>
       <Art src={p.artworkUrl} alt="" seed={p.title} className="shadow" />
       <span className="t">{p.title}</span>
-      <span className="s">{`${KIND_LABEL[p.kind]}・${p.cast.name}・${formatDuration(p.durationMs)}`}</span>
+      <span className="s">{`${KIND_LABEL[p.kind]}・${p.cast.name}・${itemLengthLabel(p)}`}</span>
     </a>
   );
 }

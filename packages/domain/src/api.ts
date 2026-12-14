@@ -45,8 +45,16 @@ export type ApiError = z.infer<typeof ApiError>;
 export const Cursor = z.string().max(512);
 export const Limit = z.coerce.number().int().min(1).max(50).default(20);
 
-export const ProductKind = z.enum(["short", "story", "sleep", "premium"]);
+export const ProductKind = z.enum(["short", "story", "sleep", "premium", "photobook"]);
 export type ProductKind = z.infer<typeof ProductKind>;
+/**
+ * Kinds that carry a photobook: `premium` (photobook + voice, ADR-0018) and `photobook`
+ * (photobook only, no voice tracks, ADR-0020). Both sit behind FEATURE_PHOTOBOOK_VIEWER.
+ */
+export const PHOTOBOOK_KINDS = ["premium", "photobook"] as const satisfies readonly ProductKind[];
+export function isPhotobookKind(kind: string): kind is (typeof PHOTOBOOK_KINDS)[number] {
+  return (PHOTOBOOK_KINDS as readonly string[]).includes(kind);
+}
 
 /** Duration buckets for H02 (尺). Bounds are inclusive minutes of the product's total length. */
 export const DurationBucket = z.enum(["lte15", "16to60", "gt60"]);
@@ -70,13 +78,16 @@ export const CatalogItem = z.object({
   title: z.string(),
   kind: ProductKind,
   cast: CastRef,
-  trackCount: z.int().positive(),
+  /** 0 for a photobook-only product (kind `photobook`, ADR-0020). */
+  trackCount: z.int().nonnegative(),
   durationMs: z.int().nonnegative(),
   tags: z.array(z.string()),
   artworkUrl: z.string().nullable(),
   /** Web price for display on the storefront. Apps show the store SDK price instead. */
   webPriceJpy: z.int().nonnegative(),
   publishedAt: z.iso.datetime(),
+  /** Photobook kinds only: number of photos in the photobook. */
+  photoCount: z.int().nonnegative().optional(),
 });
 export type CatalogItem = z.infer<typeof CatalogItem>;
 export const CatalogResponse = z.object({ items: z.array(CatalogItem), nextCursor: z.string().nullable() });

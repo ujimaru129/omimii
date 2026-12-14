@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { artTint, formatDuration, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import { artTint, formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -73,8 +73,10 @@ export default function ProductScreen() {
 
   const owned = new Set(p.ownedTrackIds);
   const ownedCount = p.tracks.filter((t) => owned.has(t.id)).length;
-  const premium = p.kind === "premium";
-  // A premium product is owned only through its own purchase: singles do not include the photos.
+  const premium = isPhotobookKind(p.kind);
+  // Photobook-only (ADR-0020): no audio at all, so nothing to preview, play or list.
+  const photosOnly = p.kind === "photobook";
+  // A photobook product is owned only through its own purchase: singles do not include the photos.
   const allOwned = premium ? p.photobook?.owned === true : p.tracks.length > 0 && ownedCount === p.tracks.length;
   const tags = [...new Set(p.tracks.flatMap((t) => t.tags))];
   const queue = queueOf(p, owned);
@@ -96,7 +98,7 @@ export default function ProductScreen() {
         <Wash glow={tint.glow} height={headerTop + art + 160} />
         <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2), gap: theme.space(2) }}>
           <View style={{ alignItems: "center" }}>
-            <Artwork uri={p.artworkUrl} size={art} label={`${p.title}のジャケット`} seed={p.title} style={s.shadow} />
+            <Artwork uri={p.artworkUrl} size={art} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} style={s.shadow} />
           </View>
           <View style={{ gap: 6 }}>
             <Text style={s.display} accessibilityRole="header">{p.title}</Text>
@@ -109,7 +111,9 @@ export default function ProductScreen() {
               <Artwork uri={null} size={26} label="" seed={p.cast.name} round />
               <Text style={[s.body, { fontWeight: "700" }]}>{p.cast.name}</Text>
             </Pressable>
-            <Sub>{`${KIND_LABEL[p.kind]}・${p.photobook ? `写真${p.photobook.photoCount}枚・` : ""}${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
+            <Sub>{photosOnly
+              ? `${KIND_LABEL[p.kind]}・写真${p.photobook?.photoCount ?? 0}枚`
+              : `${KIND_LABEL[p.kind]}・${p.photobook ? `写真${p.photobook.photoCount}枚・` : ""}${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</Sub>
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
@@ -128,7 +132,7 @@ export default function ProductScreen() {
                   <Sub>{status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "作品の一部を約1分"}</Sub>
                 </View>
               </>
-            ) : allOwned ? (
+            ) : allOwned && !photosOnly ? (
               <>
                 <IconButton icon="play" label="再生する" onPress={() => play()} primary size={56} iconSize={26} />
                 <View style={{ flex: 1 }}>
@@ -156,7 +160,9 @@ export default function ProductScreen() {
           {p.photobook ? (
             <View style={{ gap: theme.space(1) }}>
               <Text style={s.h2} accessibilityRole="header">写真集</Text>
-              <Sub>{`デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`}</Sub>
+              <Sub>{photosOnly
+                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`
+                : `デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`}</Sub>
               {p.photobook.samples.length ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabel={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((x) => (
@@ -164,11 +170,11 @@ export default function ProductScreen() {
                   ))}
                 </ScrollView>
               ) : null}
-              {p.photobook.owned ? <Button label="写真集を見る" kind="secondary" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} /> : null}
+              {p.photobook.owned && !photosOnly ? <Button label="写真集を見る" kind="secondary" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} /> : null}
             </View>
           ) : null}
 
-          <View style={{ gap: 2 }}>
+          {photosOnly ? null : <View style={{ gap: 2 }}>
             <Text style={[s.h2, { marginBottom: 4 }]} accessibilityRole="header">{premium ? "収録音声" : "収録内容"}</Text>
             {p.tracks.map((t) => {
               const mine = owned.has(t.id);
@@ -186,7 +192,7 @@ export default function ProductScreen() {
                 </View>
               );
             })}
-          </View>
+          </View>}
           {p.kind === "story" ? <Sub>セットの収録内容は発売時に確定し、後から変わりません。</Sub> : null}
 
           {p.tracks.some((t) => t.chapters) ? (
@@ -210,7 +216,9 @@ export default function ProductScreen() {
         style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: theme.space(2), paddingTop: theme.space(4), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
       >
         {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本は単品で購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
-        {allOwned ? (
+        {allOwned && photosOnly ? (
+          <Button label="写真集を見る" kind="light" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} />
+        ) : allOwned ? (
           <Button label="再生する" kind="light" onPress={() => play()} />
         ) : !p.purchasable ? (
           <Button label="現在販売していません" disabled onPress={() => undefined} />
