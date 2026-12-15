@@ -239,8 +239,10 @@ describe("adjustments and closing", () => {
     // would move the first open month back years.
     const firstOpen = (await db.query("select to_char(royalty_first_open_month('production'), 'YYYY-MM') m")).rows[0].m;
     const old = await cms("POST", "royalties/adjustments", fin, { month: "1999-01", castId: cast, agencyId: null, amount: 100, reason: "古すぎる月" });
-    expect(old.status).toBe(400);
-    expect(old.body.error.message).toMatch(/before the next month to close/);
+    // royalties.test.ts closes production months in 2020; when it ran first, 1999-01 is refused as closed.
+    const closed = Number((await db.query("select count(*) n from royalty_closings where environment = 'production'")).rows[0].n) > 0;
+    expect(old.status).toBe(closed ? 409 : 400);
+    expect(old.body.error.message).toMatch(closed ? /closed/ : /before the next month to close/);
     expect((await db.query("select to_char(royalty_first_open_month('production'), 'YYYY-MM') m")).rows[0].m).toBe(firstOpen);
     const before = rowOf(await statement("2022-03"), cast).royalty;
     const add = await cms("POST", "royalties/adjustments", fin, { month: "2022-03", castId: cast, agencyId: null, amount: 1000, reason: "収録の追加分（契約書 K-2 による）" });

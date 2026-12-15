@@ -15,9 +15,9 @@ export const CHAPTER_MAX = 50;
 /** Shortest chapter worth listing; also keeps two jump points from landing on the same second. */
 export const CHAPTER_MIN_MS = 10_000;
 
-/** SPEC 2 SLEEP: 60–180 minutes, one track. */
+/** SPEC 2 SLEEP: one track of 60–120 minutes (SPEC said 180; operator lowered it 2026-12-28, ADR-0015 addendum). */
 export const SLEEP_MIN_MS = 60 * 60_000;
-export const SLEEP_MAX_MS = 180 * 60_000;
+export const SLEEP_MAX_MS = 120 * 60_000;
 
 // No control characters: labels are shown as plain text on every surface and read by screen readers.
 const Label = z.string().trim().min(1).max(40).regex(/^[^\p{Cc}]+$/u, "control characters are not allowed");

@@ -62,7 +62,7 @@ describe("chapters (long-form breakdown, ADR-0015)", () => {
     expect(parseClock("1:54:00")).toBe(114 * MIN);
     expect(parseClock("114:00")).toBe(114 * MIN);
     for (const bad of ["", "1:60", "a", "1:2:3:4", "-5", "1.5"]) expect(parseClock(bad)).toBeNull();
-    expect([59, 60, 180, 181].map((m) => isSleepLength(m * MIN))).toEqual([false, true, true, false]);
+    expect([59, 60, 120, 121].map((m) => isSleepLength(m * MIN))).toEqual([false, true, true, false]);
     expect(isSleepLength(null)).toBe(false);
   });
 });

@@ -135,7 +135,7 @@
 |---|---|
 | GET billing/attention | `{needsReview, deadEvents, retryEvents, supportEvents, staleCheckouts}`（要確認の注文、停止した通知、再試行待ち、人の判断が要る通知（90 日）、1 時間以上支払い待ちの Web 注文） |
 | GET orders?q=&state=&provider=&review=1&cursor= | 新しい順に 30 件。`q`：注文 ID・ユーザー ID（UUID）、アプリの問い合わせ ID（`1a2b3c4d` または `1a2b3c4d-YYYYMMDDhhmm`）、メール（`@` を含むと前方一致）、それ以外はストア取引 ID・PaymentIntent・Checkout Session の完全一致。`q` を指定した検索は監査ログに残す（検索語は残さず、種類と件数だけ）。`K7Q2-M9XD` の形（ハイフン付き）は写真集の購入コード（ADR-0021、種類 `mark_code`）として、そのコードの注文を探す |
-| GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知、`photobookMark`（写真集の注文のとき `{code, state: queued\|ready\|failed\|purged, copies}`、それ以外は null。ADR-0021）。閲覧は監査ログに残す |
+| GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知、`photobookMark`（写真集の注文のとき `{code, state: queued\|ready\|failed\|purged, copies}`、それ以外は null。ADR-0021）。閲覧は監査ログに残す。`refundGuide`（返金の目安、ADR-0024）：`{handledBy: operator\|store, day（購入日が 1、日本時間）, deadline（誤購入の申し出の期限）, filesSaved, playedRatio（最後の再生位置の合計 ÷ 長さの合計。音声なしは null）, photobookViewingUnknown, pastRefunds, accidental: eligible\|not_eligible, reasons: [not_paid\|store\|past_window\|files_saved\|played]}`。判断はスタッフ、返金は決済会社の管理画面 |
 | POST orders/:id/review | `{decision: keep\|revoke, note}`（note は 5〜1000 文字）。要確認の注文だけ（それ以外は 409 `not_flagged`）。keep は support / finance、revoke は finance / admin（support は 403）。revoke は支払い済み・一部返金の注文だけ（409 `nothing_to_revoke`）で、この注文の権利とライセンスを止める。`{outcome}` |
 | POST orders/:id/recheck | 202 `{queued: true}`。決済会社への再確認を依頼する（管理画面の API は決済の鍵を持たないため、照合ジョブが 1 分以内に実行し、結果を注文詳細の `recheckNote` に残す）。退会済み・Session のない Web 注文は 409。20 回／分 |
 | GET billing-events?status=attention\|dead\|retry\|support | 最大 200 件。`note` は処理結果（成功時）またはエラー（失敗時） |

@@ -10,6 +10,9 @@ import {
   ORDER_STATE_LABEL,
   type OrderState,
   ORDER_PROVIDER_LABEL,
+  REFUND_MAX_PLAYED_RATIO,
+  REFUND_REASON_LABEL,
+  REFUND_WINDOW_DAYS,
 } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
@@ -300,6 +303,8 @@ export function OrderView({ id }: { id: string }) {
         </section>
       </div>
 
+      <RefundGuidePanel o={o} />
+
       <h2 className="section-title">決済通知の履歴</h2>
       <EventsTable events={o.events} showOrder={false} />
     </>
@@ -347,6 +352,51 @@ function ReviewPanel({ o, canRevoke, onDone, toast }: { o: AdminOrderDetail; can
           )}
         </div>
       </div>
+    </section>
+  );
+}
+
+/**
+ * Refund policy facts for support staff (ADR-0024). Staff decide; the refund itself is made in the
+ * provider's dashboard and its notification closes access. Shown for every order, decided by no button.
+ */
+function RefundGuidePanel({ o }: { o: AdminOrderDetail }) {
+  const g = o.refundGuide;
+  const pct = (r: number) => `${Math.floor(r * 100)}%`;
+  return (
+    <section className="panel" aria-labelledby="refund-guide">
+      <div className="panel-head">
+        <h2 id="refund-guide">返金の目安（利用規約）</h2>
+        {g.handledBy === "store" ? <Status s="draft" label="ストアが判断" />
+          : g.accidental === "eligible" ? <Status s="ok" label="誤購入の返金の条件を満たす" />
+          : <Status s="draft" label="誤購入の返金の条件を満たさない" />}
+      </div>
+      {g.handledBy === "store" ? (
+        <p className="note">{ORDER_PROVIDER_LABEL[o.provider]}の購入は、ストアが返金を判断します（運営からは返金も、返金を断ることもできません）。購入者にはストアでの手続きを案内してください。ストアが返金すると、その通知で再生できなくなります。</p>
+      ) : (
+        <p className="sub">
+          原則として返品・返金はできません。例外は (1) 作品の不具合でサポートでも解決できない場合（期間に関係なく）と、
+          (2) 誤購入：購入日を含めて {REFUND_WINDOW_DAYS} 日以内・ファイルを保存していない・再生が {pct(REFUND_MAX_PLAYED_RATIO)} 未満、のすべてを満たす場合です。
+          返金は Stripe のダッシュボードで行います。返金した作品は再生できなくなります。
+        </p>
+      )}
+      <dl className="kv">
+        <dt>購入日から</dt>
+        <dd>{g.day === null ? "—（支払い前）" : `${g.day} 日目`}{g.deadline && g.handledBy === "operator" ? <div className="sub">誤購入の申し出の期限：{fmtDate(g.deadline)}</div> : null}</dd>
+        <dt>ファイルの保存</dt><dd>{g.filesSaved === 0 ? "なし" : `${g.filesSaved} 回`}</dd>
+        <dt>再生</dt>
+        <dd>
+          {g.playedRatio === null ? "—（音声なし）" : pct(g.playedRatio)}
+          {g.playedRatio === null ? null : <div className="sub">最後に聴いた位置からの目安です（オフライン再生は反映が遅れることがあります）。</div>}
+          {g.photobookViewingUnknown ? <div className="sub">写真集の閲覧は記録していません。購入者の申し出から判断してください。</div> : null}
+        </dd>
+        <dt>この購入者の過去の返金</dt><dd>{g.pastRefunds === 0 ? "なし" : `${g.pastRefunds} 件`}{g.pastRefunds >= 2 ? <div className="sub">返金が続いている場合は、誤購入の返金をお断りできます。</div> : null}</dd>
+      </dl>
+      {g.handledBy === "operator" && g.reasons.length > 0 ? (
+        <ul className="sub">
+          {g.reasons.map((r) => <li key={r}>{REFUND_REASON_LABEL[r]}</li>)}
+        </ul>
+      ) : null}
     </section>
   );
 }

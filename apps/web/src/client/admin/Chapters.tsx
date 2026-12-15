@@ -46,7 +46,7 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
       <h2 id="chapters">内訳（チャプター）</h2>
       <p className="sub">
         長尺（睡眠）作品では必須です。購入前の作品ページに「セリフ 約15分・環境音 約1時間30分」のように表示され、プレイヤーでは頭出しに使えます。
-        {long ? "" : "60〜180 分の音源は長尺として販売できます。"}
+        {long ? "" : "60〜120 分の音源は長尺として販売できます。"}
       </p>
       {locked ? <p className="note">承認・公開済みの作品に入っているため編集できません。</p> : null}
       <form

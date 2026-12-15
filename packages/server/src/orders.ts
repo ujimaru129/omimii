@@ -7,6 +7,7 @@ import {
   type AdminOrderSummary,
   type BillingEnvironment,
   formatMarkCode,
+  refundGuide,
   orderCursor,
   PHOTOBOOK_MARK_CODE,
   parseOrderCursor,
@@ -108,7 +109,7 @@ export async function searchOrders(db: Db, env: BillingEnvironment, f: z.infer<t
   return { items, nextCursor: r.rows.length > PAGE && last ? orderCursor(last.createdAt, last.id) : null };
 }
 
-export async function loadOrder(db: Db, env: BillingEnvironment, id: string): Promise<AdminOrderDetail | null> {
+export async function loadOrder(db: Db, env: BillingEnvironment, id: string, now: Date = new Date()): Promise<AdminOrderDetail | null> {
   const r = await db.query(
     `select ${SUMMARY_COLS}, o.environment, o.external_tx_id, o.provider_session_id, o.updated_at, o.reviewed_at, rv.email as reviewed_by_email,
             o.recheck_requested_at, o.rechecked_at, o.recheck_note
@@ -149,8 +150,24 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string): Pr
        from public.photobook_marks m where m.order_id = $1`,
     [id],
   )).rows[0];
+  // Refund policy facts (ADR-0024): files saved from this order, how far the buyer got in its audio
+  // (furthest saved position per track: a guide, not listening time), and the buyer's other refunds.
+  const facts = (await db.query<{ files: number; played: string; audio: string; photobook: boolean; past: number }>(
+    `select (select count(*)::int from public.file_downloads d where d.order_id = $1) as files,
+            coalesce((select sum(least(coalesce(pp.position_ms, 0), coalesce(t.duration_ms, 0)))
+                        from public.order_items i join public.tracks t on t.id = i.track_id
+                        left join public.playback_progress pp on pp.user_id = $2 and pp.track_id = i.track_id
+                       where i.order_id = $1), 0)::text as played,
+            coalesce((select sum(coalesce(t.duration_ms, 0)) from public.order_items i join public.tracks t on t.id = i.track_id
+                       where i.order_id = $1), 0)::text as audio,
+            (select p.kind in ('premium','photobook') from public.products p join public.orders o on o.product_id = p.id where o.id = $1) as photobook,
+            (select count(*)::int from public.orders o2 where o2.user_id = $2 and o2.environment = $3 and o2.id <> $1
+                and o2.state in ('refunded','partially_refunded','revoked')) as past`,
+    [id, row.user_id, env],
+  )).rows[0];
+  const summary = mapSummary(row);
   return {
-    ...mapSummary(row),
+    ...summary,
     environment: row.environment as AdminOrderDetail["environment"],
     externalTxId: (row.external_tx_id as string | null) ?? null,
     providerSessionId: (row.provider_session_id as string | null) ?? null,
@@ -172,6 +189,19 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string): Pr
     photobookMark: mark
       ? { code: formatMarkCode(mark.code), state: mark.state as NonNullable<AdminOrderDetail["photobookMark"]>["state"], copies: mark.copies }
       : null,
+    refundGuide: refundGuide(
+      {
+        provider: summary.provider,
+        state: summary.state,
+        paidAt: summary.paidAt,
+        filesSaved: facts?.files ?? 0,
+        playedMs: Number(facts?.played ?? 0),
+        audioMs: Number(facts?.audio ?? 0),
+        hasPhotobook: facts?.photobook ?? false,
+        pastRefunds: facts?.past ?? 0,
+      },
+      now,
+    ),
     events: ev.rows.map(mapEvent),
   };
 }

@@ -182,6 +182,56 @@ describe("support console: orders, review, re-check, webhook inbox", () => {
     expect((await cms("GET", `orders/${randomUUID()}`, sup)).status).toBe(404);
   });
 
+  it("refund guide (ADR-0024): day count, saved files, played share and past refunds decide the accidental-purchase exception", async () => {
+    const ctx = makeDeps();
+    const cms = adminFor(ctx);
+    const sup = await staff("support");
+    const u = await newUser();
+    const pay = async (productId: string) => {
+      const c = await startCheckout(ctx, u, productId);
+      const pi = await paidAtStripe(ctx, u, c.orderId, c.sessionId);
+      await stripeWebhook(ctx.deps)(post("/x", { id: `evt_${randomUUID()}`, type: "checkout.session.completed", livemode: false, created: 1, data: { object: { id: c.sessionId, payment_status: "paid", metadata: { order_id: c.orderId } } } }, { "stripe-signature": "valid" }));
+      await drainBillingInbox(ctx.deps);
+      expect(await stateOf(c.orderId)).toBe("paid");
+      return { ...c, pi };
+    };
+    const c = await pay(SEED.short(2, 1));
+    const track = SEED.track(2, 1);
+    const duration = Number((await db.query("select duration_ms from tracks where id = $1", [track])).rows[0].duration_ms);
+    const guide = async () => ((await cms("GET", `orders/${c.orderId}`, sup)).body as AdminOrderDetail).refundGuide;
+
+    expect(await guide()).toMatchObject({ handledBy: "operator", day: 1, filesSaved: 0, playedRatio: 0, pastRefunds: 0, accidental: "eligible", reasons: [], photobookViewingUnknown: false });
+
+    // played: 9% still qualifies, 10% does not (furthest saved position, capped at the length)
+    await db.query("insert into playback_progress(user_id, track_id, position_ms) values ($1,$2,$3)", [u, track, Math.floor(duration * 0.09)]);
+    expect(await guide()).toMatchObject({ accidental: "eligible" });
+    await db.query("update playback_progress set position_ms = $3 where user_id = $1 and track_id = $2", [u, track, Math.ceil(duration * 0.1)]);
+    expect(await guide()).toMatchObject({ accidental: "not_eligible", reasons: ["played"] });
+    await db.query("update playback_progress set position_ms = $3 where user_id = $1 and track_id = $2", [u, track, duration * 5]);
+    expect((await guide()).playedRatio).toBe(1);
+    await db.query("delete from playback_progress where user_id = $1", [u]);
+
+    // a saved file of this order ends the exception (ADR-0023 log)
+    await db.query("insert into file_downloads(user_id, product_id, order_id, kind, item_id, environment) values ($1,$2,$3,'audio',$4,'sandbox')", [u, SEED.short(2, 1), c.orderId, track]);
+    expect(await guide()).toMatchObject({ filesSaved: 1, accidental: "not_eligible", reasons: ["files_saved"] });
+    await db.query("delete from file_downloads where order_id = $1", [c.orderId]);
+
+    // day 8 (JST, counting the purchase day as day 1) is past the window
+    await db.query("update orders set paid_at = now() - interval '8 days' where id = $1", [c.orderId]);
+    expect(await guide()).toMatchObject({ day: 9, accidental: "not_eligible", reasons: ["past_window"] });
+    await db.query("update orders set paid_at = now() where id = $1", [c.orderId]);
+
+    // another order of the same buyer refunded in full: counted (frequent returns can be refused)
+    const other = await pay(SEED.short(3, 1));
+    const amount = Number((await db.query("select amount_minor from orders where id = $1", [other.orderId])).rows[0].amount_minor);
+    await stripeWebhook(ctx.deps)(post("/x", { id: `evt_${randomUUID()}`, type: "charge.refunded", livemode: false, created: 2, data: { object: { payment_intent: other.pi, refunded: true, amount, amount_refunded: amount } } }, { "stripe-signature": "valid" }));
+    await drainBillingInbox(ctx.deps);
+    expect(await stateOf(other.orderId)).toBe("refunded");
+    expect(await guide()).toMatchObject({ pastRefunds: 1, accidental: "eligible" });
+    // the refunded order itself is not "paid" any more
+    expect(((await cms("GET", `orders/${other.orderId}`, sup)).body as AdminOrderDetail).refundGuide).toMatchObject({ accidental: "not_eligible", reasons: ["not_paid"] });
+  });
+
   it("partial refund: support keeps access; only finance may revoke; refunded orders are never revived", async () => {
     const ctx = makeDeps();
     const cms = adminFor(ctx);

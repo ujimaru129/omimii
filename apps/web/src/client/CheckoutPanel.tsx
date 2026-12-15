@@ -1,5 +1,5 @@
 "use client";
-import { formatYen, isPhotobookKind, type ProductDetail } from "@mimii/domain";
+import { formatYen, isPhotobookKind, type ProductDetail, REFUND_POLICY_SUMMARY } from "@mimii/domain";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icons";
 import { api, errorText } from "./api";
@@ -80,7 +80,7 @@ export function CheckoutPanel({ product: p }: Props) {
         <dt>提供時期</dt><dd>{p.kind === "photobook"
           ? "決済の確認後すぐにライブラリで閲覧できます（オンラインで表示します）"
           : premium ? "決済の確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "決済の確認後すぐにライブラリで再生できます"}</dd>
-        <dt>キャンセル</dt><dd>デジタルコンテンツのため、購入後の返品・キャンセルはできません</dd>
+        <dt>返品・キャンセル</dt><dd>{REFUND_POLICY_SUMMARY}</dd>
         <dt>アカウント</dt><dd>{email ?? "ログイン中"}</dd>
       </dl>
       <button className="btn block" type="button" onClick={() => void pay()} disabled={busy || owned === null}>

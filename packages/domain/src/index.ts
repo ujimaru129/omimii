@@ -23,4 +23,5 @@ export * from "./photobooks";
 export * from "./bonuses";
 export * from "./files";
 export * from "./zip";
+export * from "./refund";
 export * from "./notifications";

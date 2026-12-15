@@ -85,14 +85,22 @@ async function sleepProduct(trackIds: string[], kind = "sleep"): Promise<{ id: s
 const blockers = async (product: string) =>
   (await db.query<{ b: string }>("select b from publish_blockers($1,'sandbox') b", [product])).rows.map((r) => r.b).sort();
 
-describe("long-form publish rules (SPEC 2 SLEEP: one track, 60–180 min, breakdown)", () => {
+describe("long-form publish rules (SPEC 2 SLEEP: one track, 60–120 min, breakdown)", () => {
+  it("the DB keeps chapter starts within 120 minutes (operator decision, ADR-0015 addendum)", async () => {
+    const ok = async (startMs: number) =>
+      (await db.query<{ ok: boolean }>("select chapters_shape_ok($1::jsonb) as ok", [JSON.stringify([GOOD[0], { startMs, kind: "loop", label: "x" }])])).rows[0]?.ok;
+    expect(await ok(120 * MIN)).toBe(true);
+    expect(await ok(120 * MIN + 1)).toBe(false);
+    expect(await ok(180 * MIN)).toBe(false);
+  });
+
   it("a complete sleep product has no blockers; each rule blocks on its own", async () => {
     expect(await blockers((await sleepProduct([await readyTrack(120 * MIN, GOOD)])).id)).toEqual([]);
     expect(await blockers((await sleepProduct([await readyTrack(60 * MIN, [GOOD[0]!])])).id)).toEqual([]); // inclusive lower bound
-    expect(await blockers((await sleepProduct([await readyTrack(180 * MIN, GOOD)])).id)).toEqual([]); // inclusive upper bound
+    expect(await blockers((await sleepProduct([await readyTrack(120 * MIN, GOOD)])).id)).toEqual([]); // inclusive upper bound
 
     expect(await blockers((await sleepProduct([await readyTrack(59 * MIN, [GOOD[0]!])])).id)).toEqual(["sleep_duration_out_of_range"]);
-    expect(await blockers((await sleepProduct([await readyTrack(181 * MIN, GOOD)])).id)).toEqual(["sleep_duration_out_of_range"]);
+    expect(await blockers((await sleepProduct([await readyTrack(121 * MIN, GOOD)])).id)).toEqual(["sleep_duration_out_of_range"]);
     expect(await blockers((await sleepProduct([await readyTrack(120 * MIN, null)])).id)).toEqual(["sleep_chapters_missing"]);
     // last chapter starts 5 s before the end: does not fit the audio
     const late: Chapter[] = [GOOD[0]!, { startMs: 120 * MIN - 5000, kind: "loop", label: "x" }];
@@ -133,8 +141,8 @@ describe("chapters through the CMS and the public API", () => {
     const audit = await db.query("select count(*)::int as n from audit_logs where actor = $1 and action = 'track.update' and entity_id = $2", [editor, track]);
     expect(audit.rows[0].n).toBe(1);
 
-    // beyond the end of the 120 min audio
-    const r = await call("PATCH", `tracks/${track}`, editor, { chapters: [GOOD[0], { startMs: 125 * MIN, kind: "loop", label: "x" }] });
+    // last chapter starts 5 s before the end of the 120 min audio (within the 120 min schema bound)
+    const r = await call("PATCH", `tracks/${track}`, editor, { chapters: [GOOD[0], { startMs: 120 * MIN - 5000, kind: "loop", label: "x" }] });
     expect(r.status).toBe(400);
     expect(r.body.error.message).toMatch(/chapters/);
     // shape errors are caught by the schema (400) before the database

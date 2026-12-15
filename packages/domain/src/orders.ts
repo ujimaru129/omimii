@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RefundGuide } from "./refund";
 
 /**
  * Support / finance tools for orders, refunds and the webhook inbox (Phase1 sprint 4).
@@ -81,6 +82,8 @@ export interface AdminOrderDetail extends AdminOrderSummary {
   activeLicenses: number;
   /** Photobook orders: the purchase code marked into the buyer's copies (ADR-0021). */
   photobookMark: { code: string; state: "queued" | "ready" | "failed" | "purged"; copies: number } | null;
+  /** What support staff need for the refund policy (ADR-0024). Staff decide; the refund is made at the provider. */
+  refundGuide: RefundGuide;
   events: AdminBillingEvent[];
 }
 

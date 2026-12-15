@@ -1,5 +1,5 @@
 "use client";
-import { buildZip, type DownloadFile, type FileDownloadRequest, type FileDownloadResponse, type FileProductSummary, PHOTOBOOK_PREPARING_POLL_MS, type ProductFiles } from "@mimii/domain";
+import { buildZip, type DownloadFile, type FileDownloadRequest, type FileDownloadResponse, type FileProductSummary, PHOTOBOOK_PREPARING_POLL_MS, type ProductFiles, REFUND_FILE_NOTE } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -134,7 +134,9 @@ export function FileDownloads({ id }: { id: string }) {
       <h1>ファイルの保存</h1>
       {!data.audio.allowed && !data.photos.allowed ? (
         <p className="empty">この作品はファイルの保存に対応していません。ライブラリで再生・閲覧できます。</p>
-      ) : null}
+      ) : (
+        <p className="note">{REFUND_FILE_NOTE}</p>
+      )}
       <p aria-live="polite" className={message?.warn ? "note warn" : "sub"}>{message?.text ?? ""}</p>
 
       {data.audio.allowed ? (
@@ -190,7 +192,7 @@ export function FileDownloads({ id }: { id: string }) {
 
       <p className="sub" style={{ fontSize: 12 }}>
         保存したファイルは、購入者ご本人が楽しむためのものです。{data.photos.allowed ? "写真にはご購入を識別する情報が含まれます。" : null}再配布・転載・AI 学習への利用は禁止されています。
-        保存したファイルは返金後も端末に残りますが、利用の権利はなくなります。
+        返金を受けた作品は利用の権利がなくなるため、保存したファイルを削除してください。
       </p>
     </main>
   );

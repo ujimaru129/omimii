@@ -35,7 +35,7 @@ const PREMIUM_CONDITIONS: { label: string; codes: string[] }[] = [
 /** Extra conditions for long-form (sleep) products, ADR-0015. */
 const SLEEP_CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "長尺：トラックが 1 本だけ", codes: ["sleep_needs_one_track"] },
-  { label: "長尺：音源が 60〜180 分", codes: ["sleep_duration_out_of_range"] },
+  { label: "長尺：音源が 60〜120 分", codes: ["sleep_duration_out_of_range"] },
   { label: "長尺：内訳（チャプター）が音源と合っている", codes: ["sleep_chapters_missing"] },
   { label: "長尺の販売が有効（FEATURE_SLEEP_SHELF）", codes: ["sleep_not_enabled"] },
 ];

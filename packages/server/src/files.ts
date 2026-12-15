@@ -30,8 +30,8 @@ import { rateLimit } from "./ratelimit";
 export type FileDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "fileDownloadEnabled" | "photobookEnabled" | "mediaBaseUrl" | "mediaTicketSecret">;
 
 /**
- * Download tickets: long enough to start a large file on a slow line (a 180-minute track is about
- * 350 MB). The Worker checks the ticket when a request starts, so a transfer in progress finishes;
+ * Download tickets: long enough to start a large file on a slow line (the longest track, 120 minutes,
+ * is about 230 MB). The Worker checks the ticket when a request starts, so a transfer in progress finishes;
  * resuming after it expires needs a new click.
  */
 export const FILE_TICKET_TTL_SECONDS = 900;
