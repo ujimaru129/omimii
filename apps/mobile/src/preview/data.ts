@@ -180,6 +180,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     photobook: null,
     bonuses: [],
     bonusAccess: false,
+    fileDownload: { audio: false, photos: false },
   };
 }
 

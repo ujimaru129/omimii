@@ -141,6 +141,41 @@ describe("media worker", () => {
     await expect(sign("bonus-masters/x/y.mp4", "bonus")).rejects.toThrow();
   });
 
+  it("file downloads (ADR-0023): attachment with the UTF-8 name; only delivery audio and marked photo copies", async () => {
+    const MARKED = "photos/44444444-4444-4444-8444-444444444444/55555555-5555-4555-8555-555555555555/m/77777777-7777-4777-8777-777777777777.jpg";
+    mkdirSync(join(root, "photos/44444444-4444-4444-8444-444444444444/55555555-5555-4555-8555-555555555555/m"), { recursive: true });
+    writeFileSync(join(root, MARKED), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    const sign = (key: string, pur: "file" | "stream" | "photo", fn?: string) =>
+      signMediaTicket(
+        { sub: "11111111-1111-4111-8111-111111111111", trk: "55555555-5555-4555-8555-555555555555", ast: "44444444-4444-4444-8444-444444444444", ver: 1, key, pur, ...(fn === undefined ? {} : { fn }) },
+        SECRET,
+        { ttlSeconds: 300, nowSeconds: 1000 },
+      );
+    const audio = await handleMedia(req((await sign(KEY, "file", "夜のささやき 01 おやすみ.m4a")).ticket, { headers: { origin: "https://web.test" } }), env, 1001);
+    expect(audio.status).toBe(200);
+    expect(audio.headers.get("content-type")).toBe("audio/mp4");
+    expect(audio.headers.get("cache-control")).toBe("private, no-store");
+    expect(audio.headers.get("content-disposition")).toBe(
+      `attachment; filename="______ 01 ____.m4a"; filename*=UTF-8''${encodeURIComponent("夜のささやき 01 おやすみ.m4a")}`,
+    );
+    expect(audio.headers.get("access-control-expose-headers")).toContain("content-disposition");
+    const photo = await handleMedia(req((await sign(MARKED, "file", "photo-001.jpg")).ticket), env, 1001);
+    expect(photo.status).toBe(200);
+    expect(photo.headers.get("content-type")).toBe("image/jpeg");
+    expect(photo.headers.get("content-disposition")).toContain('filename="photo-001.jpg"');
+    // Streaming and viewing stay inline.
+    const inline = await handleMedia(req(await ticket()), env, 1001);
+    expect(inline.headers.get("content-disposition")).toBeNull();
+    // Never the unmarked viewing size, a thumbnail, a bonus or a master; the name goes with "file" only.
+    await expect(sign("photos/44444444-4444-4444-8444-444444444444/55555555-5555-4555-8555-555555555555/view.jpg", "file", "a.jpg")).rejects.toThrow();
+    await expect(sign("bonuses/44444444-4444-4444-8444-444444444444/66666666-6666-4666-8666-666666666666/video.mp4", "file", "a.mp4")).rejects.toThrow();
+    await expect(sign("masters/x/y.wav", "file", "a.wav")).rejects.toThrow();
+    await expect(sign(KEY, "file")).rejects.toThrow();
+    await expect(sign(KEY, "stream", "a.m4a")).rejects.toThrow();
+    await expect(sign(KEY, "file", 'a"b.m4a')).rejects.toThrow();
+    await expect(sign(KEY, "file", "../a.m4a")).rejects.toThrow();
+  });
+
   it("file bucket refuses path traversal", async () => {
     await expect(env.PRIVATE.head("../../etc/passwd")).resolves.toBeNull();
     await expect(env.PRIVATE.get("../../etc/passwd")).resolves.toBeNull();

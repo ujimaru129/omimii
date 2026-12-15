@@ -3,7 +3,7 @@
  * bucket (default: jobs/transcode/out). Lets a development build on a real device exercise range
  * requests, seeking and ticket expiry without Cloudflare. NOT for deployment.
  *
- *   MEDIA_TICKET_SECRET=<base64> MEDIA_ROOT=../../jobs/transcode/out PORT=8787 pnpm dev:local
+ *   MEDIA_TICKET_SECRET=<base64> MEDIA_ROOT=../../jobs/transcode/out PORT=8787 [ALLOWED_ORIGINS=http://localhost:3000] pnpm dev:local
  */
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
@@ -12,7 +12,7 @@ import { handleMedia } from "./handler";
 
 const secret = process.env.MEDIA_TICKET_SECRET;
 if (!secret) throw new Error("MEDIA_TICKET_SECRET is required");
-const env = { PRIVATE: fileBucket(process.env.MEDIA_ROOT ?? "../../jobs/transcode/out"), MEDIA_TICKET_SECRET: secret, ALLOWED_ORIGINS: "http://localhost:3000" };
+const env = { PRIVATE: fileBucket(process.env.MEDIA_ROOT ?? "../../jobs/transcode/out"), MEDIA_TICKET_SECRET: secret, ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? "http://localhost:3000" };
 const port = Number(process.env.PORT ?? 8787);
 
 createServer(async (req, res) => {

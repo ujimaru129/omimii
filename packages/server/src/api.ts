@@ -17,6 +17,7 @@ import { z } from "zod";
 import { optionalUser, requireUser, type JwtVerifier } from "./auth";
 import { type BillingDeps, drainBillingInbox, recordRevenueCatEvent, recordStripeEvent, syncRevenueCat, verifyStripeSession } from "./billing/service";
 import { loadBonusTeasers } from "./bonuses";
+import { loadFileDownloadSetting } from "./files";
 import { checkRevenueCatAuthorization, RevenueCatWebhookBody } from "./billing/revenuecat";
 import { AppError } from "./errors";
 import { rateLimit } from "./ratelimit";
@@ -41,6 +42,8 @@ export interface ApiDeps extends BillingDeps {
   photobookEnabled?: boolean;
   /** Phase2 purchase bonuses (FEATURE_BONUS_CONTENT, ADR-0022). Off unless set. */
   bonusEnabled?: boolean;
+  /** Phase2 file downloads on the Web (FEATURE_FILE_DOWNLOAD, ADR-0023). Off unless set. */
+  fileDownloadEnabled?: boolean;
   /** Phase2 new-release notifications (FEATURE_NOTIFICATIONS, ADR-0019). Off unless set. */
   notificationsEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
@@ -52,7 +55,7 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled">;
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled" | "fileDownloadEnabled">;
 
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
@@ -97,6 +100,10 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   const bonuses = deps.bonusEnabled ? await loadBonusTeasers(deps.db, productId) : [];
   const bonusAccess = deps.bonusEnabled === true && userId !== null && bonuses.length > 0
     && ((await deps.db.query<{ ok: boolean }>("select public.has_bonus_access($1,$2,$3) as ok", [userId, productId, deps.environment])).rows[0]?.ok ?? false);
+  // File downloads on the Web (ADR-0023): what the rights holder allowed for this product.
+  const fileDownload = deps.fileDownloadEnabled
+    ? await loadFileDownloadSetting(deps.db, productId, row.kind)
+    : { audio: false, photos: false };
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {
@@ -120,6 +127,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     photobook,
     bonuses,
     bonusAccess,
+    fileDownload,
   };
 }
 

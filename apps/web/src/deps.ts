@@ -50,6 +50,7 @@ export function adminDeps(): AdminDeps {
     longFormEnabled: featureFlagsFromEnv(process.env).sleepShelf,
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
+    fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;
@@ -67,6 +68,7 @@ export function readDeps(): CatalogReadDeps {
     previewBaseUrl: required("PREVIEW_BASE_URL"),
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
+    fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
   };
   return readCached;
 }
@@ -101,6 +103,7 @@ export function deps(): ApiDeps {
     playlistsEnabled: featureFlagsFromEnv(process.env).playlists,
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
+    fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
     notificationsEnabled: featureFlagsFromEnv(process.env).notifications,
     log,
     async deleteAuthUser(userId) {

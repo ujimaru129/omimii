@@ -17,6 +17,10 @@ export const LIMITS = {
   photobookOpen: { windowSeconds: 60, max: 30 },
   /** Opening a product's bonuses signs a few tickets; players refetch when one expires. */
   bonusOpen: { windowSeconds: 60, max: 30 },
+  /** File downloads on the Web (ADR-0023): one call per file or per ZIP of photos. */
+  fileDownload: { windowSeconds: 60, max: 30 },
+  /** A day's downloads: far above a buyer saving their products again, low enough to slow account sharing. */
+  fileDownloadDaily: { windowSeconds: 86_400, max: 500 },
   /** Push token registration: once per app start / sign-in. */
   pushRegister: { windowSeconds: 60, max: 20 },
   notificationSettings: { windowSeconds: 60, max: 30 },

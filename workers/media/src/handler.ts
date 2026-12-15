@@ -1,4 +1,4 @@
-import { base64Decode, contentRange, parseRange, ticketContentType, verifyMediaTicket } from "@mimii/domain";
+import { attachmentDisposition, base64Decode, contentRange, parseRange, ticketContentType, verifyMediaTicket } from "@mimii/domain";
 
 /**
  * Minimal subset of the R2 bucket API we depend on. Kept structural so tests and the local dev
@@ -35,7 +35,7 @@ function corsHeaders(req: Request, env: MediaEnv): Record<string, string> {
   if (!origin || !allowed.includes(origin)) return {};
   return {
     "access-control-allow-origin": origin,
-    "access-control-expose-headers": "content-range, content-length, accept-ranges, etag",
+    "access-control-expose-headers": "content-range, content-length, accept-ranges, etag, content-disposition",
     vary: "origin",
   };
 }
@@ -84,6 +84,8 @@ export async function handleMedia(req: Request, env: MediaEnv, nowSeconds?: numb
     // Photobook photos (ADR-0018) are JPEG; bonuses (ADR-0022) are JPEG / AAC / MP4 by extension. The
     // ticket schema ties purpose "photo" to photos/ keys and "bonus" to bonuses/ keys.
     "content-type": ticketContentType(verdict.payload),
+    // Files the buyer keeps (ADR-0023) download with their name; everything else plays inline.
+    ...(verdict.payload.pur === "file" && verdict.payload.fn ? { "content-disposition": attachmentDisposition(verdict.payload.fn) } : {}),
   };
 
   if (range.kind === "unsatisfiable") {

@@ -70,6 +70,9 @@ import {
   AdminBonusUnblock,
   AdminBonusUpload,
   type AdminBonuses,
+  type AdminFileDownload,
+  AdminFileDownloadReview,
+  AdminFileDownloadSet,
   type BonusKind,
   bonusExtension,
   PHOTO_CONTENT_TYPES,
@@ -107,6 +110,8 @@ export interface AdminDeps {
   photobookEnabled?: boolean;
   /** Phase2 purchase bonuses (FEATURE_BONUS_CONTENT, default off): shown to the CMS so editors know buyers cannot see them yet (ADR-0022). */
   bonusEnabled?: boolean;
+  /** FEATURE_FILE_DOWNLOAD (ADR-0023): shown in the CMS; the setting can be prepared while off. */
+  fileDownloadEnabled?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -409,6 +414,30 @@ async function loadAdminBonuses(deps: AdminDeps, productId: string, viewer: stri
       mediaUrl: await signed(b.media_key), thumbUrl: await signed(b.thumb_key),
       lastError: b.state === "failed" ? (b.last_error ?? null) : null,
     }))),
+  };
+}
+
+/** CMS view of a product's file-download setting (ADR-0023). */
+async function loadAdminFileDownload(deps: AdminDeps, productId: string, viewer: string): Promise<AdminFileDownload> {
+  const p = (await deps.db.query<{ kind: string }>("select kind from public.products where id = $1", [productId])).rows[0];
+  if (!p) throw new AppError("not_found", "product");
+  const d = (await deps.db.query("select * from public.product_file_downloads where product_id = $1", [productId])).rows[0];
+  const n = (await deps.db.query<{ n: number }>(
+    "select count(*)::int as n from public.file_downloads where product_id = $1 and created_at > now() - interval '30 days'", [productId],
+  )).rows[0]?.n ?? 0;
+  return {
+    productId,
+    enabled: deps.fileDownloadEnabled === true,
+    applicable: { audio: p.kind !== "photobook", photos: p.kind === "premium" || p.kind === "photobook" },
+    audio: d?.audio ?? false,
+    photos: d?.photos ?? false,
+    rightsRef: d?.rights_ref ?? null,
+    approvedAt: iso(d?.approved_at ?? null),
+    pending: d?.pending_by
+      ? { audio: d.pending_audio, photos: d.pending_photos, rightsRef: d.pending_rights_ref, requestedAt: d.pending_at.toISOString(), requestedByMe: d.pending_by === viewer }
+      : null,
+    reviewNote: d?.review_note ?? null,
+    downloads30d: n,
   };
 }
 
@@ -1299,6 +1328,32 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, ["admin"], "photo.unblock");
         const b = await readJson(req, AdminPhotoUnblock);
         await db.query("select public.admin_unblock_photo($1,$2,$3)", [user.id, uuid.parse(p.id), b.note]);
+        return json({ ok: true });
+      },
+    },
+    // --------------------------------------------------------------- file downloads (ADR-0023)
+    {
+      method: "GET", pattern: ["products", ":id", "file-download"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "file_download.read");
+        return json(await loadAdminFileDownload(deps, uuid.parse(p.id), user.id));
+      },
+    },
+    {
+      method: "PUT", pattern: ["products", ":id", "file-download"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "file_download.request");
+        const b = await readJson(req, AdminFileDownloadSet);
+        const r = await db.query<{ result: string }>(
+          "select public.admin_request_file_download($1,$2,$3,$4,$5) as result",
+          [user.id, uuid.parse(p.id), b.audio, b.photos, b.rightsRef ?? null],
+        );
+        return json({ result: r.rows[0]?.result });
+      },
+    },
+    {
+      method: "POST", pattern: ["products", ":id", "file-download", "review"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "file_download.review");
+        const b = await readJson(req, AdminFileDownloadReview);
+        await db.query("select public.admin_review_file_download($1,$2,$3,$4)", [user.id, uuid.parse(p.id), b.approved, b.note ?? null]);
         return json({ ok: true });
       },
     },

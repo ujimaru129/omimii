@@ -56,6 +56,8 @@ export interface FeatureFlags {
   notifications: boolean;
   /** Phase2 purchase bonuses (ADR-0022): buyers' bonus API 404 `feature_disabled`, product pages list none. */
   bonusContent: boolean;
+  /** Phase2 file downloads on the Web (ADR-0023): file API 404 `feature_disabled`, products allow none. */
+  fileDownload: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -70,5 +72,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     playlists: on("FEATURE_PLAYLISTS"),
     notifications: on("FEATURE_NOTIFICATIONS"),
     bonusContent: on("FEATURE_BONUS_CONTENT"),
+    fileDownload: on("FEATURE_FILE_DOWNLOAD"),
   };
 }

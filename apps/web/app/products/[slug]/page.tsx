@@ -37,6 +37,7 @@ export default async function ProductPage({ params }: Props) {
   const p = await load((await params).slug);
   if (!p) notFound();
   const tags = [...new Set(p.tracks.flatMap((t) => t.tags))];
+  const photoSaveNote = p.fileDownload.photos ? "（写真のファイルも保存できます）" : "（オンラインで表示・保存はできません）";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -91,8 +92,8 @@ export default async function ProductPage({ params }: Props) {
             <section className="section" aria-labelledby="photobook">
               <h2 id="photobook">写真集</h2>
               <p className="sub">{p.kind === "photobook"
-                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`
-                : `デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます（オンラインで表示・保存はできません）。`}</p>
+                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます${photoSaveNote}。`
+                : `デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます${photoSaveNote}。`}</p>
               {p.photobook.samples.length ? (
                 <ul className="photo-samples" aria-label={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((s) => (
@@ -114,6 +115,14 @@ export default async function ProductPage({ params }: Props) {
                 {p.bonuses.map((b, i) => <li key={i}><span className="chip">{BONUS_KIND_LABEL[b.kind]}</span><span>{b.title}</span></li>)}
               </ul>
               <a className="btn ghost small" href={`/library/bonuses/${p.id}`}>購入済みの方：特典を開く</a>
+            </section>
+          ) : null}
+
+          {p.fileDownload.audio || p.fileDownload.photos ? (
+            <section className="section" aria-labelledby="file-download" style={{ maxWidth: 720 }}>
+              <h2 id="file-download">ファイルの保存</h2>
+              <p className="sub">{`この作品は、購入後にこのサイトのライブラリから${[p.fileDownload.audio ? "音声（AAC）" : null, p.fileDownload.photos ? "写真" : null].filter(Boolean).join("と")}のファイルを保存できます（アプリ・Web のどちらで購入した場合も）。${p.fileDownload.photos ? "写真には購入者ごとの識別情報が含まれます。" : ""}`}</p>
+              <a className="btn ghost small" href={`/library/files/${p.id}`}>購入済みの方：ファイルを保存する</a>
             </section>
           ) : null}
 

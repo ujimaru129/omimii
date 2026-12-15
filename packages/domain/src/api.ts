@@ -153,6 +153,11 @@ export const ProductDetail = z.object({
   bonuses: z.array(BonusTeaser),
   /** The signed-in buyer may open this product's bonuses (has_bonus_access: a paid order of this product). */
   bonusAccess: z.boolean(),
+  /**
+   * File downloads on the Web (ADR-0023): what buyers of this product may keep (the rights holder
+   * allowed it). Both false while FEATURE_FILE_DOWNLOAD is off. The app does not show this.
+   */
+  fileDownload: z.object({ audio: z.boolean(), photos: z.boolean() }),
 });
 export type ProductDetail = z.infer<typeof ProductDetail>;
 

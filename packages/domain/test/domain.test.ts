@@ -28,9 +28,12 @@ describe("config", () => {
   it("brand is configurable and feature flags default off", () => {
     expect(brandFromEnv({ BRAND_NAME: "yoin." }).name).toBe("yoin.");
     expect(brandFromEnv({})).toMatchObject({ name: "omimii", nameKana: "オミミィ" });
-    expect(Object.values(featureFlagsFromEnv({}))).toEqual([false, false, false, false, false, false, false, false]);
+    expect(Object.values(featureFlagsFromEnv({}))).toEqual([false, false, false, false, false, false, false, false, false]);
     expect(featureFlagsFromEnv({}).bonusContent).toBe(false);
     expect(featureFlagsFromEnv({ FEATURE_BONUS_CONTENT: "true" }).bonusContent).toBe(true);
+    expect(featureFlagsFromEnv({}).fileDownload).toBe(false);
+    expect(featureFlagsFromEnv({ FEATURE_FILE_DOWNLOAD: "1" }).fileDownload).toBe(false);
+    expect(featureFlagsFromEnv({ FEATURE_FILE_DOWNLOAD: "true" }).fileDownload).toBe(true);
     expect(featureFlagsFromEnv({ FEATURE_SUBSCRIPTION: "1" }).subscription).toBe(false);
   });
 });

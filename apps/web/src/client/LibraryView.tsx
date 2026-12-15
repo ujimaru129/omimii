@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
 import { ChapterList } from "./ChapterList";
 import { AddToPlaylistDialog, PlaylistsTab, usePlaylists } from "./Playlists";
+import { LibraryFiles } from "./Files";
 import { LibraryPhotobooks } from "./Photobooks";
 import { useAuth } from "./auth";
 import { track } from "./track";
@@ -96,6 +97,7 @@ export function LibraryView() {
         ) : null}
         <div hidden={tab === "playlists" && !!playlists.enabled}>
         <LibraryPhotobooks />
+        <LibraryFiles />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {playable.length ? (
             <button className="round" type="button" aria-label="すべて再生" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={26} /></button>

@@ -21,4 +21,6 @@ export * from "./playlists";
 export * from "./payouts";
 export * from "./photobooks";
 export * from "./bonuses";
+export * from "./files";
+export * from "./zip";
 export * from "./notifications";
