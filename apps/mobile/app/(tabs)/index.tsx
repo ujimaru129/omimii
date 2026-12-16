@@ -1,8 +1,8 @@
-import { type CastSummary, type CatalogItem, formatClock, type LibraryItem, type ProductKind } from "@mimii/domain";
+import { type CastSummary, type CatalogItem, formatClock, itemLengthLabel, KIND_LABEL, type LibraryItem, type ProductKind } from "@mimii/domain";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 // The mark is an image asset (like the app icon); the name next to it comes from configuration.
 import MARK from "../../assets/brand/mark.png";
@@ -13,10 +13,11 @@ import { ProgressBar } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Chip, ProductRow, ProductTile, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Eyebrow, ProductRow, ProductTile, s, SectionHead, StateView, Sub, TabStrip } from "../../src/ui";
 
 /**
- * H01 ホーム: ロゴとキャッチコピー / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / 写真集 / キャスト.
+ * H01 ホーム (B 誌面): ロゴとキャッチコピー / 種類タブ / 今週の一本 / 続きから聴く（ログイン時） / 新着（2列） /
+ * 10分 / セット / 睡眠 / 写真集 / キャスト. 「今週の一本」is the newest work until the CMS curates one.
  * 写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them (FEATURE_PHOTOBOOK_VIEWER).
  * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
@@ -54,40 +55,37 @@ export default function Home() {
   return (
     <ScrollView
       style={s.screen}
-      contentContainerStyle={{ paddingTop: insets.top + theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}
+      contentContainerStyle={{ paddingTop: insets.top + theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(2.5) }}
       refreshControl={<RefreshControl refreshing={data.loading && Boolean(d)} onRefresh={data.reload} tintColor={theme.accent} />}
     >
-      <View style={{ paddingHorizontal: theme.space(2), gap: theme.space(1.5) }}>
-        <View style={{ gap: theme.space(1) }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.25) }}>
-            <Image source={MARK} style={{ width: 36, height: 36, borderRadius: 9 }} accessible={false} accessibilityIgnoresInvertColors />
-            {/* Wordmark artwork (312×84 @3x); the brand name itself still comes from config for screen readers. */}
-            <Image
-              source={WORDMARK}
-              style={{ width: 104, height: 28 }}
-              resizeMode="contain"
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
-              accessibilityIgnoresInvertColors
-            />
-          </View>
-          {tagline ? <Sub numberOfLines={1}>{tagline}</Sub> : null}
+      <View style={{ paddingHorizontal: theme.space(2.5), gap: theme.space(1) }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.25) }}>
+          <Image source={MARK} style={{ width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: theme.border }} accessible={false} accessibilityIgnoresInvertColors />
+          {/* Wordmark artwork (312×84 @3x); the brand name itself still comes from config for screen readers. */}
+          <Image
+            source={WORDMARK}
+            style={{ width: 96, height: 26 }}
+            resizeMode="contain"
+            accessible
+            accessibilityRole="header"
+            accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
+            accessibilityIgnoresInvertColors
+          />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityRole="radiogroup" accessibilityLabel="種類">
-          {FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />)}
-        </ScrollView>
+        {tagline ? <Sub numberOfLines={1}>{tagline}</Sub> : null}
       </View>
+      <TabStrip items={FILTERS} value={filter} onChange={setFilter} label="種類" />
       {!d ? <StateView loading={data.loading} error={data.error} onRetry={data.reload} /> : null}
       {nothing ? <StateView empty="公開中の作品はまだありません。" /> : null}
       {filtered ? (
-        <View style={{ paddingHorizontal: theme.space(2) }}>
+        <View style={{ paddingHorizontal: theme.space(2.5) }}>
           {filtered.length ? filtered.map((item) => <ProductRow key={item.id} item={item} onPress={() => router.push(`/product/${item.id}`)} />) : <StateView empty="この種類の作品はまだありません。" />}
         </View>
       ) : d ? (
         <>
+          {d.latest[0] ? <Feature item={d.latest[0]} /> : null}
           <ContinueGrid />
-          <Shelf title="新着" items={d.latest} />
+          <NewGrid items={d.latest.slice(1, 5)} />
           <Shelf title="10分で聴ける" items={d.short} />
           <Shelf title="まとめて聴けるセット" items={d.story} />
           <Shelf title="眠る前に" items={d.sleep} />
@@ -100,7 +98,48 @@ export default function Home() {
 }
 
 function SectionTitle({ title }: { title: string }) {
-  return <Text style={[s.h2, { paddingHorizontal: theme.space(2) }]} accessibilityRole="header">{title}</Text>;
+  return <SectionHead title={title} />;
+}
+
+/** 今週の一本: a large jacket with the title beside it, then a hairline. */
+function Feature({ item }: { item: CatalogItem }) {
+  const open = () => router.push(`/product/${item.id}`);
+  return (
+    <View style={{ paddingHorizontal: theme.space(2.5), gap: theme.space(1.5) }}>
+      <Eyebrow>今週の一本</Eyebrow>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`今週の一本、${item.title}、${item.cast.name}、${KIND_LABEL[item.kind]}、${itemLengthLabel(item)}`}
+        onPress={open}
+        style={({ pressed }) => ({ flexDirection: "row", gap: theme.space(2), alignItems: "flex-end", opacity: pressed ? 0.75 : 1 })}
+      >
+        <Artwork uri={item.artworkUrl} size={164} label="" seed={item.title} caption={item.cast.name} meta={itemLengthLabel(item)} />
+        <View style={{ flex: 1, gap: theme.space(1), paddingBottom: 4 }}>
+          <Text style={[s.h1, { fontSize: 22, lineHeight: 29 }]} numberOfLines={3}>{item.title}</Text>
+          <Text style={s.sub}>{`${item.cast.name}\n${KIND_LABEL[item.kind]} · ${itemLengthLabel(item)}`}</Text>
+          <View style={{ alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: theme.text }}>
+            <Text style={{ fontSize: 12, color: theme.text }}>作品を見る</Text>
+          </View>
+        </View>
+      </Pressable>
+      <View style={[s.rule, { marginTop: theme.space(1) }]} />
+    </View>
+  );
+}
+
+/** 新着: two columns of jackets. */
+function NewGrid({ items }: { items: CatalogItem[] }) {
+  const { width } = useWindowDimensions();
+  if (!items.length) return null;
+  const col = Math.floor((Math.min(width, 600) - theme.space(2.5) * 2 - theme.space(2)) / 2);
+  return (
+    <View style={{ gap: theme.space(1.5) }}>
+      <SectionTitle title="新着" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(2), paddingHorizontal: theme.space(2.5) }}>
+        {items.map((item) => <ProductTile key={item.id} item={item} width={col} onPress={() => router.push(`/product/${item.id}`)} />)}
+      </View>
+    </View>
+  );
 }
 
 function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
@@ -113,7 +152,7 @@ function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
         data={items}
         keyExtractor={(i) => i.id}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2) }}
+        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2.5) }}
         renderItem={({ item }) => <ProductTile item={item} onPress={() => router.push(`/product/${item.id}`)} />}
       />
     </View>
@@ -129,15 +168,15 @@ function Casts({ casts }: { casts: CastSummary[] }) {
         data={casts}
         keyExtractor={(c) => c.slug}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2) }}
+        contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: theme.space(2.5) }}
         renderItem={({ item }) => (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${item.name}、作品${item.productCount}件`}
             onPress={() => router.push(`/cast/${item.slug}`)}
-            style={({ pressed }) => ({ width: 120, alignItems: "center", gap: 8, opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ width: 104, alignItems: "center", gap: 8, opacity: pressed ? 0.7 : 1 })}
           >
-            <Artwork uri={item.imageUrl} size={120} label="" seed={item.name} round style={s.shadow} />
+            <Artwork uri={item.imageUrl} size={96} label="" seed={item.name} round />
             <Text style={s.tileTitle} numberOfLines={1}>{item.name}</Text>
             <Text style={[s.sub, { marginTop: -6 }]}>キャスト</Text>
           </Pressable>
@@ -166,18 +205,18 @@ function ContinueGrid() {
   return (
     <View style={{ gap: theme.space(1.5) }}>
       <SectionTitle title="続きから聴く" />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1), paddingHorizontal: theme.space(2) }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1), paddingHorizontal: theme.space(2.5) }}>
         {items.map((item) => (
           <Pressable
             key={item.trackId}
             accessibilityRole="button"
             accessibilityLabel={`${item.title}、${item.cast.name}、${formatClock((item.positionMs ?? 0) / 1000)}から再生`}
             onPress={() => play(item)}
-            style={({ pressed }) => ({ width: "48.6%", flexGrow: 1, height: 56, flexDirection: "row", alignItems: "center", backgroundColor: theme.elevated, borderRadius: 6, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ width: "48.6%", flexGrow: 1, height: 56, flexDirection: "row", alignItems: "center", backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 6, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}
           >
             <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} style={{ borderRadius: 0 }} />
             <View style={{ flex: 1, paddingHorizontal: 8 }}>
-              <Text style={{ color: theme.text, fontSize: 13, fontWeight: "700" }} numberOfLines={2}>{item.title}</Text>
+              <Text style={{ color: theme.text, fontSize: 13 }} numberOfLines={2}>{item.title}</Text>
             </View>
             <View style={{ position: "absolute", left: 56, right: 0, bottom: 0 }}>
               <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} />

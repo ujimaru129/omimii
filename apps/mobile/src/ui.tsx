@@ -1,12 +1,13 @@
-import { artTint, type CatalogItem, formatDuration, itemLengthLabel, KIND_LABEL } from "@mimii/domain";
+import { type CatalogItem, formatDuration, itemLengthLabel, jacketTone, KIND_LABEL } from "@mimii/domain";
+import Constants from "expo-constants";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
 import { theme } from "./theme";
 
 /**
- * Shared UI (SPEC 3). Text uses the system font and scales with the OS setting (allowFontScaling is
- * left on); every pressable is at least 48 high and has an accessibility role/label (T28).
+ * Shared UI (SPEC 3, B 誌面). Text uses the system gothic at one weight and scales with the OS setting
+ * (allowFontScaling is left on); every pressable is at least 48 high and has an accessibility role/label (T28).
  */
 
 export function H1({ children }: { children: ReactNode }) {
@@ -61,6 +62,7 @@ export function Button(props: {
   );
 }
 
+/** Outlined pill for small choices; the selected one is filled with ink. */
 export function Chip({ label, selected, onPress, a11yLabel }: { label: string; selected: boolean; onPress: () => void; a11yLabel?: string }) {
   return (
     <Pressable
@@ -73,6 +75,50 @@ export function Chip({ label, selected, onPress, a11yLabel }: { label: string; s
     >
       <Text style={[s.chipText, selected && { color: theme.onAccent }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** Text tabs with an ink underline (H01 種類). Sits on a hairline that runs the full width. */
+export function TabStrip<T>({ items, value, onChange, label }: { items: readonly { label: string; value: T }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <View style={{ borderBottomWidth: 1, borderBottomColor: theme.border }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(2.75), paddingHorizontal: theme.space(2.5) }} accessibilityRole="tablist" accessibilityLabel={label}>
+        {items.map((it) => {
+          const on = it.value === value;
+          return (
+            <Pressable
+              key={it.label}
+              accessibilityRole="tab"
+              accessibilityLabel={it.label}
+              accessibilityState={{ selected: on }}
+              onPress={() => onChange(it.value)}
+              style={{ minHeight: 44, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: on ? theme.accent : "transparent", marginBottom: -1 }}
+            >
+              <Text style={{ fontSize: 14, color: on ? theme.text : theme.muted }}>{it.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Small letter-spaced label above a section or a title (「今週の一本」「単品 · 10分」). */
+export function Eyebrow({ children }: { children: ReactNode }) {
+  return <Text style={s.eyebrow}>{children}</Text>;
+}
+
+/** Section heading with an optional quiet link on the right. */
+export function SectionHead({ title, more, onMore }: { title: string; more?: string; onMore?: () => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: theme.space(2.5) }}>
+      <Text style={s.h2} accessibilityRole="header">{title}</Text>
+      {more && onMore ? (
+        <Pressable onPress={onMore} accessibilityRole="button" accessibilityLabel={`${title}を${more}`} hitSlop={12}>
+          <Text style={[s.sub, { fontSize: 12.5 }]}>{more}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -102,38 +148,74 @@ export function StateView({ loading, error, empty, onRetry }: { loading?: boolea
   return null;
 }
 
+const BRAND_LABEL = String(Constants.expoConfig?.extra?.brandName ?? "").toLowerCase();
+
 /**
- * Artwork. Until approved images exist, a placeholder with a sound-ripple motif is shown, tinted
- * from the seed with the same palette as the web (artTint), so a work looks the same everywhere.
+ * Artwork. Until approved images exist, a typographic jacket is shown (B 誌面): a paper tone from
+ * the seed (jacketTone, shared with the web), the title set in type, a hairline and the cast /
+ * length. Mid sizes keep only the title, list thumbnails (< 72) only the hairline; casts (round)
+ * show the first letter of the name.
+ * The type inside is decorative: the image is labelled as a whole (or hidden when label is empty).
  */
-export function Artwork({ uri, size, label, seed, round, style }: { uri: string | null; size: number; label: string; seed?: string; round?: boolean; style?: StyleProp<ViewStyle> }) {
-  const radius = round ? size / 2 : size >= 160 ? 6 : 4;
+export function Artwork({ uri, size, label, seed, round, style, title, caption, meta }: {
+  uri: string | null;
+  size: number;
+  label: string;
+  seed?: string;
+  round?: boolean;
+  style?: StyleProp<ViewStyle>;
+  /** text set on the placeholder; defaults to the seed */
+  title?: string;
+  /** cast name, bottom left (large sizes) */
+  caption?: string;
+  /** length, bottom right (large sizes) */
+  meta?: string;
+}) {
+  const radius = round ? size / 2 : size >= 160 ? 4 : 3;
   if (uri) {
-    return <Image source={{ uri }} style={[{ width: size, height: size, borderRadius: radius, backgroundColor: theme.card }, style as object]} accessibilityLabel={label} contentFit="cover" />;
+    return <Image source={{ uri }} style={[{ width: size, height: size, borderRadius: radius, backgroundColor: theme.elevated }, style as object]} accessibilityLabel={label} contentFit="cover" />;
   }
-  const t = artTint(seed ?? label);
-  const ox = t.ox * size;
-  const oy = t.oy * size;
+  const key = seed ?? title ?? label;
+  const t = jacketTone(key);
+  const text = title ?? seed ?? "";
+  const a11y = { accessibilityLabel: label || undefined, accessibilityRole: label ? ("image" as const) : undefined, accessible: Boolean(label) };
+  if (round) {
+    return (
+      <View style={[{ width: size, height: size, borderRadius: radius, backgroundColor: t.bg, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: t.rule }, style]} {...a11y}>
+        <Text style={{ fontSize: Math.round(size * 0.36), color: t.fg }} importantForAccessibility="no" accessibilityElementsHidden>{[...text][0] ?? ""}</Text>
+      </View>
+    );
+  }
+  const pad = Math.max(4, Math.round(size * 0.08));
+  const box = [{ width: size, height: size, borderRadius: radius, backgroundColor: t.bg, padding: pad, overflow: "hidden" as const }, style];
+  if (size < 72) {
+    return (
+      <View style={[box, { justifyContent: "flex-end" }]} {...a11y}>
+        <View style={{ height: 1, backgroundColor: t.rule }} />
+      </View>
+    );
+  }
+  if (size < 100) {
+    return (
+      <View style={[box, { justifyContent: "flex-end" }]} {...a11y}>
+        <Text style={{ fontSize: Math.max(9, Math.round(size * 0.17)), lineHeight: Math.max(12, Math.round(size * 0.23)), color: t.fg }} numberOfLines={2} importantForAccessibility="no" accessibilityElementsHidden>{text}</Text>
+      </View>
+    );
+  }
+  const small = Math.max(9, Math.round(size * 0.055));
+  const titleSize = Math.max(14, Math.round(size * 0.12));
   return (
-    <View
-      style={[{ width: size, height: size, borderRadius: radius, backgroundColor: t.bg, overflow: "hidden" }, style]}
-      accessibilityLabel={label || undefined}
-      accessibilityRole={label ? "image" : undefined}
-      accessible={Boolean(label)}
-    >
-      {[0.16, 0.4, 0.66, 0.94, 1.24].map((r, i) => {
-        const d = r * size * 1.3;
-        return (
-          <View
-            key={r}
-            style={{
-              position: "absolute", left: ox - d / 2, top: oy - d / 2, width: d, height: d, borderRadius: d / 2,
-              borderWidth: Math.max(1, size / 110), borderColor: t.fg, opacity: 0.62 - i * 0.12,
-              backgroundColor: i === 0 ? t.fg : "transparent",
-            }}
-          />
-        );
-      })}
+    <View style={[box, { justifyContent: "space-between" }]} {...a11y}>
+      <Text style={{ fontSize: Math.max(9, Math.round(size * 0.058)), letterSpacing: 1.6, color: t.sub }} importantForAccessibility="no" accessibilityElementsHidden numberOfLines={1}>{BRAND_LABEL}</Text>
+      <View style={{ gap: Math.round(size * 0.04) }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Text style={{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.32), color: t.fg }} numberOfLines={3}>{text}</Text>
+        {caption || meta ? (
+          <View style={{ borderTopWidth: 1, borderTopColor: t.rule, paddingTop: Math.round(size * 0.035), flexDirection: "row", justifyContent: "space-between", gap: 6 }}>
+            <Text style={{ fontSize: small, color: t.sub, flexShrink: 1 }} numberOfLines={1}>{caption ?? ""}</Text>
+            <Text style={{ fontSize: small, color: t.sub }} numberOfLines={1}>{meta ?? ""}</Text>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -144,12 +226,12 @@ function productA11y(p: CatalogItem) {
 }
 
 /** Card for horizontal shelves (H01). Store prices are not shown here: they come from the SDK on P01. */
-export function ProductTile({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
+export function ProductTile({ item, onPress, width = 150 }: { item: CatalogItem; onPress: () => void; width?: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={({ pressed }) => ({ width: 150, gap: 8, opacity: pressed ? 0.7 : 1 })}>
-      <Artwork uri={item.artworkUrl} size={150} label="" seed={item.title} style={s.shadow} />
+    <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={({ pressed }) => ({ width, gap: 7, opacity: pressed ? 0.7 : 1 })}>
+      <Artwork uri={item.artworkUrl} size={width} label="" seed={item.title} caption={item.cast.name} meta={itemLengthLabel(item)} />
       <Text style={s.tileTitle} numberOfLines={2}>{item.title}</Text>
-      <Text style={s.sub} numberOfLines={1}>{`${KIND_LABEL[item.kind]}・${item.cast.name}`}</Text>
+      <Text style={[s.sub, { fontSize: 12 }]} numberOfLines={1}>{`${item.cast.name} · ${KIND_LABEL[item.kind]}`}</Text>
     </Pressable>
   );
 }
@@ -160,7 +242,7 @@ export function ProductRow({ item, onPress }: { item: CatalogItem; onPress: () =
     <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
       <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[s.body, { fontWeight: "600" }]} numberOfLines={1}>{item.title}</Text>
+        <Text style={s.body} numberOfLines={1}>{item.title}</Text>
         <Text style={s.sub} numberOfLines={1}>{`${KIND_LABEL[item.kind]}・${item.cast.name}・${itemLengthLabel(item)}`}</Text>
       </View>
     </Pressable>
@@ -174,28 +256,31 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg },
   pad: { padding: theme.space(2), gap: theme.space(2) },
-  display: { color: theme.text, fontSize: theme.font.display, fontWeight: "700" },
-  h1: { color: theme.text, fontSize: theme.font.h1, fontWeight: "700" },
-  h2: { color: theme.text, fontSize: theme.font.h2, fontWeight: "700" },
-  body: { color: theme.text, fontSize: theme.font.body },
-  sub: { color: theme.sub, fontSize: theme.font.small },
-  tileTitle: { color: theme.text, fontSize: 14, fontWeight: "700", lineHeight: 19 },
-  btn: { minHeight: theme.minTap, borderRadius: 999, paddingHorizontal: theme.space(3), alignItems: "center", justifyContent: "center" },
+  display: { color: theme.text, fontSize: theme.font.display, lineHeight: Math.round(theme.font.display * 1.3) },
+  h1: { color: theme.text, fontSize: theme.font.h1, lineHeight: Math.round(theme.font.h1 * 1.3) },
+  h2: { color: theme.text, fontSize: theme.font.h2, lineHeight: Math.round(theme.font.h2 * 1.35) },
+  body: { color: theme.text, fontSize: theme.font.body, lineHeight: 22 },
+  sub: { color: theme.sub, fontSize: theme.font.small, lineHeight: 19 },
+  eyebrow: { color: theme.sub, fontSize: 11.5, letterSpacing: 1.6 },
+  tileTitle: { color: theme.text, fontSize: 14, lineHeight: 19 },
+  btn: { minHeight: theme.minTap, borderRadius: theme.radius, paddingHorizontal: theme.space(3), alignItems: "center", justifyContent: "center" },
   btnPrimary: { backgroundColor: theme.accent },
-  btnLight: { backgroundColor: theme.text },
-  btnSecondary: { backgroundColor: "transparent", borderWidth: 1, borderColor: "rgba(255,255,255,0.4)" },
-  btnText: { fontSize: theme.font.body, fontWeight: "700" },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: theme.elevated, justifyContent: "center" },
-  chipOn: { backgroundColor: theme.accent },
-  chipText: { color: theme.text, fontSize: theme.font.small, fontWeight: "700" },
+  btnLight: { backgroundColor: theme.accent },
+  btnSecondary: { backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border },
+  btnText: { fontSize: theme.font.body },
+  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: "transparent", justifyContent: "center" },
+  chipOn: { backgroundColor: theme.accent, borderColor: theme.accent },
+  chipText: { color: theme.text, fontSize: theme.font.small },
   state: { padding: theme.space(4), alignItems: "center", gap: theme.space(2) },
   row: { flexDirection: "row", gap: theme.space(1.5), alignItems: "center", paddingVertical: 6, minHeight: 64 },
-  card: { backgroundColor: theme.card, borderRadius: theme.radiusLg, padding: theme.space(2), gap: theme.space(1) },
-  shadow: { shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  card: { backgroundColor: theme.card, borderRadius: theme.radiusLg, borderWidth: 1, borderColor: theme.border, padding: theme.space(2), gap: theme.space(1) },
+  /** kept for call sites; B has no drop shadows (paper, hairlines) */
+  shadow: {},
   input: {
-    minHeight: theme.minTap, borderRadius: 6, backgroundColor: theme.elevated, color: theme.text, paddingHorizontal: theme.space(2),
-    fontSize: 16, borderWidth: 1, borderColor: "#4A4A57",
+    minHeight: theme.minTap, borderRadius: theme.radius, backgroundColor: theme.card, color: theme.text, paddingHorizontal: theme.space(2),
+    fontSize: 16, borderWidth: 1, borderColor: theme.border,
   },
+  rule: { height: 1, backgroundColor: theme.border },
 });
 
 /** Shown instead of account-only content for guests (F01, L01). */

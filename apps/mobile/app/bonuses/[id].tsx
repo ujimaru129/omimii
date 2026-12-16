@@ -150,10 +150,10 @@ function BonusCard({ b, product }: { b: BonusItem; product: { productId: string;
   const file = local && "uri" in local ? local.uri : null;
   const playable = b.kind === "audio" || b.kind === "video";
   return (
-    <View style={{ gap: theme.space(1), padding: theme.space(2), borderRadius: 16, backgroundColor: theme.card }}>
+    <View style={{ gap: theme.space(1), padding: theme.space(2), borderRadius: theme.radiusLg, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
-        <Text style={[s.sub, { fontWeight: "700" }]}>{BONUS_KIND_LABEL[b.kind]}</Text>
-        <Text style={[s.body, { fontWeight: "700", flex: 1 }]} accessibilityRole="header">{b.title}</Text>
+        <Text style={s.sub}>{BONUS_KIND_LABEL[b.kind]}</Text>
+        <Text style={[s.body, { flex: 1 }]} accessibilityRole="header">{b.title}</Text>
       </View>
       {!b.available ? <Sub>この特典は配信を終了しました。</Sub>
         : b.kind === "wallpaper" ? <Wallpaper b={b} />
@@ -208,7 +208,7 @@ function Wallpaper({ b }: { b: BonusItem }) {
         <Image
           source={{ uri: shown.stream.url, headers: shown.stream.headers, cacheKey: `${b.id}:${b.media ? "wall" : "thumb"}:${userId ?? ""}` }}
           cachePolicy="memory"
-          style={{ width: w, height: h, borderRadius: 12, backgroundColor: "#000" }}
+          style={{ width: w, height: h, borderRadius: 12, backgroundColor: theme.stage }}
           contentFit="cover"
           accessible
           accessibilityLabel={b.description}
@@ -279,7 +279,7 @@ function Video({ b, file }: { b: BonusItem; file: string | null }) {
   return (
     <VideoView
       player={player}
-      style={{ width: w, height: h, borderRadius: 12, backgroundColor: "#000" }}
+      style={{ width: w, height: h, borderRadius: 12, backgroundColor: theme.stage }}
       nativeControls
       contentFit="contain"
       allowsPictureInPicture={false}

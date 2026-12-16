@@ -155,3 +155,24 @@ describe("photobook-only products (ADR-0020)", () => {
     expect(itemLengthLabel({ kind: "short", durationMs: 600_000 })).toBe("10分");
   });
 });
+
+describe("jacketTone (typographic placeholder jackets)", () => {
+  it("is stable per seed and only uses the four paper tones", async () => {
+    const { jacketTone, JACKET_TONES } = await import("../src/design");
+    expect(jacketTone("帰宅（テスト01）")).toEqual(jacketTone("帰宅（テスト01）"));
+    const seen = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((k) => jacketTone(k).bg));
+    for (const bg of seen) expect(JACKET_TONES.map((t) => t.bg)).toContain(bg);
+  });
+  it("keeps the title and the small text readable on every tone (WCAG AA 4.5:1)", async () => {
+    const { JACKET_TONES } = await import("../src/design");
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+    };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+    for (const t of JACKET_TONES) {
+      expect(ratio(t.fg, t.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(t.sub, t.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

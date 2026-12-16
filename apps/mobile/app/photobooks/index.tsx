@@ -54,7 +54,7 @@ export default function Photobooks() {
           >
             <Artwork uri={item.coverUrl} size={72} label="" seed={item.title} />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[s.body, { fontWeight: "700" }]} numberOfLines={2}>{item.title}</Text>
+              <Text style={s.body} numberOfLines={2}>{item.title}</Text>
               <Sub>{`${item.castName}・${item.photoCount}枚`}</Sub>
               {item.saved ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

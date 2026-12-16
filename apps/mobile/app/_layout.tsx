@@ -46,7 +46,7 @@ export default function RootLayout() {
           <BonusOfflineProvider>
             <PlaylistsProvider>
             <PlayerProvider>
-              <StatusBar style="light" />
+              <StatusBar style="dark" />
               <NotificationRuntime />
               <View style={{ flex: 1, backgroundColor: theme.bg }}>
               <PreviewBanner />

@@ -119,7 +119,7 @@ export default function PlaylistScreen() {
             <View style={{ flexDirection: "row", gap: theme.space(2), alignItems: "flex-end" }}>
               <Artwork uri={d.artworkUrls[0] ?? null} size={112} label="" seed={d.name} />
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[s.sub, { fontWeight: "700" }]}>プレイリスト</Text>
+                <Text style={s.sub}>プレイリスト</Text>
                 <Text style={s.h1} accessibilityRole="header">{d.name}</Text>
                 <Sub>{[playlistCountText(d), d.durationMs ? formatDuration(d.durationMs) : null].filter(Boolean).join("・")}</Sub>
               </View>
@@ -171,7 +171,7 @@ export default function PlaylistScreen() {
               >
                 <Artwork uri={item.artworkUrl} size={52} label="" seed={item.title} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[s.body, { fontWeight: "700" }, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
+                  <Text style={[s.body, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
                   <Sub numberOfLines={1}>{[item.cast.name, formatDuration(item.durationMs)].join("・")}</Sub>
                   {note ? <Text style={[s.sub, { color: item.grant === "active" ? theme.sub : theme.error }]}>{note}</Text> : null}
                 </View>

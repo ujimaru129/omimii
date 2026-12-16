@@ -80,7 +80,7 @@ export default function Playlists() {
           >
             <Artwork uri={item.artworkUrls[0] ?? null} size={60} label="" seed={item.name} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[s.body, { fontWeight: "700" }]} numberOfLines={1}>{item.name}</Text>
+              <Text style={s.body} numberOfLines={1}>{item.name}</Text>
               <Sub numberOfLines={1}>{[playlistCountText(item), item.durationMs ? formatDuration(item.durationMs) : null].filter(Boolean).join("・")}</Sub>
             </View>
             <Icon name="chevron-forward" size={20} color={theme.sub} />

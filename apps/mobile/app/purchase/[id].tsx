@@ -156,7 +156,7 @@ export default function PurchaseScreen() {
               {price === undefined ? (
                 <ActivityIndicator color={theme.accent} />
               ) : price ? (
-                <Text style={{ color: theme.text, fontSize: 28, fontWeight: "700" }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
+                <Text style={{ color: theme.text, fontSize: 28 }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
               ) : (
                 <Sub>取得できません</Sub>
               )}

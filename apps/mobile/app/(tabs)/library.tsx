@@ -97,7 +97,7 @@ export default function Library() {
             >
               <Icon name="list" size={24} color={theme.accent} />
               <View style={{ flex: 1 }}>
-                <Text style={[s.body, { fontWeight: "700" }]}>プレイリスト</Text>
+                <Text style={s.body}>プレイリスト</Text>
                 <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => p.name).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
@@ -113,7 +113,7 @@ export default function Library() {
             >
               <Icon name="images-outline" size={24} color={theme.accent} />
               <View style={{ flex: 1 }}>
-                <Text style={[s.body, { fontWeight: "700" }]}>写真集</Text>
+                <Text style={s.body}>写真集</Text>
                 <Sub numberOfLines={1}>{bookTitles.slice(0, 3).join("・")}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
@@ -167,7 +167,7 @@ export default function Library() {
               <View style={{ flex: 1, gap: 3 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   {isCurrent ? <Ionicons name="volume-medium" size={15} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-                  <Text style={[s.body, { fontWeight: "700", flex: 1 }, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
+                  <Text style={[s.body, { flex: 1 }, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
                 </View>
                 <Sub numberOfLines={1}>{[item.cast.name, formatDuration(item.durationMs), progress].filter(Boolean).join("・")}</Sub>
                 {progress ? <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} /> : null}
@@ -285,7 +285,7 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
         style={{ width: theme.minTap, height: theme.minTap, alignItems: "center", justifyContent: "center" }}
       >
         <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: theme.accent, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: theme.accent, fontSize: 9, fontWeight: "700" }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
+          <Text style={{ color: theme.accent, fontSize: 9 }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
         </View>
       </Pressable>
     );

@@ -19,7 +19,7 @@ export function ChapterList({ chapters, durationMs, current, onJump }: {
   const lengths = chapterLengths(chapters, durationMs);
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[s.body, { fontWeight: "700", marginBottom: 4 }]}>{formatBreakdown(chapters, durationMs)}</Text>
+      <Text style={[s.body, { marginBottom: 4 }]}>{formatBreakdown(chapters, durationMs)}</Text>
       {chapters.map((c, i) => {
         const active = i === current;
         const label = `${formatClock(c.startMs / 1000)}から、${CHAPTER_KIND_LABEL[c.kind]}、${c.label}、${lengthText(lengths[i] ?? 0)}${active ? "、再生中" : ""}`;
@@ -27,7 +27,7 @@ export function ChapterList({ chapters, durationMs, current, onJump }: {
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), minHeight: theme.minTap }}>
             <Text style={[s.sub, { width: 58, fontVariant: ["tabular-nums"], color: active ? theme.accent : theme.sub }]}>{formatClock(c.startMs / 1000)}</Text>
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={[s.body, { fontWeight: "600", color: active ? theme.accent : theme.text }]} numberOfLines={2}>{c.label}</Text>
+              <Text style={[s.body, { color: active ? theme.accent : theme.text }]} numberOfLines={2}>{c.label}</Text>
               <Sub>{`${CHAPTER_KIND_LABEL[c.kind]}・${lengthText(lengths[i] ?? 0)}`}</Sub>
             </View>
             {active ? <Ionicons name="volume-medium" size={16} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}

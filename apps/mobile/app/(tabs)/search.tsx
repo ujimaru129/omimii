@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { artTint, type CatalogItem, type ProductKind } from "@mimii/domain";
+import { type CatalogItem, type ProductKind } from "@mimii/domain";
 import { router } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -7,7 +7,7 @@ import { api } from "../../src/api";
 import { IconButton, TabHeader } from "../../src/components";
 import { useAsync, usePaged } from "../../src/hooks";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /**
  * H02 探す: 検索、ジャンル、ASMR音、出演者、尺. Cursor paging, explicit 0-result state.
@@ -65,20 +65,20 @@ export default function Search() {
       onEndReached={list.loadMore}
       ListHeaderComponent={
         <TabHeader title="探す">
-          <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: theme.text, borderRadius: 8, paddingHorizontal: 12, minHeight: theme.minTap, gap: 8 }}>
-            <Ionicons name="search" size={22} color={theme.onAccent} accessibilityElementsHidden importantForAccessibility="no" />
+          <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius, paddingHorizontal: 12, minHeight: theme.minTap, gap: 8 }}>
+            <Ionicons name="search" size={20} color={theme.sub} accessibilityElementsHidden importantForAccessibility="no" />
             <TextInput
               value={text}
               onChangeText={setText}
               placeholder="作品名・キャスト名・タグ"
-              placeholderTextColor="#5A5A66"
+              placeholderTextColor={theme.muted}
               accessibilityLabel="検索"
               returnKeyType="search"
               onSubmitEditing={() => setQ(text.trim())}
-              style={{ flex: 1, color: theme.onAccent, fontSize: 16, fontWeight: "600", minHeight: theme.minTap }}
+              style={{ flex: 1, color: theme.text, fontSize: 16, minHeight: theme.minTap }}
               maxLength={100}
             />
-            {text ? <IconButton icon="close-circle" label="検索語を消す" onPress={() => { setText(""); setQ(""); }} color="#5A5A66" iconSize={20} size={36} /> : null}
+            {text ? <IconButton icon="close-circle" label="検索語を消す" onPress={() => { setText(""); setQ(""); }} color={theme.muted} iconSize={20} size={36} /> : null}
           </View>
           {filtered ? (
             <View style={{ gap: theme.space(1.5) }}>
@@ -96,15 +96,15 @@ export default function Search() {
               <ChipRow label="尺">
                 {DURATIONS.map((d) => <Chip key={d.value} label={d.label} selected={duration === d.value} onPress={() => toggle(duration, d.value, setDuration)} />)}
               </ChipRow>
-              <Text style={[s.h2, { fontSize: 18, marginTop: theme.space(1) }]} accessibilityRole="header">検索結果</Text>
+              <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">検索結果</Text>
             </View>
           ) : (
             <View style={{ gap: theme.space(1.5), marginTop: theme.space(1) }}>
-              <Text style={[s.h2, { fontSize: 18 }]} accessibilityRole="header">ジャンル・音から探す</Text>
+              <Text style={s.h2} accessibilityRole="header">ジャンル・音から探す</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: theme.space(1.5) }}>
                 {browse.map((b) => <BrowseTile key={b.key} label={b.label} onPress={b.on} />)}
               </View>
-              <Text style={[s.h2, { fontSize: 18, marginTop: theme.space(1) }]} accessibilityRole="header">すべての作品</Text>
+              <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">すべての作品</Text>
             </View>
           )}
         </TabHeader>
@@ -123,18 +123,17 @@ export default function Search() {
   );
 }
 
-/** Colored browse tile (2 columns) with a tilted art chip in the corner. */
+/** Browse tile (2 columns): paper card, a hairline border and the label — no color coding (B 誌面). */
 function BrowseTile({ label, onPress }: { label: string; onPress: () => void }) {
-  const t = artTint(`browse-${label}`);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}で絞り込む`}
       onPress={onPress}
-      style={({ pressed }) => ({ width: "48.4%", height: 96, borderRadius: 8, overflow: "hidden", backgroundColor: t.glow, padding: 12, opacity: pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({ width: "48.4%", minHeight: 64, borderRadius: theme.radius, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
     >
-      <Text style={{ color: theme.text, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>{label}</Text>
-      <Artwork uri={null} size={62} label="" seed={`browse-${label}`} style={{ position: "absolute", right: -10, bottom: -6, transform: [{ rotate: "25deg" }], ...s.shadow }} />
+      <Text style={{ flex: 1, color: theme.text, fontSize: 15 }} numberOfLines={2}>{label}</Text>
+      <Ionicons name="chevron-forward" size={16} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
 }

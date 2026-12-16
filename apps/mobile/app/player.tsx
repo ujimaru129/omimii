@@ -1,19 +1,19 @@
 import { Ionicons } from "@expo/vector-icons";
-import { artTint, chapterIndexAt, formatClock, SLEEP_TIMER_MINUTES, type SleepTimerChoice } from "@mimii/domain";
+import { chapterIndexAt, formatClock, SLEEP_TIMER_MINUTES, type SleepTimerChoice } from "@mimii/domain";
 import Slider from "@react-native-community/slider";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChapterList } from "../src/chapters";
-import { Banner, formatRemaining, IconButton, Sheet, withAlpha } from "../src/components";
+import { Banner, formatRemaining, IconButton, Sheet } from "../src/components";
 import { type RepeatMode, usePlayer } from "../src/player";
 import { theme } from "../src/theme";
 import { Artwork, Button, s, Sub } from "../src/ui";
 
 /**
- * L02 プレイヤー: artwork, title, timeline, ±15 s, previous/next, repeat, sleep timer, queue.
+ * L02 プレイヤー (B 誌面: paper, ink controls, hairline panels): artwork, title, timeline, ±15 s,
+ * previous/next, repeat, sleep timer, queue.
  * "画質ではなく音質": no quality switch in Phase1 (single 256 kbps AAC rendition).
  */
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "off" };
@@ -45,39 +45,32 @@ export default function PlayerScreen() {
         : "タイマー作動中"
     : "スリープタイマー";
 
-  const tint = artTint(p.current.title);
   const chapters = p.current.chapters ?? null;
   const chapterIdx = chapters ? chapterIndexAt(chapters, pos * 1000) : -1;
   const chapter = chapters?.[chapterIdx];
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
-      <LinearGradient
-        pointerEvents="none"
-        colors={[withAlpha(tint.glow, 1), withAlpha(tint.glow, 0.55), theme.bg]}
-        locations={[0, 0.5, 0.95]}
-        style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
-      />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: theme.space(1) }}>
         <IconButton icon="chevron-down" label="プレイヤーを閉じる" onPress={() => router.back()} iconSize={28} />
         <View style={{ alignItems: "center", flex: 1 }}>
-          <Text style={{ color: "rgba(255,255,255,0.75)", fontSize: theme.font.tiny, fontWeight: "700", letterSpacing: 1 }}>
+          <Text style={{ color: theme.sub, fontSize: theme.font.tiny, letterSpacing: 1 }}>
             {p.offline ? "ダウンロード済みを再生中" : "ストリーミング再生中"}
           </Text>
-          <Text style={{ color: theme.text, fontSize: theme.font.small, fontWeight: "700" }} numberOfLines={1}>{p.current.castName}</Text>
+          <Text style={{ color: theme.text, fontSize: theme.font.small }} numberOfLines={1}>{p.current.castName}</Text>
         </View>
         <IconButton icon="stop" label="再生を終了" onPress={() => { p.stop(); router.back(); }} iconSize={22} />
       </View>
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: theme.space(3), paddingTop: theme.space(2), paddingBottom: theme.space(4) + insets.bottom, gap: theme.space(3), alignItems: "stretch" }}>
         <View style={{ alignItems: "center" }}>
-          <Artwork uri={p.current.artworkUrl} size={art} label={`${p.current.title}のジャケット`} seed={p.current.title} style={s.shadow} />
+          <Artwork uri={p.current.artworkUrl} size={art} label={`${p.current.title}のジャケット`} seed={p.current.title} caption={p.current.castName} meta={formatClock(p.durationSec)} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[s.h1, { fontSize: 23 }]} accessibilityRole="header" numberOfLines={2}>{p.current.title}</Text>
-            <Text style={[s.body, { color: "rgba(255,255,255,0.72)" }]} numberOfLines={1}>{p.current.castName}</Text>
-            {chapter ? <Text style={[s.sub, { color: theme.accent, fontWeight: "700" }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{chapter.label}</Text> : null}
+            <Text style={[s.body, { color: theme.sub }]} numberOfLines={1}>{p.current.castName}</Text>
+            {chapter ? <Text style={[s.sub, { color: theme.accent }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{chapter.label}</Text> : null}
           </View>
         </View>
 
@@ -95,7 +88,7 @@ export default function PlayerScreen() {
               setScrub(null);
             }}
             minimumTrackTintColor={theme.text}
-            maximumTrackTintColor="rgba(255,255,255,0.28)"
+            maximumTrackTintColor={theme.border}
             thumbTintColor={theme.text}
             accessibilityLabel="再生位置"
             accessibilityValue={{ min: 0, max: Math.round(dur), now: Math.round(pos), text: `${formatClock(pos)}、全体${formatClock(dur)}` }}
@@ -142,7 +135,7 @@ export default function PlayerScreen() {
             style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: theme.minTap }}
           >
             <Ionicons name="repeat" size={22} color={p.repeat !== "off" ? theme.accent : theme.text} accessibilityElementsHidden importantForAccessibility="no" />
-            <Text style={[s.sub, { color: p.repeat !== "off" ? theme.accent : "rgba(255,255,255,0.8)", fontWeight: "700" }]}>
+            <Text style={[s.sub, { color: p.repeat !== "off" ? theme.accent : theme.sub }]}>
               {p.repeat === "one" ? "1曲リピート" : p.repeat === "all" ? "全曲リピート" : "リピートなし"}
             </Text>
           </Pressable>
@@ -153,20 +146,20 @@ export default function PlayerScreen() {
             style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: theme.minTap }}
           >
             <Ionicons name="timer-outline" size={20} color={p.sleep ? theme.accent : theme.text} accessibilityElementsHidden importantForAccessibility="no" />
-            <Text style={[s.sub, { color: p.sleep ? theme.accent : "rgba(255,255,255,0.8)", fontWeight: "700" }]} numberOfLines={1}>{timerLabel}</Text>
+            <Text style={[s.sub, { color: p.sleep ? theme.accent : theme.sub }]} numberOfLines={1}>{timerLabel}</Text>
           </Pressable>
         </View>
 
         {chapters ? (
-          <View style={{ backgroundColor: "rgba(0,0,0,0.32)", borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
-            <Text style={[s.body, { fontWeight: "700", marginBottom: 4 }]} accessibilityRole="header">チャプター</Text>
+          <View style={{ backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
+            <Text style={[s.body, { marginBottom: 4 }]} accessibilityRole="header">チャプター</Text>
             <ChapterList chapters={chapters} durationMs={p.current.durationMs} current={chapterIdx} onJump={(ms) => p.seekTo(ms / 1000)} />
           </View>
         ) : null}
 
         {p.queue.length > 1 ? (
-          <View style={{ backgroundColor: "rgba(0,0,0,0.32)", borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
-            <Text style={[s.body, { fontWeight: "700", marginBottom: 4 }]} accessibilityRole="header">次に再生</Text>
+          <View style={{ backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radiusLg, padding: theme.space(2), gap: 2 }}>
+            <Text style={[s.body, { marginBottom: 4 }]} accessibilityRole="header">次に再生</Text>
             {p.queue.map((q, i) => (
               <Pressable
                 key={q.trackId}
@@ -181,7 +174,7 @@ export default function PlayerScreen() {
                 ) : (
                   <Text style={[s.sub, { width: 20 }]}>{String(i + 1)}</Text>
                 )}
-                <Text style={[s.body, { flex: 1, fontWeight: "600", color: i === p.index ? theme.accent : theme.text }]} numberOfLines={1}>{q.title}</Text>
+                <Text style={[s.body, { flex: 1, color: i === p.index ? theme.accent : theme.text }]} numberOfLines={1}>{q.title}</Text>
                 <Sub>{formatClock(q.durationMs / 1000)}</Sub>
               </Pressable>
             ))}
@@ -200,4 +193,4 @@ export default function PlayerScreen() {
   );
 }
 
-const timeText = { color: "rgba(255,255,255,0.7)", fontSize: theme.font.tiny, fontVariant: ["tabular-nums" as const] };
+const timeText = { color: theme.sub, fontSize: theme.font.tiny, fontVariant: ["tabular-nums" as const] };

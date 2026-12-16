@@ -36,6 +36,30 @@ export function artTint(seed: string): ArtTint {
 }
 
 /**
+ * Typographic jacket (B 誌面, 2026-12): until approved images exist, a work's placeholder is a quiet
+ * paper-toned square with its title set in type. Four neutral tones only (no purple, no gradients);
+ * the tone is derived from a seed so a work looks the same on every surface.
+ */
+export interface JacketTone {
+  bg: string;
+  /** title */
+  fg: string;
+  /** label, cast, duration */
+  sub: string;
+  /** hairline */
+  rule: string;
+}
+export const JACKET_TONES: readonly JacketTone[] = [
+  { bg: "#E5E0D7", fg: "#24211C", sub: "#5A5348", rule: "#CCC4B7" },
+  { bg: "#DDE2DE", fg: "#1F2622", sub: "#505A54", rule: "#C2CAC4" },
+  { bg: "#EAE2D9", fg: "#2B241E", sub: "#5F5348", rule: "#D3C7BA" },
+  { bg: "#DEE0E4", fg: "#1E2128", sub: "#525760", rule: "#C4C8CF" },
+];
+export function jacketTone(seed: string): JacketTone {
+  return JACKET_TONES[hashSeed(seed) % JACKET_TONES.length] ?? (JACKET_TONES[0] as JacketTone);
+}
+
+/**
  * Legal pages. 利用規約 and 特定商取引法に基づく表記 are full draft texts (legal.ts, ADR-0025).
  * Privacy and contact stay outlines until the operator writes them (docs/operator-setup.md 1);
  * unfilled items must stay visibly marked, never invented.

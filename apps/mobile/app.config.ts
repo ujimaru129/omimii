@@ -14,8 +14,8 @@ const config: ExpoConfig = {
   scheme: "audiopoc",
   version: "0.0.1",
   orientation: "portrait",
-  userInterfaceStyle: "dark",
-  backgroundColor: "#14131C",
+  userInterfaceStyle: "light",
+  backgroundColor: "#F6F4EF",
   ios: {
     bundleIdentifier: bundleId,
     supportsTablet: false,

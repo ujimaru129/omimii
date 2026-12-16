@@ -132,7 +132,7 @@ export default function PhotobookViewer() {
         renderItem={({ item, index: i }) => {
           const label = `${photoPositionLabel(i, total)}：${item.alt}`;
           return (
-            <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
+            <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
               {!item.available ? (
                 <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
               ) : local ? (
@@ -151,7 +151,7 @@ export default function PhotobookViewer() {
       <View style={{ padding: theme.space(2), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <IconButton icon="chevron-back" label="前の写真" onPress={() => go(-1)} disabled={index === 0} iconSize={28} />
-          <Text style={[s.body, { fontWeight: "700", fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{total ? photoPositionLabel(index, total) : "写真はありません"}</Text>
+          <Text style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{total ? photoPositionLabel(index, total) : "写真はありません"}</Text>
           <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= total - 1} iconSize={28} />
         </View>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}

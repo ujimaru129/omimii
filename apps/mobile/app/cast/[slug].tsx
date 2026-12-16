@@ -1,15 +1,14 @@
-import { artTint } from "@mimii/domain";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Share, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { IconButton, Wash } from "../../src/components";
+import { IconButton } from "../../src/components";
 import { config } from "../../src/config";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { theme } from "../../src/theme";
-import { Artwork, Body, Button, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, Eyebrow, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /** C01 キャスト: photo, name, profile, follow, on-sale works (delisted ones are excluded by the API), share URL. */
 export default function CastScreen() {
@@ -48,7 +47,6 @@ export default function CastScreen() {
     }
   }
 
-  const tint = artTint(c.name);
   const headerTop = insets.top + 52;
 
   return (
@@ -59,14 +57,13 @@ export default function CastScreen() {
       keyExtractor={(p) => p.id}
       ListHeaderComponent={
         <View>
-          <Wash glow={tint.glow} height={headerTop + 330} />
-          <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2), gap: theme.space(2), paddingBottom: theme.space(1) }}>
+          <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2.5), gap: theme.space(2), paddingBottom: theme.space(1) }}>
             <View style={{ alignItems: "center" }}>
-              <Artwork uri={c.imageUrl} size={176} label={`${c.name}の写真`} seed={c.name} round style={s.shadow} />
+              <Artwork uri={c.imageUrl} size={152} label={`${c.name}の写真`} seed={c.name} round />
             </View>
             <View style={{ gap: 4 }}>
-              <Text style={[s.sub, { color: "rgba(255,255,255,0.8)", fontWeight: "700" }]}>キャスト</Text>
-              <Text style={[s.display, { fontSize: 36 }]} accessibilityRole="header">{c.name}</Text>
+              <Eyebrow>キャスト</Eyebrow>
+              <Text style={s.display} accessibilityRole="header">{c.name}</Text>
               <Sub>{`販売中の作品 ${c.products.length}件`}</Sub>
             </View>
             <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
@@ -76,19 +73,20 @@ export default function CastScreen() {
                 {...(isFollowing ? { accessibilityHint: "タップで推し登録を解除します" } : {})}
                 busy={busy}
                 onPress={() => void toggleFollow()}
-                style={isFollowing ? { borderColor: theme.accent } : null}
+                style={isFollowing ? { borderColor: theme.text } : null}
               />
               <IconButton icon="share-outline" label="共有" onPress={() => void Share.share({ message: `${c.name} ${url}`, url })} iconSize={24} />
             </View>
             {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
-            {c.bio ? <Body style={{ color: theme.sub, lineHeight: 23 }}>{c.bio}</Body> : null}
-            <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">作品</Text>
+            {c.bio ? <Body style={{ lineHeight: 25 }}>{c.bio}</Body> : null}
+            <View style={[s.rule, { marginTop: theme.space(1) }]} />
+            <Text style={s.h2} accessibilityRole="header">作品</Text>
           </View>
         </View>
       }
       ListEmptyComponent={<StateView empty="販売中の作品はありません。" />}
       renderItem={({ item }) => (
-        <View style={{ paddingHorizontal: theme.space(2) }}>
+        <View style={{ paddingHorizontal: theme.space(2.5) }}>
           <ProductRow item={item} onPress={() => router.push(`/product/${item.id}`)} />
         </View>
       )}

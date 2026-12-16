@@ -121,8 +121,8 @@ export default function Login() {
         {error ? <Text style={{ color: theme.error, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
         <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします。</Sub>
         <View style={{ flexDirection: "row", gap: theme.space(2) }}>
-          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent }]}>利用規約</Text></Pressable>
-          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/privacy")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent }]}>プライバシーポリシー</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>利用規約</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/privacy")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>プライバシーポリシー</Text></Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

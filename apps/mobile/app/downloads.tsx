@@ -37,7 +37,7 @@ export default function Downloads() {
             <Card>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={s.body}>使用中</Text>
-                <Text style={[s.body, { fontWeight: "700" }]}>{formatBytes(downloads.usedBytes + photobooks.usedBytes + bonuses.usedBytes)}</Text>
+                <Text style={s.body}>{formatBytes(downloads.usedBytes + photobooks.usedBytes + bonuses.usedBytes)}</Text>
               </View>
               {downloads.freeBytes != null ? <Sub>{`端末の空き容量 ${formatBytes(downloads.freeBytes)}`}</Sub> : null}
               <Divider />

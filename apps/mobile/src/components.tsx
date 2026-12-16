@@ -1,5 +1,4 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,7 +18,7 @@ export function Icon({ name, size, color }: { name: AnyIcon; size: number; color
 
 /**
  * Round icon button (Ionicons). Always ≥ 48pt hit area and labelled.
- * `primary` = accent disc, `light` = white disc (the big play buttons).
+ * `primary` / `light` = ink disc with a white glyph (the big play buttons).
  */
 export function IconButton(props: {
   icon: AnyIcon;
@@ -48,7 +47,7 @@ export function IconButton(props: {
       style={({ pressed }) => [
         {
           width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
-          backgroundColor: props.primary ? theme.accent : props.light ? theme.text : "transparent",
+          backgroundColor: filled ? theme.accent : "transparent",
           opacity: props.disabled ? 0.35 : pressed ? 0.65 : 1,
           transform: [{ scale: pressed && filled ? 0.96 : 1 }],
         },
@@ -57,18 +56,6 @@ export function IconButton(props: {
     >
       <Icon name={props.icon} size={props.iconSize ?? Math.round(size * (filled ? 0.46 : 0.5))} color={color} />
     </Pressable>
-  );
-}
-
-/** Color wash from the artwork tint down to the background (product / cast / player headers). */
-export function Wash({ glow, height, strength = 1 }: { glow: string; height: number; strength?: number }) {
-  return (
-    <LinearGradient
-      pointerEvents="none"
-      colors={[withAlpha(glow, 0.95 * strength), withAlpha(glow, 0.45 * strength), theme.bg]}
-      locations={[0, 0.55, 1]}
-      style={{ position: "absolute", left: 0, right: 0, top: 0, height }}
-    />
   );
 }
 
@@ -108,9 +95,9 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)" }} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(31,29,36,0.4)" }} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
       <View
-        style={{ backgroundColor: theme.elevated, borderTopLeftRadius: 16, borderTopRightRadius: 24, padding: theme.space(2), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
+        style={{ backgroundColor: theme.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: theme.space(2), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
         accessibilityViewIsModal
       >
         <View style={{ alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: theme.border, marginBottom: theme.space(1) }} />
@@ -127,7 +114,7 @@ export function Row(props: { label: string; detail?: string; icon?: IconName; on
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 56, gap: theme.space(1.5), opacity: props.disabled ? 0.45 : 1 }}>
       {props.icon ? <Ionicons name={props.icon} size={22} color={props.danger ? theme.error : theme.sub} accessibilityElementsHidden importantForAccessibility="no" /> : null}
       <View style={{ flex: 1 }}>
-        <Text style={[s.body, { fontWeight: "600" }, props.danger ? { color: theme.error } : null]}>{props.label}</Text>
+        <Text style={[s.body, props.danger ? { color: theme.error } : null]}>{props.label}</Text>
         {props.detail ? <Text style={s.sub}>{props.detail}</Text> : null}
       </View>
       {props.trailing ?? (props.onPress ? <Ionicons name="chevron-forward" size={18} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" /> : null)}

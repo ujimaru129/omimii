@@ -58,12 +58,12 @@ export default function Me() {
       <TabHeader title="マイページ" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: signedIn ? theme.accent : theme.elevated, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants">
-          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontSize: 26, fontWeight: "700" }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
+          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontSize: 26 }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           {!ready ? <Sub>確認中…</Sub> : signedIn ? (
             <>
-              <Text style={[s.body, { fontWeight: "700", fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
+              <Text style={[s.body, { fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
               <Sub>ログイン中</Sub>
             </>
           ) : (

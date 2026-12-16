@@ -84,7 +84,7 @@ export default function Legal() {
         <Card>
           {k.rows.map((r) => (
             <View key={r.label} style={{ gap: 2, paddingVertical: 6, borderTopWidth: r === k.rows[0] ? 0 : 1, borderTopColor: theme.border }}>
-              <Text style={[s.sub, { fontWeight: "500" }]}>{r.label}</Text>
+              <Text style={s.sub}>{r.label}</Text>
               <Marked text={r.value} />
             </View>
           ))}
