@@ -310,3 +310,28 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
 .file-list .n { color: var(--sub); font-variant-numeric: tabular-nums; text-align: right; }
 .file-list .t { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .files details summary { cursor: pointer; padding: 6px 0; color: var(--sub); }
+
+/* ---------------------------------------------------------------- shop (ADR-0031) */
+.prize-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.prize-table th, .prize-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--surface-2); vertical-align: middle; }
+.prize-table thead th { color: var(--sub); font-size: 12px; }
+.prize-table tbody th { white-space: nowrap; }
+.prize-table td:nth-child(3), .prize-table td:nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prize-table tr[aria-disabled="true"] { opacity: .45; }
+.prize-cell { display: flex; gap: 10px; align-items: center; }
+.prize-cell img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; flex: none; }
+.qty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 14px; }
+.qty select { min-height: 40px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); color: var(--text); border: 1px solid rgba(255,255,255,.2); font: inherit; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.check input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.draws { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.draws li { display: flex; gap: 12px; align-items: center; background: var(--surface-2); border-radius: 10px; padding: 10px; }
+.draws li img, .draw-ph { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: var(--surface); }
+.draws li > span { display: grid; gap: 2px; }
+.draws .rank { font-size: 18px; }
+.draws li.revoked { opacity: .5; }
+.order-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.order-list a { display: grid; gap: 4px; padding: 14px 16px; border-radius: 10px; background: var(--surface); }
+.order-list a:hover { background: var(--surface-2); text-decoration: none; }
+.prize-wrap { overflow-x: auto; }
+@media (max-width: 640px) { .prize-cell img { display: none; } }

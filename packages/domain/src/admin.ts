@@ -85,6 +85,7 @@ export const AdminPlaybackUnblock = z.object({ note: z.string().trim().min(3).ma
 export const IMAGE_MAX_BYTES = 5 * 1024 ** 2;
 /** prize / shop_item: goods and lottery images (ADR-0031). */
 export const ImageTarget = z.enum(["cast", "track", "shop_item", "prize"]);
+export type ImageTarget = z.infer<typeof ImageTarget>;
 export const AdminImageUpload = z.object({
   target: ImageTarget,
   id: z.uuid(),

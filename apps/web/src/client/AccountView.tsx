@@ -3,7 +3,7 @@ import { useState } from "react";
 import { signOut, useAuth } from "./auth";
 
 /** Minimal account page. 退会 is done in the app (re-authentication flow, T26). */
-export function AccountView() {
+export function AccountView({ shop = false }: { shop?: boolean }) {
   const { ready, signedIn, email } = useAuth();
   const [busy, setBusy] = useState(false);
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
@@ -21,6 +21,7 @@ export function AccountView() {
       <h1 style={{ fontSize: 32 }}>アカウント</h1>
       <dl className="kv"><dt>メールアドレス</dt><dd>{email}</dd></dl>
       <a className="btn" href="/library">ライブラリ</a>
+      {shop ? <a className="btn ghost" href="/shop/orders">ショップのご注文</a> : null}
       <button
         className="btn ghost"
         type="button"

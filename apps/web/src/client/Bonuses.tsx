@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 
+/** Fetches the list again (fresh tickets); used by players and wallpapers when a ticket expired. */
+export type Refresh = () => Promise<{ items: BonusItem[] } | null>;
+
 /** Tickets are renewed this long before they expire (the list is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
 
@@ -89,7 +92,7 @@ export function BonusViewer({ id }: { id: string }) {
   );
 }
 
-function Bonus({ b, refresh }: { b: BonusItem; refresh: () => Promise<BonusListResponse | null> }) {
+export function Bonus({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
   const head = (
     <div className="bonus-head">
       <span className="chip">{BONUS_KIND_LABEL[b.kind]}</span>
@@ -108,7 +111,7 @@ function Bonus({ b, refresh }: { b: BonusItem; refresh: () => Promise<BonusListR
 }
 
 /** The marked copy, fetched with the ticket in a header and shown as a blob: URL; revoked on unmount. */
-function Wallpaper({ b, refresh }: { b: BonusItem; refresh: () => Promise<BonusListResponse | null> }) {
+function Wallpaper({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   // A refused ticket (expired, or access ended) fetches the list again and retries, at most twice.
@@ -154,7 +157,7 @@ function Wallpaper({ b, refresh }: { b: BonusItem; refresh: () => Promise<BonusL
  * Voice / video. When the ticket expires mid-play (the media server answers 403), the list is
  * fetched again and playback resumes at the same point.
  */
-function Player({ b, refresh }: { b: BonusItem; refresh: () => Promise<BonusListResponse | null> }) {
+function Player({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
   const el = useRef<HTMLMediaElement | null>(null);
   const [src, setSrc] = useState(b.media?.url ?? null);
   const resumeAt = useRef<number | null>(null);

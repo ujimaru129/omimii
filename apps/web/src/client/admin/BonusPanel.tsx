@@ -226,6 +226,16 @@ function BonusRow({ b, index, total, refresh, onMove }: { b: AdminBonus; index: 
           )}
         </form>
 
+        {canEdit && !b.released ? (
+          <label className="toggle">
+            <input
+              type="checkbox" checked={b.lotteryOnly} disabled={busy != null}
+              onChange={(e) => void post("lottery", `bonuses/${b.id}/lottery-only`, { lotteryOnly: e.target.checked },
+                e.target.checked ? "くじ専用にしました（購入特典としては配りません）" : "購入特典に戻しました")}
+            />
+            くじ専用（購入者全員には配らず、デジタル特典くじの賞にだけ使う）
+          </label>
+        ) : b.lotteryOnly ? <Status s="review" label="くじ専用" /> : null}
         <div className="btn-row">
           {onMove ? (
             <>

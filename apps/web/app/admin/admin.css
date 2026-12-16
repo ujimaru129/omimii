@@ -226,3 +226,6 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm .photo-alt { display: grid; gap: 4px; font-size: 13px; }
 .adm .photo-alt .input { flex: 1 1 220px; }
 @media (max-width: 640px) { .adm .photos > li { grid-template-columns: 1fr; } }
+
+/* Shop (ADR-0031) */
+.adm address.ship-to { font-style: normal; font-size: 14px; line-height: 1.6; background: var(--surface); border-radius: 8px; padding: 10px 12px; }

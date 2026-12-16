@@ -1,11 +1,15 @@
 "use client";
+import type { ImageTarget } from "@mimii/domain";
 import { useRef, useState } from "react";
 import { putSigned } from "./upload";
 import { adm, Status, useAction, useToast } from "./ui";
 
 /** Upload → server checks the file signature → a reviewer approves before it is shown anywhere. */
-export function ImageField({ target, id, url, approved, round, onChanged }: {
-  target: "cast" | "track";
+const LABEL: Record<ImageTarget, string> = { cast: "キャスト画像", track: "ジャケット画像", shop_item: "商品画像", prize: "賞の画像" };
+
+export function ImageField({ target, id, url, approved, round, label: labelOverride, onChanged }: {
+  target: ImageTarget;
+  label?: string;
   id: string;
   url: string | null;
   approved: boolean;
@@ -16,7 +20,7 @@ export function ImageField({ target, id, url, approved, round, onChanged }: {
   const { busy, run } = useAction(toast);
   const input = useRef<HTMLInputElement>(null);
   const [pct, setPct] = useState<number | null>(null);
-  const label = target === "cast" ? "キャスト画像" : "ジャケット画像";
+  const label = labelOverride ?? LABEL[target];
 
   const upload = (file: File) =>
     run("upload", async () => {

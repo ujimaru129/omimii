@@ -1,4 +1,4 @@
-import { brandFromEnv } from "@mimii/domain";
+import { brandFromEnv, featureFlagsFromEnv } from "@mimii/domain";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../src/client/auth";
@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <span className="brand-mark" aria-hidden="true" />
               {brand.name}
             </a>
-            <HeaderNav />
+            <HeaderNav shop={featureFlagsFromEnv(process.env).shopGoods || featureFlagsFromEnv(process.env).shopLottery} />
           </header>
           <div id="main">{children}</div>
           <footer className="site">
