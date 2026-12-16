@@ -81,7 +81,7 @@ const config: ExpoConfig = {
     ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
     brandName: brand,
     brandNameKana: process.env.BRAND_NAME_KANA ?? "メミミ",
-    tagline: process.env.BRAND_TAGLINE ?? "好きな声と、好きな時間を。",
+    tagline: process.env.BRAND_TAGLINE ?? "見るたび、聴くたび、好きになる。",
     // 利用規約・特商法の事業者の情報 (ADR-0025). Public facts, not secrets; unset = 運営者確認待ち.
     legal: Object.fromEntries(
       ["LEGAL_SELLER", "LEGAL_MANAGER", "LEGAL_ADDRESS", "LEGAL_PHONE", "LEGAL_PHONE_HOURS", "LEGAL_EMAIL",

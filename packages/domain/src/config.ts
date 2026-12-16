@@ -15,7 +15,7 @@ export interface Brand {
 const DEFAULT_BRAND: Brand = {
   name: "memimi",
   nameKana: "メミミ",
-  tagline: "好きな声と、好きな時間を。",
+  tagline: "見るたび、聴くたび、好きになる。",
   skuPrefix: "jp.example.audio",
 };
 

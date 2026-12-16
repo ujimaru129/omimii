@@ -696,3 +696,4 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 運営者の選択：「memimi の方向で進める」（目＋耳。写真集とボイスの両方を表す）。候補の比較は open-questions B1 メモ。
 - 既定のブランド名（`packages/domain/src/config.ts`、`apps/mobile/app.config.ts`、`.env.example`）と README・CLAUDE.md・運営者の手順を変更。ブランド名は設定なので DB・SKU・コードの変更はない。内部コードネーム `@mimii/*` とリポジトリ名はそのまま。
 - 未確認：商標（J-PlatPat の称呼検索・出願は弁理士に依頼）、ドメイン、SNS、ストアの同名アプリ（operator-setup §1）
+- キャッチコピーを「見るたび、聴くたび、好きになる。」に変更（運営者の選択。旧「好きな声と、好きな時間を。」）。`BRAND_TAGLINE` の初期値。
