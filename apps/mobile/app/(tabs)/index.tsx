@@ -2,8 +2,11 @@ import { type CastSummary, type CatalogItem, formatClock, type LibraryItem, type
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+// The mark is an image asset (like the app icon); the name next to it comes from configuration.
+import MARK from "../../assets/brand/mark.png";
+import WORDMARK from "../../assets/brand/wordmark.png";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { ProgressBar } from "../../src/components";
@@ -13,7 +16,7 @@ import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Chip, ProductRow, ProductTile, s, StateView, Sub } from "../../src/ui";
 
 /**
- * H01 ホーム: 時間帯のあいさつ / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / 写真集 / キャスト.
+ * H01 ホーム: ロゴとキャッチコピー / 種類チップ / 続きから聴く（ログイン時） / 新着 / 10分 / セット / 睡眠 / 写真集 / キャスト.
  * 写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them (FEATURE_PHOTOBOOK_VIEWER).
  * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
@@ -24,14 +27,6 @@ const FILTERS: { value: HomeKind | null; label: string }[] = [
   { value: "story", label: "セット" },
   { value: "sleep", label: "睡眠" },
 ];
-
-function greeting(d = new Date()): string {
-  const h = d.getHours();
-  if (h < 4) return "こんばんは";
-  if (h < 11) return "おはようございます";
-  if (h < 18) return "こんにちは";
-  return "こんばんは";
-}
 
 export default function Home() {
   const insets = useSafeAreaInsets();
@@ -50,6 +45,7 @@ export default function Home() {
     return { latest: latest.items, short: short.items, story: story.items, sleep: sleep.items, photobooks, casts: casts.items };
   }, []);
   const brand = String(Constants.expoConfig?.extra?.brandName ?? "");
+  const brandKana = String(Constants.expoConfig?.extra?.brandNameKana ?? "");
   const tagline = String(Constants.expoConfig?.extra?.tagline ?? "");
   const d = data.data;
   const nothing = d && !d.latest.length && !d.casts.length;
@@ -62,10 +58,21 @@ export default function Home() {
       refreshControl={<RefreshControl refreshing={data.loading && Boolean(d)} onRefresh={data.reload} tintColor={theme.accent} />}
     >
       <View style={{ paddingHorizontal: theme.space(2), gap: theme.space(1.5) }}>
-        <View style={{ gap: 2 }}>
-          <Text style={[s.sub, { fontWeight: "700", color: theme.accent, letterSpacing: 0.5 }]}>{brand}</Text>
-          <Text style={s.h1} accessibilityRole="header">{greeting()}</Text>
-          {tagline ? <Sub>{tagline}</Sub> : null}
+        <View style={{ gap: theme.space(1) }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.25) }}>
+            <Image source={MARK} style={{ width: 36, height: 36, borderRadius: 9 }} accessible={false} accessibilityIgnoresInvertColors />
+            {/* Wordmark artwork (312×84 @3x); the brand name itself still comes from config for screen readers. */}
+            <Image
+              source={WORDMARK}
+              style={{ width: 104, height: 28 }}
+              resizeMode="contain"
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
+              accessibilityIgnoresInvertColors
+            />
+          </View>
+          {tagline ? <Sub numberOfLines={1}>{tagline}</Sub> : null}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityRole="radiogroup" accessibilityLabel="種類">
           {FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />)}
