@@ -80,6 +80,7 @@ import {
 import type pg from "pg";
 import { z } from "zod";
 import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./auth";
+import { shopAdminRoutes } from "./admin-shop";
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
 import { handle, json, readJson } from "./http";
@@ -112,6 +113,8 @@ export interface AdminDeps {
   bonusEnabled?: boolean;
   /** FEATURE_FILE_DOWNLOAD (ADR-0023): shown in the CMS; the setting can be prepared while off. */
   fileDownloadEnabled?: boolean;
+  /** FEATURE_SHOP_GOODS or FEATURE_SHOP_LOTTERY (ADR-0031): shown in the CMS; items can be prepared while off. */
+  shopEnabled?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -410,7 +413,7 @@ async function loadAdminBonuses(deps: AdminDeps, productId: string, viewer: stri
       state: b.state, width: b.width, height: b.height, durationMs: b.duration_ms,
       masterBytes: Number(b.master_bytes), mediaBytes: b.media_bytes == null ? null : Number(b.media_bytes),
       uploadedByMe: b.uploaded_by === viewer, approved: b.approved, reviewedAt: iso(b.reviewed_at), reviewNote: b.review_note,
-      released: b.released_at !== null, blocked: b.blocked, blockedReason: b.blocked_reason,
+      released: b.released_at !== null, blocked: b.blocked, blockedReason: b.blocked_reason, lotteryOnly: b.lottery_only === true,
       mediaUrl: await signed(b.media_key), thumbUrl: await signed(b.thumb_key),
       lastError: b.state === "failed" ? (b.last_error ?? null) : null,
     }))),
@@ -440,6 +443,14 @@ async function loadAdminFileDownload(deps: AdminDeps, productId: string, viewer:
     downloads30d: n,
   };
 }
+
+/** Where each image target keeps its URL and review flag (fixed identifiers, never from input). */
+const IMAGE_TABLES = {
+  cast: { table: "casts", url: "image_url", approved: "image_approved" },
+  track: { table: "tracks", url: "artwork_url", approved: "artwork_approved" },
+  shop_item: { table: "shop_items", url: "image_url", approved: "image_approved" },
+  prize: { table: "lottery_prizes", url: "image_url", approved: "image_approved" },
+} as const;
 
 // ------------------------------------------------------------------------------------- router
 type Route = { method: string; pattern: string[]; run: (req: Request, p: Record<string, string>) => Promise<Response> };
@@ -1468,8 +1479,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
       method: "POST", pattern: ["images", "upload"], run: async (req) => {
         const user = await staff(deps, req, E, "image.upload_begin");
         const b = await readJson(req, AdminImageUpload);
-        const table = b.target === "cast" ? "casts" : "tracks";
-        const exists = await db.query(`select 1 from public.${table} where id = $1`, [b.id]);
+        const exists = await db.query(`select 1 from public.${IMAGE_TABLES[b.target].table} where id = $1`, [b.id]);
         if (!exists.rows[0]) throw new AppError("not_found", b.target);
         const key = `artwork/${b.target}s/${b.id}/${randomUUID()}.${IMAGE_EXT[b.contentType]}`;
         const upload = await deps.store.presignPut("public", key, { bytes: b.bytes, contentType: b.contentType, expiresInSeconds: IMAGE_UPLOAD_TTL });
@@ -1494,10 +1504,8 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         }
         const url = `${deps.publicBaseUrl}/${b.key}`;
         await withTx(db, async (c) => {
-          const sql = b.target === "cast"
-            ? "update public.casts set image_url = $2, image_approved = false, updated_at = now() where id = $1"
-            : "update public.tracks set artwork_url = $2, artwork_approved = false, updated_at = now() where id = $1";
-          const r = await c.query(sql, [b.id, url]);
+          const t = IMAGE_TABLES[b.target];
+          const r = await c.query(`update public.${t.table} set ${t.url} = $2, ${t.approved} = false, updated_at = now() where id = $1`, [b.id, url]);
           if (r.rowCount === 0) throw new AppError("not_found", b.target);
           await audit(c, user.id, "image.upload_complete", b.id, { target: b.target, key: b.key });
         });
@@ -1509,16 +1517,16 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, E, "image.review");
         const b = await readJson(req, AdminImageReview);
         await withTx(db, async (c) => {
-          const sql = b.target === "cast"
-            ? "update public.casts set image_approved = $2, updated_at = now() where id = $1 and image_url is not null"
-            : "update public.tracks set artwork_approved = $2, updated_at = now() where id = $1 and artwork_url is not null";
-          const r = await c.query(sql, [b.id, b.approved]);
+          const t = IMAGE_TABLES[b.target];
+          const r = await c.query(`update public.${t.table} set ${t.approved} = $2, updated_at = now() where id = $1 and ${t.url} is not null`, [b.id, b.approved]);
           if (r.rowCount === 0) throw new AppError("not_found", "image");
           await audit(c, user.id, "image.review", b.id, b);
         });
         return json({ ok: true });
       },
     },
+    // --------------------------------------------------------------- goods / lotteries (ADR-0031)
+    ...shopAdminRoutes(deps, (req, roles, action) => staff(deps, req, roles, action)),
   ];
 
   return async (req, path) => {

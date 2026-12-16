@@ -1,5 +1,22 @@
+import type { ShopShipping } from "@mimii/domain";
 import Stripe from "stripe";
 import { AppError } from "../errors";
+
+/** A shop (goods / lottery) checkout: amounts come from our database, never from the client. */
+export interface ShopCheckoutInput {
+  shopOrderId: string;
+  userId: string;
+  title: string;
+  unitAmountJpy: number;
+  quantity: number;
+  shippingJpy: number;
+  /** Goods and physical lotteries: Stripe collects a Japanese address and a phone number. */
+  collectShipping: boolean;
+  successUrl: string;
+  cancelUrl: string;
+  idempotencyKey: string;
+  expiresAt: Date;
+}
 
 /** Narrow interface over Stripe so business logic is testable without network access. */
 export interface StripeGateway {
@@ -14,6 +31,7 @@ export interface StripeGateway {
     cancelUrl: string;
     idempotencyKey: string;
   }): Promise<{ id: string; url: string }>;
+  createShopCheckoutSession(input: ShopCheckoutInput): Promise<{ id: string; url: string }>;
 }
 
 export interface VerifiedCheckoutSession {
@@ -22,6 +40,9 @@ export interface VerifiedCheckoutSession {
   paymentStatus: string;
   status: string | null;
   orderId: string | null;          // metadata.order_id, set by our server
+  shopOrderId: string | null;      // metadata.shop_order_id (goods / lottery), set by our server
+  /** Collected by Checkout for goods and physical lotteries. */
+  shipping: ShopShipping | null;
   userId: string | null;           // client_reference_id, set by our server
   amountTotal: number | null;
   currency: string | null;
@@ -48,6 +69,8 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
         paymentStatus: s.payment_status,
         status: s.status,
         orderId: s.metadata?.order_id ?? null,
+        shopOrderId: s.metadata?.shop_order_id ?? null,
+        shipping: shippingOf(s),
         userId: s.client_reference_id,
         amountTotal: s.amount_total,
         currency: s.currency,
@@ -72,13 +95,62 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
       if (!s.url) throw new AppError("unavailable", "stripe returned no checkout url");
       return { id: s.id, url: s.url };
     },
+    async createShopCheckoutSession(input) {
+      const s = await stripe.checkout.sessions.create(
+        {
+          mode: "payment",
+          line_items: [{
+            price_data: { currency: "jpy", unit_amount: input.unitAmountJpy, product_data: { name: input.title } },
+            quantity: input.quantity,
+          }],
+          ...(input.collectShipping
+            ? {
+                shipping_address_collection: { allowed_countries: ["JP"] },
+                phone_number_collection: { enabled: true },
+                shipping_options: [{
+                  shipping_rate_data: {
+                    type: "fixed_amount",
+                    display_name: "送料",
+                    fixed_amount: { amount: input.shippingJpy, currency: "jpy" },
+                  },
+                }],
+              }
+            : {}),
+          client_reference_id: input.userId,
+          metadata: { shop_order_id: input.shopOrderId },
+          payment_intent_data: { metadata: { shop_order_id: input.shopOrderId } },
+          expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+          success_url: input.successUrl,
+          cancel_url: input.cancelUrl,
+          locale: "ja",
+        },
+        { idempotencyKey: `shopcheckout:${input.shopOrderId}:${input.idempotencyKey}` },
+      );
+      if (!s.url) throw new AppError("unavailable", "stripe returned no checkout url");
+      return { id: s.id, url: s.url };
+    },
+  };
+}
+
+function shippingOf(s: Stripe.Checkout.Session): ShopShipping | null {
+  const d = s.collected_information?.shipping_details;
+  if (!d) return null;
+  const a = d.address;
+  return {
+    name: d.name ?? "",
+    postalCode: a.postal_code ?? "",
+    state: a.state ?? "",
+    city: a.city ?? "",
+    line1: a.line1 ?? "",
+    line2: a.line2 ?? "",
+    phone: s.customer_details?.phone ?? "",
   };
 }
 
 export type StripeAction =
   | { kind: "session_paid"; sessionId: string }
-  | { kind: "session_pending"; sessionId: string; orderId: string | null }
-  | { kind: "session_closed"; orderId: string | null; state: "failed" | "canceled" }
+  | { kind: "session_pending"; sessionId: string; orderId: string | null; shopOrderId: string | null }
+  | { kind: "session_closed"; orderId: string | null; shopOrderId: string | null; state: "failed" | "canceled" }
   | { kind: "refund"; paymentIntentId: string; full: boolean }
   | { kind: "dispute_lost"; paymentIntentId: string }
   | { kind: "ignore"; reason: string };
@@ -88,14 +160,14 @@ export function classifyStripeEvent(ev: Stripe.Event): StripeAction {
     case "checkout.session.completed": {
       const s = ev.data.object;
       if (s.payment_status === "paid") return { kind: "session_paid", sessionId: s.id };
-      return { kind: "session_pending", sessionId: s.id, orderId: s.metadata?.order_id ?? null };
+      return { kind: "session_pending", sessionId: s.id, orderId: s.metadata?.order_id ?? null, shopOrderId: s.metadata?.shop_order_id ?? null };
     }
     case "checkout.session.async_payment_succeeded":
       return { kind: "session_paid", sessionId: ev.data.object.id };
     case "checkout.session.async_payment_failed":
-      return { kind: "session_closed", orderId: ev.data.object.metadata?.order_id ?? null, state: "failed" };
+      return { kind: "session_closed", ...sessionIds(ev.data.object), state: "failed" };
     case "checkout.session.expired":
-      return { kind: "session_closed", orderId: ev.data.object.metadata?.order_id ?? null, state: "canceled" };
+      return { kind: "session_closed", ...sessionIds(ev.data.object), state: "canceled" };
     case "charge.refunded": {
       const c = ev.data.object;
       const pi = typeof c.payment_intent === "string" ? c.payment_intent : c.payment_intent?.id;
@@ -111,4 +183,8 @@ export function classifyStripeEvent(ev: Stripe.Event): StripeAction {
     default:
       return { kind: "ignore", reason: `event ${ev.type} not used` };
   }
+}
+
+function sessionIds(s: Stripe.Checkout.Session): { orderId: string | null; shopOrderId: string | null } {
+  return { orderId: s.metadata?.order_id ?? null, shopOrderId: s.metadata?.shop_order_id ?? null };
 }

@@ -1,0 +1,561 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, revenueCatWebhook,
+  shopCheckout, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
+} from "../src/index";
+import { createFileStore } from "../src/storage";
+import { db, makeDeps, newUser, post, rcEvent, tokenFor } from "./helpers";
+
+// Goods and box lotteries (ADR-0031). Synthetic data only; no real people, goods or voices.
+
+const ON = { shopGoodsEnabled: true, shopLotteryEnabled: true, shopLotteryInAppEnabled: true, bonusEnabled: true };
+const AUTH_RC = { authorization: "Bearer test-webhook-secret" };
+const SHIP = { name: "テスト 太郎", postalCode: "100-0001", state: "東京都", city: "千代田区", line1: "テスト1-2-3", line2: "", phone: "0000000000" };
+
+async function staffUser(role: string) {
+  const u = await newUser();
+  await db.query("insert into staff_roles(user_id, role) values ($1,$2)", [u, role]);
+  return u;
+}
+const EDITOR = await staffUser("editor");
+const ADMIN = await staffUser("admin");
+const SUPPORT = await staffUser("support");
+
+const CAST = randomUUID();
+await db.query("insert into casts(id, slug, name, image_approved, published) values ($1, $2, 'ショップテスト用キャスト', true, true)", [CAST, `shop-cast-${CAST.slice(0, 8)}`]);
+
+const slug = (p: string) => `${p}-${randomUUID().slice(0, 8)}`;
+const IMG = "https://public.test/artwork/shop_items/x/0.jpg";
+
+async function goods(stock: number, price = 2000, shipping = 800): Promise<string> {
+  const id = (await db.query<{ id: string }>(
+    "select public.admin_save_shop_item($1,null,$2,'goods',null,'テスト用アクリルスタンド','説明','',$3,null,$4,$5,5,'2月下旬より順次発送',null,null) as id",
+    [EDITOR, slug("goods"), CAST, price, shipping],
+  )).rows[0]!.id;
+  await db.query("update shop_items set image_url = $2, image_approved = true where id = $1", [id, IMG]);
+  await db.query("select public.admin_adjust_shop_stock($1,$2,$3,'初回入荷')", [EDITOR, id, stock]);
+  await db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, id]);
+  return id;
+}
+
+async function lottery(prizes: { rank: string; qty: number; bonus?: string }[], mode: "physical" | "digital" = "physical", product: string | null = null): Promise<string> {
+  const id = (await db.query<{ id: string }>(
+    "select public.admin_save_shop_item($1,null,$2,'lottery',$3,'テストくじ','説明','ハズレなし。残りの数がそのまま確率です。',$4,$5,700,$6,10,'',null,null) as id",
+    [EDITOR, slug("kuji"), mode, CAST, product, mode === "digital" ? 0 : 600],
+  )).rows[0]!.id;
+  await db.query("update shop_items set image_url = $2, image_approved = true where id = $1", [id, IMG]);
+  let pos = 1;
+  for (const p of prizes) {
+    await db.query("select public.admin_save_lottery_prize($1,null,$2,$3,$4,$5,'',$6,$7)", [EDITOR, id, pos, p.rank, `${p.rank}のテスト景品`, p.qty, p.bonus ?? null]);
+    pos++;
+  }
+  await db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, id]);
+  return id;
+}
+
+/** A reviewed, ready lottery-only bonus item (voice) of a fresh product. */
+async function digitalPrizeProduct(): Promise<{ product: string; bonus: string }> {
+  const product = randomUUID();
+  await db.query("insert into products(id, slug, title, cast_id, kind, price_jpy, status) values ($1,$2,'くじ景品テスト',$3,'story',1200,'draft')", [product, slug("kp"), CAST]);
+  const bonus = randomUUID();
+  await db.query(
+    `insert into bonus_items(id, product_id, kind, position, title, description, rights_ref, master_key, master_bytes, master_sha256, state,
+                             media_key, media_bytes, duration_ms, uploaded_by, approved, reviewed_by, reviewed_at, lottery_only)
+     values ($1,$2,'audio',1,'景品ボイス','テスト用の合成音声','TEST-ONLY',$3,1000,$4,'ready',$5,500,60000,$6,true,$7,now(),true)`,
+    [bonus, product, `bonus-masters/${product}/${bonus}.wav`, "a".repeat(64), `bonuses/${product}/${bonus}/a.m4a`, EDITOR, ADMIN],
+  );
+  return { product, bonus };
+}
+
+async function bearer(u: string) {
+  return { authorization: `Bearer ${await tokenFor(u)}` };
+}
+
+function ctxOn(over = {}) {
+  const ctx = makeDeps({ ...ON, ...over });
+  return ctx;
+}
+
+async function checkout(ctx: ReturnType<typeof makeDeps>, user: string, itemId: string, quantity = 1, key = `idem-${randomUUID()}`, query = "") {
+  const res = await shopCheckout(ctx.deps)(post(`/v1/shop/checkout${query}`, { itemId, quantity, idempotencyKey: key }, await bearer(user)));
+  return { status: res.status, body: await res.json() };
+}
+
+/** The buyer pays at Stripe; the webhook arrives and the inbox processes it. */
+async function pay(ctx: ReturnType<typeof makeDeps>, user: string, orderId: string, opts: { amount?: number; shipping?: typeof SHIP | null; eventId?: string } = {}) {
+  const s = [...ctx.stripe.sessions.values()].find((x) => x.shopOrderId === orderId)!;
+  const pi = s.paymentIntentId ?? `pi_${randomUUID()}`;
+  const amount = opts.amount ?? Number((await db.query("select amount_minor from shop_orders where id = $1", [orderId])).rows[0].amount_minor);
+  ctx.stripe.sessions.set(s.id, { ...s, paymentStatus: "paid", status: "complete", userId: user, amountTotal: amount, paymentIntentId: pi, shipping: opts.shipping === undefined ? SHIP : opts.shipping });
+  const ev = { id: opts.eventId ?? `evt_${randomUUID()}`, type: "checkout.session.completed", livemode: false, created: 1, data: { object: { id: s.id, payment_status: "paid", metadata: { shop_order_id: orderId } } } };
+  const res = await stripeWebhook(ctx.deps)(post("/x", ev, { "stripe-signature": "valid" }));
+  await drainBillingInbox(ctx.deps);
+  return { pi, sessionId: s.id, duplicate: (await res.json()).duplicate as boolean };
+}
+
+async function stripeEvent(ctx: ReturnType<typeof makeDeps>, type: string, object: Record<string, unknown>, id = `evt_${randomUUID()}`) {
+  await stripeWebhook(ctx.deps)(post("/x", { id, type, livemode: false, created: 1, data: { object } }, { "stripe-signature": "valid" }));
+  await drainBillingInbox(ctx.deps);
+}
+
+const order = async (id: string) => (await db.query("select * from shop_orders where id = $1", [id])).rows[0];
+const stockLeft = async (item: string) => (await db.query<{ n: number }>("select stock_left as n from shop_items where id = $1", [item])).rows[0]!.n;
+
+describe("shop: flags", () => {
+  it("answers 404 feature_disabled while both shop flags are off", async () => {
+    const ctx = makeDeps();
+    const u = await newUser();
+    const list = await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"));
+    expect(list.status).toBe(404);
+    expect((await list.json()).error.reason).toBe("feature_disabled");
+    const item = await goods(1);
+    const r = await checkout(ctx, u, item);
+    expect(r.status).toBe(404);
+    expect(await stockLeft(item)).toBe(1);
+  });
+
+  it("goods only: lotteries are neither listed nor sold", async () => {
+    const ctx = ctxOn({ shopLotteryEnabled: false });
+    const kuji = await lottery([{ rank: "A賞", qty: 2 }]);
+    const items = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"))).json()).items as { id: string }[];
+    expect(items.some((i) => i.id === kuji)).toBe(false);
+    const r = await checkout(ctx, await newUser(), kuji);
+    expect(r.status).toBe(409);
+    expect(r.body.error.reason).toBe("not_for_sale");
+  });
+
+  it("app: lotteries stay hidden until FEATURE_SHOP_LOTTERY_IN_APP", async () => {
+    const ctx = ctxOn({ shopLotteryInAppEnabled: false });
+    const kuji = await lottery([{ rank: "A賞", qty: 2 }]);
+    const app = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items?client=app&platform=ios"))).json()).items as { id: string }[];
+    const web = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"))).json()).items as { id: string }[];
+    expect(app.some((i) => i.id === kuji)).toBe(false);
+    expect(web.some((i) => i.id === kuji)).toBe(true);
+  });
+});
+
+describe("shop: goods with Stripe", () => {
+  it("prices come from the server; paying commits the reserved stock and keeps the address", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(5, 2000, 800);
+    const r = await checkout(ctx, u, item, 2);
+    expect(r.status).toBe(200);
+    expect(await stockLeft(item)).toBe(3); // held while the buyer pays
+    const input = ctx.stripe.shopCreated.at(-1)!;
+    expect(input).toMatchObject({ unitAmountJpy: 2000, quantity: 2, shippingJpy: 800, collectShipping: true });
+    expect(input.expiresAt.getTime() - Date.now()).toBeGreaterThan(30 * 60_000);
+    expect((await order(r.body.orderId)).amount_minor).toBe("4800");
+
+    await pay(ctx, u, r.body.orderId);
+    const o = await order(r.body.orderId);
+    expect(o).toMatchObject({ state: "paid", stock_state: "committed", fulfilment: "to_ship", reserved_until: null });
+    expect(o.shipping).toEqual(SHIP);
+    expect(await stockLeft(item)).toBe(3);
+
+    const view = await (await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(u) }), r.body.orderId)).json();
+    expect(view).toMatchObject({ status: "paid", quantity: 2, amount: 4800, fulfilment: "to_ship", shipTo: { name: "テスト 太郎", postalCode: "100-0001" } });
+    // Another user cannot read it.
+    expect((await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(await newUser()) }), r.body.orderId)).status).toBe(404);
+  });
+
+  it("rejects a price or an address sent by the client", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(2);
+    const res = await shopCheckout(ctx.deps)(post("/v1/shop/checkout", { itemId: item, quantity: 1, idempotencyKey: `idem-${randomUUID()}`, priceJpy: 1 }, await bearer(u)));
+    expect(res.status).toBe(400);
+    expect(await stockLeft(item)).toBe(2);
+  });
+
+  it("duplicate and repeated webhooks pay once", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(3);
+    const r = await checkout(ctx, u, item);
+    const first = await pay(ctx, u, r.body.orderId, { eventId: `evt_dup_${r.body.orderId}` });
+    const again = await pay(ctx, u, r.body.orderId, { eventId: `evt_dup_${r.body.orderId}` });
+    expect(again.duplicate).toBe(true);
+    await pay(ctx, u, r.body.orderId); // a different event for the same session
+    expect(first.duplicate).toBe(false);
+    expect(await stockLeft(item)).toBe(2);
+    const ev = await db.query("select shop_order_id from billing_events where event_id = $1", [`evt_dup_${r.body.orderId}`]);
+    expect(ev.rows[0].shop_order_id).toBe(r.body.orderId);
+  });
+
+  it("an amount that differs from the order is flagged, not paid", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(3);
+    const r = await checkout(ctx, u, item);
+    await pay(ctx, u, r.body.orderId, { amount: 1 });
+    const o = await order(r.body.orderId);
+    expect(o).toMatchObject({ state: "pending", needs_review: true, review_note: "amount mismatch", fulfilment: "none" });
+  });
+
+  it("sold out: nobody can check out more than is left", async () => {
+    const ctx = ctxOn();
+    const item = await goods(1);
+    const a = await checkout(ctx, await newUser(), item);
+    expect(a.status).toBe(200);
+    const b = await checkout(ctx, await newUser(), item);
+    expect(b.status).toBe(409);
+    expect(b.body.error.reason).toBe("sold_out");
+  });
+
+  it("concurrent checkouts for the last pieces never oversell", async () => {
+    const ctx = ctxOn();
+    const item = await goods(2);
+    const users = await Promise.all(Array.from({ length: 8 }, () => newUser()));
+    const results = await Promise.all(users.map((u) => checkout(ctx, u, item)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(2);
+    expect(results.filter((r) => r.status === 409).every((r) => r.body.error.reason === "sold_out")).toBe(true);
+    expect(await stockLeft(item)).toBe(0);
+  });
+
+  it("the same idempotency key returns the same checkout; another item with it conflicts", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(5);
+    const other = await goods(5);
+    const key = `idem-${randomUUID()}`;
+    const a = await checkout(ctx, u, item, 1, key);
+    const b = await checkout(ctx, u, item, 1, key);
+    expect(b.body.orderId).toBe(a.body.orderId);
+    expect(b.body.url).toBe(a.body.url);
+    expect(await stockLeft(item)).toBe(4);
+    expect((await checkout(ctx, u, other, 1, key)).status).toBe(409);
+  });
+
+  it("holds at most three open checkouts per account", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(10);
+    for (let i = 0; i < 3; i++) expect((await checkout(ctx, u, item)).status).toBe(200);
+    const r = await checkout(ctx, u, item);
+    expect(r.status).toBe(409);
+    expect(r.body.error.reason).toBe("too_many_open_orders");
+  });
+
+  it("an expired session gives the stock back", async () => {
+    const ctx = ctxOn();
+    const u = await newUser();
+    const item = await goods(2);
+    const r = await checkout(ctx, u, item);
+    await stripeEvent(ctx, "checkout.session.expired", { id: "cs_x", metadata: { shop_order_id: r.body.orderId } });
+    expect((await order(r.body.orderId)).state).toBe("canceled");
+    expect(await stockLeft(item)).toBe(2);
+  });
+
+  it("a Stripe failure releases the stock at once", async () => {
+    const ctx = ctxOn();
+    const item = await goods(1);
+    ctx.stripe.failNextShop = true;
+    const r = await checkout(ctx, await newUser(), item);
+    expect(r.status).toBe(503);
+    expect(await stockLeft(item)).toBe(1);
+  });
+
+  it("a lapsed reservation returns to stock; a late payment takes it again, or is flagged oversold", async () => {
+    const ctx = ctxOn();
+    const item = await goods(1);
+    const late = await newUser();
+    const r = await checkout(ctx, late, item);
+    await db.query("update shop_orders set reserved_until = now() - interval '1 minute' where id = $1", [r.body.orderId]);
+    const hk = await shopHousekeeping(ctx.deps, "sandbox");
+    expect(hk.released).toBeGreaterThanOrEqual(1);
+    expect(await stockLeft(item)).toBe(1);
+    // Someone else buys the last piece in the meantime.
+    const other = await newUser();
+    const r2 = await checkout(ctx, other, item);
+    await pay(ctx, other, r2.body.orderId);
+    // The first buyer's payment still completes at Stripe.
+    await pay(ctx, late, r.body.orderId);
+    const o = await order(r.body.orderId);
+    expect(o).toMatchObject({ state: "paid", stock_state: "oversold", fulfilment: "hold", needs_review: true });
+    const view = await (await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(late) }), r.body.orderId)).json();
+    expect(view.status).toBe("needs_support");
+    expect(await stockLeft(item)).toBe(0);
+  });
+
+  it("refunds: unshipped goods go back to stock; shipped ones are flagged; never paid again", async () => {
+    const ctx = ctxOn();
+    const item = await goods(4);
+    const u = await newUser();
+    const a = await checkout(ctx, u, item, 2);
+    const { pi, sessionId } = await pay(ctx, u, a.body.orderId);
+    expect(await stockLeft(item)).toBe(2);
+    await stripeEvent(ctx, "charge.refunded", { id: "ch", payment_intent: pi, refunded: true, amount: 4800, amount_refunded: 4800 });
+    expect(await order(a.body.orderId)).toMatchObject({ state: "refunded", fulfilment: "canceled", stock_state: "returned" });
+    expect(await stockLeft(item)).toBe(4);
+    // The same refund again, and the paid event replayed after it: nothing changes.
+    await stripeEvent(ctx, "charge.refunded", { id: "ch", payment_intent: pi, refunded: true, amount: 4800, amount_refunded: 4800 });
+    await stripeEvent(ctx, "checkout.session.completed", { id: sessionId, payment_status: "paid", metadata: { shop_order_id: a.body.orderId } });
+    expect((await order(a.body.orderId)).state).toBe("refunded");
+    expect(await stockLeft(item)).toBe(4);
+
+    const b = await checkout(ctx, u, item);
+    const paidB = await pay(ctx, u, b.body.orderId);
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }) });
+    const ship = await api(new Request(`https://api.test/v1/admin/shop/orders/${b.body.orderId}/ship`, {
+      method: "POST", headers: { authorization: `Bearer ${await tokenFor(SUPPORT, { aal: "aal2" })}`, "content-type": "application/json" }, body: JSON.stringify({ note: "テスト便 0000" }),
+    }), ["shop", "orders", b.body.orderId, "ship"]);
+    expect(ship.status).toBe(200);
+    await stripeEvent(ctx, "charge.refunded", { id: "ch2", payment_intent: paidB.pi, refunded: true, amount: 2800, amount_refunded: 2800 });
+    expect(await order(b.body.orderId)).toMatchObject({ state: "refunded", fulfilment: "shipped", needs_review: true, stock_state: "committed" });
+    expect(await stockLeft(item)).toBe(3);
+  });
+
+  it("a refund that arrives before the payment is retried, then applied", async () => {
+    const ctx = ctxOn();
+    const item = await goods(2);
+    const u = await newUser();
+    const r = await checkout(ctx, u, item);
+    const pi = `pi_early_${randomUUID()}`;
+    const refundId = `evt_early_${randomUUID()}`;
+    await stripeEvent(ctx, "charge.refunded", { id: "ch", payment_intent: pi, refunded: true, amount: 2800, amount_refunded: 2800 }, refundId);
+    expect((await db.query("select status from billing_events where event_id = $1", [refundId])).rows[0].status).toBe("retry");
+    const s = [...ctx.stripe.sessions.values()].find((x) => x.shopOrderId === r.body.orderId)!;
+    ctx.stripe.sessions.set(s.id, { ...s, paymentIntentId: pi });
+    await pay(ctx, u, r.body.orderId);
+    await db.query("update billing_events set next_attempt_at = now() where event_id = $1", [refundId]);
+    await drainBillingInbox(ctx.deps);
+    expect((await order(r.body.orderId)).state).toBe("refunded");
+    expect(await stockLeft(item)).toBe(2);
+  });
+
+  it("published items keep price and kind", async () => {
+    const item = await goods(1, 2000);
+    const row = (await db.query("select slug from shop_items where id = $1", [item])).rows[0];
+    await expect(db.query(
+      "select public.admin_save_shop_item($1,$2,$3,'goods',null,'t','','',null,null,1000,800,5,'',null,null)", [EDITOR, item, row.slug],
+    )).rejects.toThrow(/conflict/);
+  });
+});
+
+describe("shop: box lotteries", () => {
+  it("draws from what is left: a prize that ran out is never drawn", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 1 }, { rank: "B賞", qty: 5 }]);
+    expect((await db.query("select stock_total from shop_items where id = $1", [kuji])).rows[0].stock_total).toBe(6);
+    const draws: string[] = [];
+    for (const q of [2, 3, 1]) {
+      const u = await newUser();
+      const r = await checkout(ctx, u, kuji, q);
+      expect(r.status).toBe(200);
+      expect(ctx.stripe.shopCreated.at(-1)!.collectShipping).toBe(true);
+      await pay(ctx, u, r.body.orderId);
+      const view = await (await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(u) }), r.body.orderId)).json();
+      expect(view.draws).toHaveLength(q);
+      draws.push(...view.draws.map((d: { rankLabel: string }) => d.rankLabel));
+      expect((await order(r.body.orderId)).fulfilment).toBe("to_ship");
+    }
+    expect(draws.filter((d) => d === "A賞")).toHaveLength(1);
+    expect(draws.filter((d) => d === "B賞")).toHaveLength(5);
+    const left = (await db.query("select sum(quantity_left)::int n from lottery_prizes where item_id = $1", [kuji])).rows[0].n;
+    expect(left).toBe(0);
+    const item = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"))).json()).items.find((i: { id: string }) => i.id === kuji);
+    expect(item.status).toBe("sold_out");
+  });
+
+  it("box counts: open checkouts keep their draws in the box until they lapse", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 2 }]);
+    const r = await checkout(ctx, await newUser(), kuji, 2);
+    expect(r.status).toBe(200);
+    expect((await checkout(ctx, await newUser(), kuji, 1)).body.error.reason).toBe("sold_out");
+    await db.query("update shop_orders set reserved_until = now() - interval '1 minute' where id = $1", [r.body.orderId]);
+    await shopHousekeeping(ctx.deps, "sandbox");
+    expect((await checkout(ctx, await newUser(), kuji, 1)).status).toBe(200);
+  });
+
+  it("a refund revokes the draws; prizes do not go back into the box", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 3 }]);
+    const u = await newUser();
+    const r = await checkout(ctx, u, kuji, 2);
+    const { pi } = await pay(ctx, u, r.body.orderId);
+    await stripeEvent(ctx, "charge.dispute.closed", { id: "dp", payment_intent: pi, status: "lost" });
+    const o = await order(r.body.orderId);
+    expect(o).toMatchObject({ state: "revoked", fulfilment: "canceled" });
+    const d = await db.query("select count(*) filter (where revoked_at is not null)::int as revoked from lottery_draws where order_id = $1", [r.body.orderId]);
+    expect(d.rows[0].revoked).toBe(2);
+    expect((await db.query("select quantity_left from lottery_prizes where item_id = $1", [kuji])).rows[0].quantity_left).toBe(1);
+    expect(await stockLeft(kuji)).toBe(1);
+  });
+
+  it("prizes are fixed once published; publishing needs rules and prizes", async () => {
+    const kuji = await lottery([{ rank: "A賞", qty: 1 }]);
+    await expect(db.query("select public.admin_save_lottery_prize($1,null,$2,2,'B賞','t','',1,null)", [EDITOR, kuji])).rejects.toThrow(/fixed once/);
+    const empty = (await db.query<{ id: string }>(
+      "select public.admin_save_shop_item($1,null,$2,'lottery','physical','空のくじ','','',null,null,700,600,10,'',null,null) as id", [EDITOR, slug("empty")],
+    )).rows[0]!.id;
+    await db.query("update shop_items set image_url = $2, image_approved = true where id = $1", [empty, IMG]);
+    await expect(db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, empty])).rejects.toThrow(/not_ready/);
+    await expect(db.query("select public.admin_publish_shop_item($1,$2)", [EDITOR, empty])).rejects.toThrow(/forbidden/);
+  });
+
+  it("draws use the server's random source (both prizes come up over many boxes)", async () => {
+    const counts = { A: 0, B: 0 };
+    for (let i = 0; i < 40; i++) {
+      const r = (await db.query<{ n: number }>("select public.shop_random_below(2) as n")).rows[0]!.n;
+      counts[Number(r) === 0 ? "A" : "B"]++;
+    }
+    expect(counts.A).toBeGreaterThan(0);
+    expect(counts.B).toBeGreaterThan(0);
+  });
+});
+
+describe("shop: digital lotteries in the app (store consumables)", () => {
+  async function digital() {
+    const { product, bonus } = await digitalPrizeProduct();
+    const kuji = await lottery([{ rank: "A賞", qty: 3, bonus }], "digital", product);
+    const sku = `jp.example.audio.kuji_${randomUUID().slice(0, 8)}`;
+    await db.query("select public.admin_set_shop_sku($1,$2,'apple',$3,'any',1,true)", [ADMIN, kuji, sku]);
+    return { product, bonus, kuji, sku };
+  }
+
+  it("reserve → store purchase verified by RevenueCat → drawn once; prizes open; refund closes them", async () => {
+    const ctx = ctxOn();
+    const { product, bonus, kuji, sku } = await digital();
+    const u = await newUser();
+    const listed = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items?client=app&platform=ios"))).json()).items.find((i: { id: string }) => i.id === kuji);
+    expect(listed.storeSkus).toEqual([{ sku, draws: 1 }]);
+    const web = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"))).json()).items.find((i: { id: string }) => i.id === kuji);
+    expect(web.storeSkus).toEqual([]);
+
+    const res = await shopReserve(ctx.deps)(post("/v1/shop/reserve", { itemId: kuji, platform: "ios", sku, idempotencyKey: `idem-${randomUUID()}` }, await bearer(u)));
+    expect(res.status).toBe(201);
+    const { orderId } = await res.json();
+    expect(await stockLeft(kuji)).toBe(2);
+
+    // The webhook alone is not evidence: RevenueCat's REST API does not know the transaction yet.
+    const tx = `tx-kuji-${randomUUID()}`;
+    await revenueCatWebhook(ctx.deps)(post("/x", rcEvent({ id: `rc-${tx}`, app_user_id: u, product_id: sku, transaction_id: tx, price_in_purchased_currency: 700 }), AUTH_RC));
+    await drainBillingInbox(ctx.deps);
+    expect((await order(orderId)).state).toBe("pending");
+
+    ctx.revenueCat.add(u, { transactionId: tx, productId: sku, provider: "apple", environment: "sandbox" });
+    await db.query("update billing_events set next_attempt_at = now() where event_id = $1", [`rc-${tx}`]);
+    await drainBillingInbox(ctx.deps);
+    expect(await order(orderId)).toMatchObject({ state: "paid", external_tx_id: tx, stock_state: "committed", fulfilment: "none" });
+    // Sync and a replayed event do not draw again.
+    await syncRevenueCat(ctx.deps, u, "sandbox");
+    await revenueCatWebhook(ctx.deps)(post("/x", rcEvent({ id: `rc2-${tx}`, app_user_id: u, product_id: sku, transaction_id: tx }), AUTH_RC));
+    await drainBillingInbox(ctx.deps);
+    expect((await db.query("select count(*)::int n from lottery_draws where order_id = $1", [orderId])).rows[0].n).toBe(1);
+    expect((await db.query("select public.has_prize_access($1,$2,'sandbox') ok", [u, bonus])).rows[0].ok).toBe(true);
+
+    const prizes = await (await listShopPrizes(ctx.deps)(new Request("https://api.test/v1/shop/prizes", { headers: await bearer(u) }))).json();
+    expect(prizes.prizes).toHaveLength(1);
+    expect(prizes.prizes[0]).toMatchObject({ rankLabel: "A賞", count: 1, bonus: { id: bonus, kind: "audio", available: true, saveable: false } });
+    expect(prizes.prizes[0].bonus.media.url).toMatch(/^https:\/\/media\.test\/m\//);
+
+    // Product buyers never get the lottery-only item.
+    expect(await loadBonusTeasers(db, product)).toEqual([]);
+    expect((await db.query("select released_at is not null as r from bonus_items where id = $1", [bonus])).rows[0].r).toBe(true);
+
+    await revenueCatWebhook(ctx.deps)(post("/x", rcEvent({ id: `rcr-${tx}`, type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT", app_user_id: u, product_id: sku, transaction_id: tx }), AUTH_RC));
+    await drainBillingInbox(ctx.deps);
+    expect((await order(orderId)).state).toBe("refunded");
+    const after = await (await listShopPrizes(ctx.deps)(new Request("https://api.test/v1/shop/prizes", { headers: await bearer(u) }))).json();
+    expect(after.prizes).toEqual([]);
+    // A later sync never pays it again.
+    await syncRevenueCat(ctx.deps, u, "sandbox");
+    expect((await order(orderId)).state).toBe("refunded");
+  });
+
+  it("a store purchase without a reservation still takes stock (or is flagged when the box is empty)", async () => {
+    const ctx = ctxOn();
+    const { kuji, sku } = await digital();
+    const u = await newUser();
+    const txs = [1, 2, 3, 4].map(() => `tx-nores-${randomUUID()}`);
+    for (const tx of txs) ctx.revenueCat.add(u, { transactionId: tx, productId: sku, provider: "apple", environment: "sandbox" });
+    await syncRevenueCat(ctx.deps, u, "sandbox");
+    const rows = (await db.query("select state, stock_state from shop_orders where external_tx_id = any($1) order by stock_state", [txs])).rows;
+    expect(rows.filter((r) => r.stock_state === "committed")).toHaveLength(3);
+    expect(rows.filter((r) => r.stock_state === "oversold")).toHaveLength(1);
+    expect(await stockLeft(kuji)).toBe(0);
+  });
+
+  it("the app cannot buy a digital lottery with Stripe, nor reserve a physical one in the store", async () => {
+    const ctx = ctxOn();
+    const { kuji } = await digital();
+    const r = await checkout(ctx, await newUser(), kuji, 1, `idem-${randomUUID()}`, "?client=app&platform=ios");
+    expect(r.status).toBe(409);
+    const physical = await lottery([{ rank: "A賞", qty: 2 }]);
+    const res = await shopReserve(ctx.deps)(post("/v1/shop/reserve", { itemId: physical, platform: "ios", sku: "jp.example.audio.none", idempotencyKey: `idem-${randomUUID()}` }, await bearer(await newUser())));
+    expect(res.status).toBe(409);
+  });
+
+  it("lottery-only bonuses are left out of the product's wallpapers and offline license", async () => {
+    const { product } = await digitalPrizeProduct();
+    expect((await db.query("select public.bonus_wallpapers_visible($1) v", [product])).rows[0].v).toBe(false);
+    await expect(db.query("select * from public.issue_bonus_license($1,$2,'dev-1','sandbox', interval '7 days')", [await newUser(), product])).rejects.toThrow(/forbidden|not_ready/);
+  });
+});
+
+describe("shop: fulfilment and personal data", () => {
+  it("roles: editors build items, admins publish, support sees addresses", async () => {
+    const ctx = ctxOn();
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const call = async (user: string, method: string, path: string, body?: unknown) => {
+      const res = await api(new Request(`https://api.test/v1/admin/${path}`, {
+        method, headers: { authorization: `Bearer ${await tokenFor(user, { aal: "aal2" })}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+      }), path.split("?")[0]!.split("/"));
+      return { status: res.status, body: await res.json() };
+    };
+    const created = await call(EDITOR, "POST", "shop/items", {
+      slug: slug("cms"), kind: "goods", lotteryMode: null, title: "CMSテスト", description: "", notes: "", castId: null, productId: null,
+      priceJpy: 1500, shippingJpy: 500, maxPerOrder: 3, shipsNote: "", saleStartsAt: null, saleEndsAt: null,
+    });
+    expect(created.status).toBe(201);
+    expect((await call(EDITOR, "POST", `shop/items/${created.body.id}/publish`)).status).toBe(403);
+    expect((await call(SUPPORT, "POST", "shop/items", { slug: slug("x") })).status).toBe(403);
+
+    const item = await goods(2);
+    const u = await newUser();
+    const r = await checkout(ctx, u, item);
+    await pay(ctx, u, r.body.orderId);
+    expect((await call(EDITOR, "GET", "shop/orders?filter=to_ship")).status).toBe(403);
+    const list = await call(SUPPORT, "GET", `shop/orders?filter=to_ship&item=${item}`);
+    expect(list.status).toBe(200);
+    expect(list.body.orders[0]).toMatchObject({ id: r.body.orderId, shipping: SHIP, fulfilment: "to_ship" });
+    expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/ship`, {})).status).toBe(200);
+    expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/ship`, {})).status).toBe(409);
+    const audit = await db.query("select count(*)::int n from audit_logs where action = 'shop.shipped' and entity_id = $1", [r.body.orderId]);
+    expect(audit.rows[0].n).toBe(1);
+  });
+
+  it("account deletion erases addresses of sent orders, keeps those still to ship", async () => {
+    const ctx = ctxOn();
+    const item = await goods(3);
+    const u = await newUser();
+    const a = await checkout(ctx, u, item);
+    await pay(ctx, u, a.body.orderId);
+    await db.query("select public.admin_mark_shipped($1,$2,null)", [SUPPORT, a.body.orderId]);
+    const b = await checkout(ctx, u, item);
+    await pay(ctx, u, b.body.orderId);
+    await db.query("insert into account_deletions(user_id) values ($1)", [u]);
+    expect((await order(a.body.orderId)).shipping).toBeNull();
+    expect((await order(b.body.orderId)).shipping).toEqual(SHIP);
+    // Once the account is gone, shipping the last parcel erases its address too.
+    await db.query("delete from profiles where id = $1", [u]);
+    await db.query("delete from auth.users where id = $1", [u]);
+    await db.query("select public.admin_mark_shipped($1,$2,null)", [SUPPORT, b.body.orderId]);
+    expect((await order(b.body.orderId)).shipping).toBeNull();
+  });
+
+  it("the buyer's order list shows only their own orders", async () => {
+    const ctx = ctxOn();
+    const item = await goods(2);
+    const u = await newUser();
+    const r = await checkout(ctx, u, item);
+    await pay(ctx, u, r.body.orderId);
+    const mine = await (await listShopOrders(ctx.deps)(new Request("https://api.test/v1/shop/orders", { headers: await bearer(u) }))).json();
+    expect(mine.orders.map((o: { orderId: string }) => o.orderId)).toEqual([r.body.orderId]);
+    const other = await (await listShopOrders(ctx.deps)(new Request("https://api.test/v1/shop/orders", { headers: await bearer(await newUser()) }))).json();
+    expect(other.orders).toEqual([]);
+  });
+});

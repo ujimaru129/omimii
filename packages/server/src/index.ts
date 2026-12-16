@@ -20,3 +20,4 @@ export * from "./photobooks";
 export * from "./bonuses";
 export * from "./files";
 export * from "./notifications";
+export * from "./shop";

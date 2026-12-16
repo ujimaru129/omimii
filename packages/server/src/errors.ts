@@ -40,6 +40,9 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   month_closed: "conflict",
   photos_frozen: "conflict",
   bonus_released: "conflict",
+  sold_out: "conflict",
+  too_many_open_orders: "conflict",
+  unknown_order: "invalid_input",
 };
 
 export function fromDbError(err: unknown): AppError | null {

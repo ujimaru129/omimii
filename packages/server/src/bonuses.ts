@@ -27,7 +27,8 @@ export type BonusLicenseDeps = BonusDeps & Pick<ApiDeps, "licenseSigningKey" | "
 export const BONUS_PLAY_TTL_SECONDS = 900;
 
 const uuid = z.uuid();
-const VISIBLE = "b.state = 'ready' and b.approved and not b.blocked";
+// Lottery-only items are prizes of a digital lottery (ADR-0031): never part of the product's bonuses.
+const VISIBLE = "b.state = 'ready' and b.approved and not b.blocked and not b.lottery_only";
 
 /** Product page: titles of the reviewed, unblocked bonuses (no media before purchase). */
 export async function loadBonusTeasers(db: Db, productId: string): Promise<BonusTeaser[]> {
@@ -67,7 +68,7 @@ export function getBonuses(deps: BonusDeps): (req: Request, productId: string) =
       }>(
         `select b.id, b.kind, b.title, b.description, b.blocked, b.width, b.height, b.duration_ms, b.media_key, b.thumb_key, b.media_bytes
            from public.bonus_items b
-          where b.product_id = $1 and b.state = 'ready' and b.approved
+          where b.product_id = $1 and b.state = 'ready' and b.approved and not b.lottery_only
           order by b.position`,
         [productId],
       )).rows;

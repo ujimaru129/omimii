@@ -180,7 +180,7 @@ async function markJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<
         and not exists (select 1 from public.photobook_mark_copies c where c.order_id = $2 and c.photo_id = ph.id)
      union all
      select null, b.id, b.media_key from public.bonus_items b
-      where b.product_id = $1 and b.kind = 'wallpaper' and b.state = 'ready' and b.approved and not b.blocked
+      where b.product_id = $1 and b.kind = 'wallpaper' and b.state = 'ready' and b.approved and not b.blocked and not b.lottery_only
         and not exists (select 1 from public.photobook_mark_copies c where c.order_id = $2 and c.bonus_id = b.id)`,
     [m.product_id, job.order_id],
   )).rows;

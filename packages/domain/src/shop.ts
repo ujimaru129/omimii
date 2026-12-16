@@ -1,0 +1,279 @@
+import { z } from "zod";
+import { BonusItem } from "./bonuses";
+
+/**
+ * Goods and box lotteries (ADR-0031). Behind FEATURE_SHOP_GOODS / FEATURE_SHOP_LOTTERY.
+ * Prices, stock and prizes always come from the server; the client sends ids and a quantity only.
+ */
+
+export const ShopItemKind = z.enum(["goods", "lottery"]);
+export type ShopItemKind = z.infer<typeof ShopItemKind>;
+export const LotteryMode = z.enum(["physical", "digital"]);
+export type LotteryMode = z.infer<typeof LotteryMode>;
+
+/** How long a checkout holds its stock. The Stripe session expires earlier (30 min, Stripe's minimum). */
+export const SHOP_RESERVATION_MINUTES = 45;
+/** Stripe needs at least 30 minutes; one more minute absorbs clock skew. */
+export const SHOP_CHECKOUT_EXPIRES_MINUTES = 31;
+/** Open checkouts (held stock) per account at once. */
+export const SHOP_MAX_OPEN_ORDERS = 3;
+
+export const LotteryPrizeView = z.object({
+  id: z.uuid(),
+  position: z.int().positive(),
+  rankLabel: z.string(),
+  title: z.string(),
+  description: z.string(),
+  imageUrl: z.url().nullable(),
+  quantityTotal: z.int().positive(),
+  quantityLeft: z.int().nonnegative(),
+  /** Digital prize (voice / wallpaper / video); physical prizes are shipped. */
+  digital: z.boolean(),
+  digitalKind: z.enum(["wallpaper", "audio", "video"]).nullable(),
+});
+export type LotteryPrizeView = z.infer<typeof LotteryPrizeView>;
+
+export const ShopItemView = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  kind: ShopItemKind,
+  lotteryMode: LotteryMode.nullable(),
+  title: z.string(),
+  description: z.string(),
+  notes: z.string(),
+  imageUrl: z.url().nullable(),
+  cast: z.object({ slug: z.string(), name: z.string() }).nullable(),
+  /** Tax included, per piece / per draw. */
+  priceJpy: z.int().nonnegative(),
+  /** Flat per order; 0 for digital lotteries. */
+  shippingJpy: z.int().nonnegative(),
+  shipsNote: z.string(),
+  maxPerOrder: z.int().positive(),
+  /** Goods: pieces left. Lottery: draws left in the box (both exclude stock held by open checkouts). */
+  stockLeft: z.int().nonnegative(),
+  stockTotal: z.int().nonnegative(),
+  status: z.enum(["on_sale", "upcoming", "sold_out", "ended"]),
+  saleStartsAt: z.iso.datetime({ offset: true }).nullable(),
+  saleEndsAt: z.iso.datetime({ offset: true }).nullable(),
+  prizes: z.array(LotteryPrizeView),
+  /** App: the store products for a digital lottery (one purchase = `draws` draws). */
+  storeSkus: z.array(z.object({ sku: z.string(), draws: z.int().positive() })),
+});
+export type ShopItemView = z.infer<typeof ShopItemView>;
+
+export const ShopListResponse = z.object({ items: z.array(ShopItemView) });
+export type ShopListResponse = z.infer<typeof ShopListResponse>;
+
+/** POST /v1/shop/checkout — Web (Stripe). Goods, physical lotteries and digital lotteries on the Web. */
+export const ShopCheckoutRequest = z.object({
+  itemId: z.uuid(),
+  quantity: z.int().min(1).max(50),
+  idempotencyKey: z.string().min(8).max(128),
+}).strict(); // never a price, a prize or an address: the address is collected by Stripe Checkout
+
+/** POST /v1/shop/reserve — App, before buying a digital lottery's consumable in the store. */
+export const ShopReserveRequest = z.object({
+  itemId: z.uuid(),
+  platform: z.enum(["ios", "android"]),
+  sku: z.string().min(3).max(150),
+  idempotencyKey: z.string().min(8).max(128),
+}).strict();
+export const ShopReserveResponse = z.object({
+  orderId: z.uuid(),
+  sku: z.string(),
+  draws: z.int().positive(),
+  reservedUntil: z.iso.datetime({ offset: true }),
+});
+export type ShopReserveResponse = z.infer<typeof ShopReserveResponse>;
+
+export const ShopDrawView = z.object({
+  seq: z.int().positive(),
+  prizeId: z.uuid(),
+  rankLabel: z.string(),
+  title: z.string(),
+  imageUrl: z.url().nullable(),
+  digital: z.boolean(),
+  /** Refunded / charged back: a digital prize no longer opens. */
+  revoked: z.boolean(),
+});
+export type ShopDrawView = z.infer<typeof ShopDrawView>;
+
+export const ShopOrderStatus = z.enum(["pending", "paid", "closed", "refunded", "needs_support"]);
+export type ShopOrderStatus = z.infer<typeof ShopOrderStatus>;
+export const ShopFulfilment = z.enum(["none", "to_ship", "hold", "shipped", "canceled"]);
+
+export const ShopOrderView = z.object({
+  orderId: z.uuid(),
+  status: ShopOrderStatus,
+  item: z.object({ id: z.uuid(), slug: z.string(), title: z.string(), kind: ShopItemKind, lotteryMode: LotteryMode.nullable(), imageUrl: z.url().nullable() }),
+  quantity: z.int().positive(),
+  amount: z.int().nonnegative(),
+  shippingJpy: z.int().nonnegative(),
+  provider: z.enum(["stripe", "apple", "google"]),
+  fulfilment: ShopFulfilment,
+  shipsNote: z.string(),
+  shippedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** The buyer's own address as Stripe collected it (shown on their order only). */
+  shipTo: z.object({ name: z.string(), postalCode: z.string(), address: z.string() }).nullable(),
+  draws: z.array(ShopDrawView),
+  createdAt: z.iso.datetime({ offset: true }),
+  paidAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type ShopOrderView = z.infer<typeof ShopOrderView>;
+export const ShopOrderListResponse = z.object({ orders: z.array(ShopOrderView) });
+export type ShopOrderListResponse = z.infer<typeof ShopOrderListResponse>;
+
+/** GET /v1/shop/prizes — digital prizes the user won and still holds. */
+export const ShopPrizeListResponse = z.object({
+  prizes: z.array(z.object({
+    item: z.object({ id: z.uuid(), slug: z.string(), title: z.string() }),
+    rankLabel: z.string(),
+    count: z.int().positive(),
+    bonus: BonusItem,
+  })),
+  expiresAt: z.iso.datetime({ offset: true }),
+});
+export type ShopPrizeListResponse = z.infer<typeof ShopPrizeListResponse>;
+
+/** Shipping address as stored (from the verified Stripe Checkout Session only). */
+export const ShopShipping = z.object({
+  name: z.string().max(200),
+  postalCode: z.string().max(20),
+  state: z.string().max(100),
+  city: z.string().max(200),
+  line1: z.string().max(300),
+  line2: z.string().max(300),
+  phone: z.string().max(40),
+});
+export type ShopShipping = z.infer<typeof ShopShipping>;
+
+export function formatShipTo(s: ShopShipping): { name: string; postalCode: string; address: string } {
+  return { name: s.name, postalCode: s.postalCode, address: [s.state, s.city, s.line1, s.line2].filter(Boolean).join(" ") };
+}
+
+/** Odds shown on a lottery page: what is left of each prize over what is left in the box. */
+export function lotteryOdds(prizes: Pick<LotteryPrizeView, "id" | "quantityLeft">[]): Map<string, number> {
+  const total = prizes.reduce((s, p) => s + p.quantityLeft, 0);
+  return new Map(prizes.map((p) => [p.id, total === 0 ? 0 : p.quantityLeft / total]));
+}
+
+/** "12.5%" style, at most one decimal; never rounds a non-zero chance to 0%. */
+export function formatOdds(p: number): string {
+  if (p <= 0) return "0%";
+  const pct = p * 100;
+  if (pct < 0.1) return "0.1%未満";
+  const r = Math.round(pct * 10) / 10;
+  return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)}%`;
+}
+
+// ------------------------------------------------------------------------------------- CMS
+const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
+const when = z.iso.datetime({ offset: true }).nullable();
+
+export const AdminShopItemSave = z.object({
+  slug,
+  kind: ShopItemKind,
+  lotteryMode: LotteryMode.nullable(),
+  title: z.string().trim().min(1).max(80),
+  description: z.string().max(2000),
+  notes: z.string().max(2000),
+  castId: z.uuid().nullable(),
+  productId: z.uuid().nullable(),
+  priceJpy: z.int().min(100).max(100_000),
+  shippingJpy: z.int().min(0).max(10_000),
+  maxPerOrder: z.int().min(1).max(50),
+  shipsNote: z.string().max(200),
+  saleStartsAt: when,
+  saleEndsAt: when,
+}).strict()
+  .refine((b) => (b.kind === "lottery") === (b.lotteryMode !== null), { message: "lotteryMode goes with lotteries only" })
+  .refine((b) => b.lotteryMode !== "digital" || (b.productId !== null && b.shippingJpy === 0), { message: "a digital lottery needs a product and no shipping" });
+
+export const AdminLotteryPrizeSave = z.object({
+  position: z.int().min(1).max(30),
+  rankLabel: z.string().trim().min(1).max(12),
+  title: z.string().trim().min(1).max(80),
+  description: z.string().max(500),
+  quantity: z.int().min(1).max(100_000),
+  bonusId: z.uuid().nullable(),
+}).strict();
+
+export const AdminShopStock = z.object({ delta: z.int().min(-100_000).max(100_000).refine((n) => n !== 0), reason: z.string().trim().min(2).max(200) }).strict();
+export const AdminShopSku = z.object({
+  provider: z.enum(["apple", "google"]),
+  externalId: z.string().min(3).max(150),
+  environment: z.enum(["any", "sandbox", "production"]),
+  draws: z.int().min(1).max(10),
+  active: z.boolean(),
+}).strict();
+export const AdminShipment = z.object({ note: z.string().max(200).optional() }).strict();
+export const AdminShipmentHold = z.object({ hold: z.boolean(), note: z.string().max(200).optional() }).strict();
+export const AdminBonusLotteryOnly = z.object({ lotteryOnly: z.boolean() }).strict();
+
+// ----------------------------------------------------------------------------------- CMS output
+export interface AdminLotteryPrize {
+  id: string;
+  position: number;
+  rankLabel: string;
+  title: string;
+  description: string;
+  quantityTotal: number;
+  quantityLeft: number;
+  imageUrl: string | null;
+  imageApproved: boolean;
+  bonusId: string | null;
+  bonusTitle: string | null;
+}
+
+export interface AdminShopItem {
+  id: string;
+  slug: string;
+  kind: ShopItemKind;
+  lotteryMode: LotteryMode | null;
+  title: string;
+  description: string;
+  notes: string;
+  castId: string | null;
+  productId: string | null;
+  priceJpy: number;
+  shippingJpy: number;
+  maxPerOrder: number;
+  shipsNote: string;
+  stockTotal: number;
+  stockLeft: number;
+  status: "draft" | "published" | "closed";
+  saleStartsAt: string | null;
+  saleEndsAt: string | null;
+  imageUrl: string | null;
+  imageApproved: boolean;
+  publishedAt: string | null;
+  prizes: AdminLotteryPrize[];
+  skus: { provider: "apple" | "google"; externalId: string; environment: string; draws: number; active: boolean }[];
+  /** Paid orders / pieces or draws sold / held by open checkouts. */
+  paidOrders: number;
+  soldUnits: number;
+  heldUnits: number;
+}
+
+export interface AdminShopOrder {
+  id: string;
+  itemId: string;
+  itemTitle: string;
+  kind: ShopItemKind;
+  provider: "stripe" | "apple" | "google";
+  state: string;
+  quantity: number;
+  amount: number;
+  fulfilment: "none" | "to_ship" | "hold" | "shipped" | "canceled";
+  stockState: string;
+  needsReview: boolean;
+  reviewNote: string | null;
+  /** Shipping label data (support / finance only); null once erased. */
+  shipping: ShopShipping | null;
+  shippingPurged: boolean;
+  draws: { seq: number; rankLabel: string; title: string; revoked: boolean }[];
+  paidAt: string | null;
+  shippedAt: string | null;
+  trackingNote: string | null;
+  createdAt: string;
+}

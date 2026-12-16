@@ -1,4 +1,4 @@
-import type { BillingEnvironment } from "@mimii/domain";
+import type { BillingEnvironment, ShopShipping } from "@mimii/domain";
 import type { Db } from "../db";
 import { AppError, dbErrorKey } from "../errors";
 import { classifyRevenueCatEvent, RevenueCatEvent, type RevenueCatVerifier } from "./revenuecat";
@@ -14,7 +14,7 @@ export interface BillingDeps {
 }
 
 /** Outcome of processing one inbox event. `retry` means "not yet resolvable, try again later". */
-export type ProcessResult = { ok: true; orderId?: string | null; note: string } | { ok: false; retry: true; error: string };
+export type ProcessResult = { ok: true; orderId?: string | null; shopOrderId?: string | null; note: string } | { ok: false; retry: true; error: string };
 
 // ----------------------------------------------------------------------------- inbox (persist first)
 export async function recordRevenueCatEvent(db: Db, ev: RevenueCatEvent, raw: unknown): Promise<boolean> {
@@ -69,6 +69,59 @@ async function applyRefund(db: Db, provider: string, env: BillingEnvironment, tx
   return r.rows[0] ?? { order_id: null, outcome: "order_not_found" };
 }
 
+// ----------------------------------------------------------------------------- shop (ADR-0031)
+/**
+ * The only path that pays a shop order, takes its stock and draws its prizes. Callers have verified
+ * the payment with the provider (Stripe session re-read / RevenueCat REST); never a client claim.
+ */
+async function applyVerifiedShopPayment(
+  db: Db,
+  p: {
+    provider: "apple" | "google" | "stripe";
+    environment: BillingEnvironment;
+    userId: string;
+    tx: string;
+    amount: number | null;
+    currency: string | null;
+    paidAt: Date | null;
+    orderId?: string | null;
+    sessionId?: string | null;
+    sku?: string | null;
+    shipping?: ShopShipping | null;
+  },
+): Promise<{ orderId: string; outcome: string }> {
+  const r = await db.query<{ order_id: string; outcome: string }>(
+    "select * from public.apply_verified_shop_payment($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+    [p.provider, p.environment, p.userId, p.tx, p.amount, p.currency, p.paidAt, p.orderId ?? null, p.sessionId ?? null, p.sku ?? null,
+      p.shipping ? JSON.stringify(p.shipping) : null],
+  );
+  const row = r.rows[0];
+  if (!row) throw new Error("apply_verified_shop_payment returned nothing");
+  return { orderId: row.order_id, outcome: row.outcome };
+}
+
+async function applyShopRefund(db: Db, provider: string, env: BillingEnvironment, tx: string, kind: "full" | "partial" | "revoke", reason: string) {
+  const r = await db.query<{ order_id: string | null; outcome: string }>(
+    "select * from public.apply_shop_refund($1,$2,$3,$4,$5)",
+    [provider, env, tx, kind, reason],
+  );
+  return r.rows[0] ?? { order_id: null, outcome: "order_not_found" };
+}
+
+/** A refund names a payment, not what it bought: content orders first, then shop orders. */
+async function refundAny(db: Db, provider: string, env: BillingEnvironment, tx: string, kind: "full" | "partial" | "revoke", reason: string, early: string): Promise<ProcessResult> {
+  const r = await applyRefund(db, provider, env, tx, kind, reason);
+  if (r.outcome !== "order_not_found") return { ok: true, orderId: r.order_id, note: r.outcome };
+  const s = await applyShopRefund(db, provider, env, tx, kind, reason);
+  if (s.outcome !== "order_not_found") return { ok: true, shopOrderId: s.order_id, note: `shop ${s.outcome}` };
+  return { ok: false, retry: true, error: early };
+}
+
+async function isShopSku(db: Db, provider: string, sku: string): Promise<boolean> {
+  const r = await db.query("select 1 from public.shop_skus where provider = $1 and external_id = $2", [provider, sku]);
+  return (r.rowCount ?? 0) > 0;
+}
+
 export async function processRevenueCat(deps: BillingDeps, env: BillingEnvironment, payload: unknown): Promise<ProcessResult> {
   const body = payload as { event?: unknown };
   const ev = RevenueCatEvent.parse(body.event);
@@ -86,11 +139,8 @@ export async function processRevenueCat(deps: BillingDeps, env: BillingEnvironme
       // No automatic transfer of grants between accounts (PAYMENT.md). Support handles it.
       deps.log?.("revenuecat transfer requires support review", { from: action.from.length, to: action.to.length });
       return { ok: true, note: "transfer_needs_support" };
-    case "refund": {
-      const r = await applyRefund(deps.db, action.provider, env, action.transactionId, "full", action.reason);
-      if (r.outcome === "order_not_found") return { ok: false, retry: true, error: "refund before purchase recorded" };
-      return { ok: true, orderId: r.order_id, note: r.outcome };
-    }
+    case "refund":
+      return refundAny(deps.db, action.provider, env, action.transactionId, "full", action.reason, "refund before purchase recorded");
     case "purchase": {
       // Never trust the webhook alone: confirm the transaction with RevenueCat's REST API.
       const verified = await deps.revenueCat.listNonSubscriptionTransactions(action.appUserId);
@@ -100,6 +150,14 @@ export async function processRevenueCat(deps: BillingDeps, env: BillingEnvironme
       if (!match) return { ok: false, retry: true, error: "transaction not confirmed by provider" };
       if (match.environment !== env) return { ok: true, note: "environment mismatch; ignored" };
       try {
+        if (await isShopSku(deps.db, action.provider, action.productId)) {
+          const r = await applyVerifiedShopPayment(deps.db, {
+            provider: action.provider, environment: env, userId: action.appUserId, tx: action.transactionId,
+            amount: ev.price_in_purchased_currency != null ? Math.round(ev.price_in_purchased_currency) : null,
+            currency: ev.currency ?? null, paidAt: match.purchasedAt, sku: action.productId,
+          });
+          return { ok: true, shopOrderId: r.orderId, note: `shop ${r.outcome}` };
+        }
         const r = await applyVerifiedPurchase(deps.db, {
           provider: action.provider,
           environment: env,
@@ -128,25 +186,27 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
     case "ignore":
       return { ok: true, note: action.reason };
     case "session_pending":
+      if (action.shopOrderId) {
+        await deps.db.query("select public.close_unpaid_shop_order($1, 'pending')", [action.shopOrderId]);
+        return { ok: true, shopOrderId: action.shopOrderId, note: "shop pending" };
+      }
       if (action.orderId) await deps.db.query("select public.close_unpaid_order($1, 'pending')", [action.orderId]);
       return { ok: true, orderId: action.orderId, note: "pending" };
     case "session_closed": {
+      if (action.shopOrderId) {
+        const r = await deps.db.query<{ s: string }>("select public.close_unpaid_shop_order($1, $2) as s", [action.shopOrderId, action.state]);
+        return { ok: true, shopOrderId: r.rows[0]?.s === "not_found" ? null : action.shopOrderId, note: `shop ${r.rows[0]?.s ?? ""}` };
+      }
       if (!action.orderId) return { ok: true, note: "no order id" };
       const r = await deps.db.query<{ s: string }>("select public.close_unpaid_order($1, $2) as s", [action.orderId, action.state]);
       return { ok: true, orderId: action.orderId, note: r.rows[0]?.s ?? "" };
     }
     case "session_paid":
       return verifyStripeSession(deps, env, action.sessionId);
-    case "refund": {
-      const r = await applyRefund(deps.db, "stripe", env, action.paymentIntentId, action.full ? "full" : "partial", "stripe refund");
-      if (r.outcome === "order_not_found") return { ok: false, retry: true, error: "refund before purchase recorded" };
-      return { ok: true, orderId: r.order_id, note: r.outcome };
-    }
-    case "dispute_lost": {
-      const r = await applyRefund(deps.db, "stripe", env, action.paymentIntentId, "revoke", "chargeback lost");
-      if (r.outcome === "order_not_found") return { ok: false, retry: true, error: "dispute before purchase recorded" };
-      return { ok: true, orderId: r.order_id, note: r.outcome };
-    }
+    case "refund":
+      return refundAny(deps.db, "stripe", env, action.paymentIntentId, action.full ? "full" : "partial", "stripe refund", "refund before purchase recorded");
+    case "dispute_lost":
+      return refundAny(deps.db, "stripe", env, action.paymentIntentId, "revoke", "chargeback lost", "dispute before purchase recorded");
   }
 }
 
@@ -162,8 +222,9 @@ export async function verifyStripeSession(deps: BillingDeps, env: BillingEnviron
 async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s: VerifiedCheckoutSession): Promise<ProcessResult> {
   if (s.paymentStatus !== "paid" || !s.paymentIntentId) return { ok: false, retry: true, error: "session not paid yet" };
   if ((s.livemode ? "production" : "sandbox") !== env) return { ok: true, note: "environment mismatch; ignored" };
-  if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
   if (s.currency?.toLowerCase() !== "jpy") return { ok: true, note: "rejected: currency" };
+  if (s.shopOrderId) return applyStripeShopSession(deps, env, s);
+  if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
   const order = await deps.db.query<{ user_id: string | null; sku: string | null }>(
     "select o.user_id, s.external_id as sku from public.orders o left join public.skus s on s.id = o.sku_id where o.id = $1",
     [s.orderId],
@@ -184,6 +245,19 @@ async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s:
     sessionId: s.id,
   });
   return { ok: true, orderId: r.orderId, note: r.outcome };
+}
+
+async function applyStripeShopSession(deps: BillingDeps, env: BillingEnvironment, s: VerifiedCheckoutSession): Promise<ProcessResult> {
+  if (!s.shopOrderId || !s.userId || !s.paymentIntentId) return { ok: true, note: "rejected: shop session without our metadata" };
+  const order = (await deps.db.query<{ user_id: string | null }>("select user_id from public.shop_orders where id = $1", [s.shopOrderId])).rows[0];
+  if (!order?.user_id) return { ok: true, note: "rejected: unknown shop order" };
+  if (order.user_id !== s.userId) return { ok: true, note: "rejected: user mismatch" };
+  const r = await applyVerifiedShopPayment(deps.db, {
+    provider: "stripe", environment: env, userId: order.user_id, tx: s.paymentIntentId,
+    amount: s.amountTotal, currency: s.currency, paidAt: new Date(),
+    orderId: s.shopOrderId, sessionId: s.id, shipping: s.shipping,
+  });
+  return { ok: true, shopOrderId: r.orderId, note: `shop ${r.outcome}` };
 }
 
 /** Inbox worker: claim → process → finish. Safe to run concurrently (SKIP LOCKED). */
@@ -209,6 +283,12 @@ export async function drainBillingInbox(deps: BillingDeps, limit = 20): Promise<
       result.ok ? result.note : result.error,
       result.ok ? (result.orderId ?? null) : null,
     ]);
+    if (result.ok && result.shopOrderId) {
+      await deps.db.query(
+        "update public.billing_events set shop_order_id = $4 where provider = $1 and environment = $2 and event_id = $3",
+        [e.provider, e.environment, e.event_id, result.shopOrderId],
+      );
+    }
   }
   return { processed: claimed.rows.length, failed };
 }
@@ -224,6 +304,15 @@ export async function syncRevenueCat(deps: BillingDeps, userId: string, env: Bil
   let pending = false;
   for (const t of txs.filter((x) => x.environment === env)) {
     try {
+      if (await isShopSku(deps.db, t.provider, t.productId)) {
+        // Consumables of digital lotteries (ADR-0031): pays the user's reservation and draws.
+        const r = await applyVerifiedShopPayment(deps.db, {
+          provider: t.provider, environment: env, userId, tx: t.transactionId,
+          amount: null, currency: null, paidAt: t.purchasedAt, sku: t.productId,
+        });
+        if (r.outcome === "ownership_conflict") pending = true;
+        continue;
+      }
       const r = await applyVerifiedPurchase(deps.db, {
         provider: t.provider, environment: env, userId, sku: t.productId, tx: t.transactionId,
         amount: null, currency: null, paidAt: t.purchasedAt,
@@ -363,4 +452,68 @@ async function checkStripeOrder(deps: BillingDeps, env: BillingEnvironment, orde
   // is not re-read every run.
   await deps.db.query("update public.orders set updated_at = now() where id = $1 and state in ('created','pending')", [orderId]);
   return "open";
+}
+
+// ----------------------------------------------------------------------------- shop housekeeping (cron)
+export interface ShopHousekeepingSummary {
+  released: number;
+  checked: number;
+  paid: number;
+  closed: number;
+  purgedAddresses: number;
+  errors: number;
+  attention: { needsReview: number; toShip: number };
+}
+
+/**
+ * Runs with the billing drain (ADR-0031): gives lapsed reservations back to the stock, re-reads open
+ * shop checkouts from Stripe (a missed webhook still pays through applyStripeShopSession), closes
+ * checkouts whose session was never created, and erases shipping addresses past their keep period.
+ */
+export async function shopHousekeeping(deps: BillingDeps, env: BillingEnvironment, limit = 25): Promise<ShopHousekeepingSummary> {
+  const out: ShopHousekeepingSummary = { released: 0, checked: 0, paid: 0, closed: 0, purgedAddresses: 0, errors: 0, attention: { needsReview: 0, toShip: 0 } };
+  out.released = Number((await deps.db.query<{ n: number }>("select public.release_expired_shop_reservations(200) as n")).rows[0]?.n ?? 0);
+
+  const stale = await deps.db.query<{ id: string; provider_session_id: string }>(
+    `select id, provider_session_id from public.shop_orders
+      where provider = 'stripe' and environment = $1 and state in ('created','pending') and provider_session_id is not null
+        and updated_at < now() - interval '10 minutes' and created_at > now() - interval '3 days'
+      order by updated_at limit $2`,
+    [env, limit],
+  );
+  for (const o of stale.rows) {
+    out.checked++;
+    try {
+      const s = await deps.stripe.retrieveCheckoutSession(o.provider_session_id);
+      if (s.paymentStatus === "paid") {
+        const r = await applyStripeSession(deps, env, s);
+        if (r.ok) out.paid++;
+      } else if (s.status === "expired") {
+        const r = await deps.db.query<{ s: string }>("select public.close_unpaid_shop_order($1, 'canceled') as s", [o.id]);
+        if (r.rows[0]?.s === "canceled") out.closed++;
+      } else {
+        await deps.db.query("update public.shop_orders set updated_at = now() where id = $1", [o.id]);
+      }
+    } catch (e) {
+      out.errors++;
+      deps.log?.("shop housekeeping: stripe lookup failed", { shopOrderId: o.id, error: (e as Error).message });
+    }
+  }
+
+  const orphans = await deps.db.query<{ s: string }>(
+    `select public.close_unpaid_shop_order(id, 'canceled') as s from public.shop_orders
+      where provider = 'stripe' and environment = $1 and state = 'created' and provider_session_id is null
+        and created_at < now() - interval '2 hours'
+      limit $2`,
+    [env, limit],
+  );
+  out.closed += orphans.rows.filter((r) => r.s === "canceled").length;
+  out.purgedAddresses = Number((await deps.db.query<{ n: number }>("select public.purge_shop_shipping() as n")).rows[0]?.n ?? 0);
+  const a = (await deps.db.query<{ review: number; ship: number }>(
+    `select count(*) filter (where needs_review)::int as review, count(*) filter (where fulfilment = 'to_ship')::int as ship
+       from public.shop_orders where environment = $1`,
+    [env],
+  )).rows[0];
+  out.attention = { needsReview: a?.review ?? 0, toShip: a?.ship ?? 0 };
+  return out;
 }

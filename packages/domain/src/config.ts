@@ -58,6 +58,15 @@ export interface FeatureFlags {
   bonusContent: boolean;
   /** Phase2 file downloads on the Web (ADR-0023): file API 404 `feature_disabled`, products allow none. */
   fileDownload: boolean;
+  /** Goods (physical) sold with Stripe (ADR-0031): shop API 404 `feature_disabled` while off. */
+  shopGoods: boolean;
+  /** Box lotteries (ADR-0031), physical and digital prizes: hidden and not sold while off. */
+  shopLottery: boolean;
+  /**
+   * Lotteries inside the iOS / Android app (ADR-0031): off keeps them on the Web only until store
+   * review has accepted them (App Review 5.3 / Google Play real-money gambling policy). UNVERIFIED.
+   */
+  shopLotteryInApp: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -73,5 +82,8 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     notifications: on("FEATURE_NOTIFICATIONS"),
     bonusContent: on("FEATURE_BONUS_CONTENT"),
     fileDownload: on("FEATURE_FILE_DOWNLOAD"),
+    shopGoods: on("FEATURE_SHOP_GOODS"),
+    shopLottery: on("FEATURE_SHOP_LOTTERY"),
+    shopLotteryInApp: on("FEATURE_SHOP_LOTTERY_IN_APP"),
   };
 }

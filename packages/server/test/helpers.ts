@@ -8,6 +8,7 @@ import {
   createDb,
   createJwtVerifier,
   type RevenueCatVerifier,
+  type ShopCheckoutInput,
   type StripeGateway,
   type VerifiedCheckoutSession,
   type VerifiedStoreTransaction,
@@ -80,6 +81,9 @@ export class FakeRevenueCat implements RevenueCatVerifier {
 export class FakeStripe implements StripeGateway {
   readonly sessions = new Map<string, VerifiedCheckoutSession>();
   readonly created: { orderId: string; priceId: string }[] = [];
+  readonly shopCreated: ShopCheckoutInput[] = [];
+  /** Makes the next createShopCheckoutSession fail (Stripe outage). */
+  failNextShop = false;
   async constructEvent(raw: string, signature: string | null): Promise<Stripe.Event> {
     if (signature !== "valid") throw new AppError("invalid_input", "bad stripe signature");
     return JSON.parse(raw) as Stripe.Event;
@@ -93,7 +97,23 @@ export class FakeStripe implements StripeGateway {
     this.created.push(input);
     const id = `cs_test_${randomUUID()}`;
     this.sessions.set(id, {
-      id, paymentStatus: "unpaid", status: "open", orderId: input.orderId, userId: null,
+      id, paymentStatus: "unpaid", status: "open", orderId: input.orderId, shopOrderId: null, shipping: null, userId: null,
+      amountTotal: null, currency: "jpy", paymentIntentId: null, livemode: false,
+    });
+    return { id, url: `https://checkout.stripe.test/${id}` };
+  }
+  async createShopCheckoutSession(input: ShopCheckoutInput) {
+    if (this.failNextShop) {
+      this.failNextShop = false;
+      throw new Error("stripe unavailable");
+    }
+    // Same order + key: Stripe's idempotency returns the same session.
+    const existing = [...this.sessions.values()].find((s) => s.shopOrderId === input.shopOrderId);
+    if (existing) return { id: existing.id, url: `https://checkout.stripe.test/${existing.id}` };
+    this.shopCreated.push(input);
+    const id = `cs_test_${randomUUID()}`;
+    this.sessions.set(id, {
+      id, paymentStatus: "unpaid", status: "open", orderId: null, shopOrderId: input.shopOrderId, shipping: null, userId: input.userId,
       amountTotal: null, currency: "jpy", paymentIntentId: null, livemode: false,
     });
     return { id, url: `https://checkout.stripe.test/${id}` };

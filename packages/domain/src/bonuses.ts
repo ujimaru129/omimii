@@ -92,6 +92,8 @@ export interface AdminBonus {
   released: boolean;
   blocked: boolean;
   blockedReason: string | null;
+  /** A digital lottery prize (ADR-0031): buyers of the product do not get it. */
+  lotteryOnly: boolean;
   /** Short-lived signed URLs for reviewers (null until processed). */
   mediaUrl: string | null;
   thumbUrl: string | null;

@@ -51,6 +51,7 @@ export function adminDeps(): AdminDeps {
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
+    shopEnabled: featureFlagsFromEnv(process.env).shopGoods || featureFlagsFromEnv(process.env).shopLottery,
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;
@@ -69,6 +70,9 @@ export function readDeps(): CatalogReadDeps {
     photobookEnabled: featureFlagsFromEnv(process.env).photobookViewer,
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
+    shopGoodsEnabled: featureFlagsFromEnv(process.env).shopGoods,
+    shopLotteryEnabled: featureFlagsFromEnv(process.env).shopLottery,
+    shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
   };
   return readCached;
 }
@@ -105,6 +109,9 @@ export function deps(): ApiDeps {
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
     notificationsEnabled: featureFlagsFromEnv(process.env).notifications,
+    shopGoodsEnabled: featureFlagsFromEnv(process.env).shopGoods,
+    shopLotteryEnabled: featureFlagsFromEnv(process.env).shopLottery,
+    shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {

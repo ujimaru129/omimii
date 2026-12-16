@@ -28,7 +28,10 @@ describe("config", () => {
   it("brand is configurable and feature flags default off", () => {
     expect(brandFromEnv({ BRAND_NAME: "yoin." }).name).toBe("yoin.");
     expect(brandFromEnv({})).toMatchObject({ name: "memimi", nameKana: "メミミ" });
-    expect(Object.values(featureFlagsFromEnv({}))).toEqual([false, false, false, false, false, false, false, false, false]);
+    expect(Object.values(featureFlagsFromEnv({})).every((v) => v === false)).toBe(true);
+    expect(Object.keys(featureFlagsFromEnv({}))).toHaveLength(12);
+    expect(featureFlagsFromEnv({ FEATURE_SHOP_GOODS: "true" })).toMatchObject({ shopGoods: true, shopLottery: false, shopLotteryInApp: false });
+    expect(featureFlagsFromEnv({ FEATURE_SHOP_LOTTERY: "yes", FEATURE_SHOP_LOTTERY_IN_APP: "true" })).toMatchObject({ shopLottery: false, shopLotteryInApp: true });
     expect(featureFlagsFromEnv({}).bonusContent).toBe(false);
     expect(featureFlagsFromEnv({ FEATURE_BONUS_CONTENT: "true" }).bonusContent).toBe(true);
     expect(featureFlagsFromEnv({}).fileDownload).toBe(false);
@@ -180,5 +183,29 @@ describe("jacketTone (typographic placeholder jackets)", () => {
       expect(ratio(t.fg, t.bg)).toBeGreaterThanOrEqual(4.5);
       expect(ratio(t.sub, t.bg)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe("shop (ADR-0031)", () => {
+  it("odds are what is left over what is left in the box", async () => {
+    const { lotteryOdds, formatOdds } = await import("../src/shop");
+    const odds = lotteryOdds([{ id: "a", quantityLeft: 1 }, { id: "b", quantityLeft: 3 }, { id: "c", quantityLeft: 0 }]);
+    expect(odds.get("a")).toBe(0.25);
+    expect(odds.get("c")).toBe(0);
+    expect(formatOdds(0.25)).toBe("25%");
+    expect(formatOdds(1 / 3)).toBe("33.3%");
+    expect(formatOdds(0.0004)).toBe("0.1%未満");
+    expect(formatOdds(0)).toBe("0%");
+    expect(lotteryOdds([{ id: "a", quantityLeft: 0 }]).get("a")).toBe(0);
+  });
+
+  it("checkout requests carry no price, prize or address", async () => {
+    const { ShopCheckoutRequest, AdminShopItemSave } = await import("../src/shop");
+    expect(ShopCheckoutRequest.safeParse({ itemId: "7f1b8a52-0a51-4f6c-9a43-1d2f43a5c001", quantity: 1, idempotencyKey: "idem-12345", priceJpy: 1 }).success).toBe(false);
+    expect(ShopCheckoutRequest.safeParse({ itemId: "7f1b8a52-0a51-4f6c-9a43-1d2f43a5c001", quantity: 51, idempotencyKey: "idem-12345" }).success).toBe(false);
+    const base = { slug: "kuji-1", kind: "lottery", lotteryMode: "digital", title: "t", description: "", notes: "", castId: null, productId: null,
+      priceJpy: 700, shippingJpy: 0, maxPerOrder: 10, shipsNote: "", saleStartsAt: null, saleEndsAt: null };
+    expect(AdminShopItemSave.safeParse(base).success).toBe(false); // a digital lottery needs a product
+    expect(AdminShopItemSave.safeParse({ ...base, kind: "goods" }).success).toBe(false); // mode only with lotteries
   });
 });

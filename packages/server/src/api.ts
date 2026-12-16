@@ -46,6 +46,12 @@ export interface ApiDeps extends BillingDeps {
   fileDownloadEnabled?: boolean;
   /** Phase2 new-release notifications (FEATURE_NOTIFICATIONS, ADR-0019). Off unless set. */
   notificationsEnabled?: boolean;
+  /** Goods sold with Stripe (FEATURE_SHOP_GOODS, ADR-0031). Off unless set. */
+  shopGoodsEnabled?: boolean;
+  /** Box lotteries (FEATURE_SHOP_LOTTERY, ADR-0031). Off unless set. Digital prizes also need bonusEnabled. */
+  shopLotteryEnabled?: boolean;
+  /** Lotteries in the iOS / Android app (FEATURE_SHOP_LOTTERY_IN_APP, ADR-0031). Off unless set. */
+  shopLotteryInAppEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
@@ -55,7 +61,7 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled" | "fileDownloadEnabled">;
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled" | "fileDownloadEnabled" | "shopGoodsEnabled" | "shopLotteryEnabled" | "shopLotteryInAppEnabled">;
 
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
