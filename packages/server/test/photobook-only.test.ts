@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { evaluateOfflineLicense, evaluatePhotobookLicense, publicKeyFromSecret } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
-import { adminApi, checkout, createFileStore, createLogPushSender, getPhotobook, listCatalog, listPhotobooks, loadProduct, runNotifications } from "../src/index";
+import {
+  adminApi, checkout, createFileStore, createLogPushSender, getPhotobook, listCatalog, listPhotobooks, loadProduct, photobookLicense, runNotifications,
+} from "../src/index";
 import { db, makeDeps, newUser, post, tokenFor } from "./helpers";
 
 // Phase2 P2-6: photobook-only products (kind 'photobook', ADR-0020). No voice tracks, so no
@@ -343,6 +346,135 @@ describe("buyer copies with the purchase code (ADR-0021)", () => {
     for (const f of ["queue_photobook_mark(uuid, boolean)", "queue_photobook_purge(uuid)", "new_photobook_mark_code()"]) {
       const r = await db.query("select has_function_privilege('authenticated', $1, 'execute') as a", [`public.${f}`]);
       expect(r.rows[0].a).toBe(false);
+    }
+  });
+});
+
+// ADR-0026: offline photobooks. The app keeps the buyer's marked copies, encrypted, while it holds a
+// signed license renewed online (same rules as audio downloads, ADR-0007).
+async function license(user: string, id: string, device: string, d = deps) {
+  const res = await photobookLicense(d)(
+    new Request(`https://api.test/v1/photobooks/${id}/license`, {
+      method: "POST", headers: { ...(await auth(user)), "content-type": "application/json" }, body: JSON.stringify({ deviceId: device }),
+    }),
+    id,
+  );
+  return { status: res.status, body: await res.json() };
+}
+const PUB = publicKeyFromSecret(deps.licenseSigningKey);
+const ctx = (u: string, device: string, productId: string) => ({ userId: u, deviceId: device, nowMs: Date.now(), highWaterMs: 0, productId });
+const live = async (u: string, id: string) =>
+  Number((await db.query("select count(*) from photobook_licenses where user_id = $1 and product_id = $2 and revoked_at is null", [u, id])).rows[0].count);
+
+describe("offline photobooks: licenses (ADR-0026)", () => {
+  it("only the buyer, only once their copies exist; the license is bound to user, device and photobook", async () => {
+    const p = await publishedPhotobook();
+    const u = await newUser();
+    const other = await newUser();
+    expect((await license(u, p.id, "device-pb-0001", off)).status).toBe(404);
+    expect((await license(u, p.id, "device-pb-0001")).status).toBe(403); // not bought
+    expect((await license(u, randomUUID(), "device-pb-0001")).status).toBe(403); // does not exist: same answer
+    expect((await license(u, "not-a-uuid", "device-pb-0001")).status).toBe(403);
+    expect((await license(u, p.id, "short")).status).toBe(400);
+    await buy(u, p.slug);
+    const early = await license(u, p.id, "device-pb-0001");
+    expect(early.status).toBe(409);
+    expect(early.body.error.reason).toBe("not_ready");
+    await openBook(u, p.id); // queues the copies (as the viewer does)
+    await makeCopies(p.id);
+    const ok = await license(u, p.id, "device-pb-0001");
+    expect(ok.status).toBe(200);
+    const lic = ok.body.license as string;
+    expect(lic.startsWith("P1.")).toBe(true);
+    const d = evaluatePhotobookLicense(lic, PUB, ctx(u, "device-pb-0001", p.id));
+    expect(d.ok && d.payload).toMatchObject({ sub: u, pbk: p.id, dev: "device-pb-0001", env: "sandbox" });
+    if (d.ok) expect(d.remainingMs).toBeGreaterThan(6.9 * 86_400_000);
+    expect(evaluatePhotobookLicense(lic, PUB, ctx(u, "device-pb-0001", randomUUID()))).toEqual({ ok: false, reason: "wrong_photobook" });
+    expect(evaluatePhotobookLicense(lic, PUB, ctx(u, "device-pb-other", p.id))).toEqual({ ok: false, reason: "wrong_device" });
+    expect(evaluatePhotobookLicense(lic, PUB, ctx(other, "device-pb-0001", p.id))).toEqual({ ok: false, reason: "wrong_user" });
+    // an audio license verifier never accepts a photobook license
+    expect(evaluateOfflineLicense(lic, PUB, ctx(u, "device-pb-0001", p.id))).toEqual({ ok: false, reason: "malformed" });
+    // renewing on the same device replaces the previous license
+    expect((await license(u, p.id, "device-pb-0001")).status).toBe(200);
+    expect(await live(u, p.id)).toBe(1);
+    // another account never gets one
+    expect((await license(other, p.id, "device-pb-0001")).status).toBe(403);
+    // the production deployment does not license a sandbox purchase
+    expect((await license(u, p.id, "device-pb-0001", { ...deps, environment: "production" })).status).toBe(403);
+  });
+
+  it("refunds and cancellations revoke it and renewal fails; duplicate and late events never reopen it; a partial refund keeps it", async () => {
+    const p = await publishedPhotobook();
+    const u = await newUser();
+    const tx = await buy(u, p.slug);
+    await openBook(u, p.id);
+    await makeCopies(p.id);
+    expect((await license(u, p.id, "device-pb-r001")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'partial','partial refund')", [tx]);
+    expect(await live(u, p.id)).toBe(1);
+    expect((await license(u, p.id, "device-pb-r001")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [tx]);
+    expect(await live(u, p.id)).toBe(0);
+    expect((await license(u, p.id, "device-pb-r001")).status).toBe(403);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [tx]);
+    await db.query("select * from apply_verified_purchase('apple','sandbox',$1,$2,$3,1980,'JPY',now())", [u, skuOf(p.slug), tx]);
+    expect((await license(u, p.id, "device-pb-r001")).status).toBe(403);
+    expect(await live(u, p.id)).toBe(0);
+
+    const v = await newUser();
+    const tx2 = await buy(v, p.slug);
+    await openBook(v, p.id);
+    await makeCopies(p.id);
+    expect((await license(v, p.id, "device-pb-r002")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'revoke','chargeback')", [tx2]);
+    expect(await live(v, p.id)).toBe(0);
+    expect((await license(v, p.id, "device-pb-r002")).status).toBe(403);
+  });
+
+  it("at most 5 devices per account, counted across audio downloads and photobooks", async () => {
+    const p = await publishedPhotobook();
+    const u = await newUser();
+    await buy(u, p.slug);
+    await openBook(u, p.id);
+    await makeCopies(p.id);
+    // one device already holds an audio download license
+    const track = await readyTrack();
+    const asset = (await db.query<{ id: string }>(
+      `insert into assets(track_id, kind, bucket, object_key, version, duration_ms, bytes, codec, channels, sample_rate, state, qc_passed)
+       values ($1::uuid,'delivery','private','delivery/'||$1::text||'/v1/a.m4a',1,600000,19200000,'aac',2,48000,'ready',true) returning id`, [track],
+    )).rows[0]!.id;
+    await db.query(
+      "insert into device_licenses(user_id, track_id, device_id, asset_id, environment, expires_at) values ($1,$2,'device-audio-1',$3,'sandbox', now() + interval '7 days')",
+      [u, track, asset],
+    );
+    for (let i = 2; i <= 5; i++) expect((await license(u, p.id, `device-pb-l00${i}`)).status).toBe(200);
+    const sixth = await license(u, p.id, "device-pb-l006");
+    expect(sixth.status).toBe(409);
+    expect(sixth.body.error.reason).toBe("device_limit");
+    // a device that already counts can still have it
+    expect((await license(u, p.id, "device-audio-1")).status).toBe(200);
+    expect((await license(u, p.id, "device-pb-l003")).status).toBe(200);
+    // the audio side counts photobook-only devices too
+    expect((await db.query("select other_licensed_devices($1,'device-new-x') as n", [u])).rows[0].n).toBe(5);
+    // expired licenses free their device
+    await db.query("update photobook_licenses set issued_at = now() - interval '8 days', expires_at = now() - interval '1 day' where user_id = $1 and device_id = 'device-pb-l005'", [u]);
+    expect((await license(u, p.id, "device-pb-l006")).status).toBe(200);
+  });
+
+  it("account deletion revokes them; the table and functions are not reachable by client roles", async () => {
+    const p = await publishedPhotobook();
+    const u = await newUser();
+    await buy(u, p.slug);
+    await openBook(u, p.id);
+    await makeCopies(p.id);
+    expect((await license(u, p.id, "device-pb-d001")).status).toBe(200);
+    await db.query("select begin_account_deletion($1)", [u]);
+    expect(await live(u, p.id)).toBe(0);
+    const t = await db.query("select has_table_privilege('authenticated','public.photobook_licenses','select') as a, has_table_privilege('anon','public.photobook_licenses','select') as b");
+    expect(t.rows[0]).toEqual({ a: false, b: false });
+    for (const f of ["issue_photobook_license(uuid, uuid, text, text, interval)", "other_licensed_devices(uuid, text)", "issue_device_license(uuid, uuid, text, integer, text, interval)"]) {
+      const r = await db.query("select has_function_privilege('authenticated', $1, 'execute') as a, has_function_privilege('anon', $1, 'execute') as b", [`public.${f}`]);
+      expect(r.rows[0]).toEqual({ a: false, b: false });
     }
   });
 });

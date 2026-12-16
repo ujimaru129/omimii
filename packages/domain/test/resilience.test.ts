@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOWNLOAD_SPACE_MARGIN, downloadExpectedBytes, downloadPreflight, fetchWithTimeout, RequestTimeoutError } from "../src/index";
+import { DOWNLOAD_SPACE_MARGIN, downloadExpectedBytes, downloadPreflight, PHOTOBOOK_SAVE_BYTES_PER_PHOTO, photobookSaveBytes, fetchWithTimeout, RequestTimeoutError } from "../src/index";
 
 // T27: slow network / not enough storage → a clear error, a retry path, existing downloads untouched.
 
@@ -54,6 +54,14 @@ describe("download preflight (T27)", () => {
     expect(downloadPreflight({ ...base, freeBytes: need }).kind).toBe("ok");
     // automatic renewals also surface it: only the user can free space
     expect(downloadPreflight({ ...base, auto: true, freeBytes: 0 }).kind).toBe("error");
+  });
+
+  it("photobooks (ADR-0026): sized by photo count, same Wi-Fi and space rules", () => {
+    const pb = { online: true, wifi: true, wifiOnly: true, auto: false, expectedBytes: photobookSaveBytes(40), freeBytes: 10_000_000_000 };
+    expect(downloadPreflight(pb)).toEqual({ kind: "ok", expectedBytes: 40 * PHOTOBOOK_SAVE_BYTES_PER_PHOTO });
+    expect(downloadPreflight({ ...pb, wifi: false }).kind).toBe("error");
+    expect(downloadPreflight({ ...pb, freeBytes: photobookSaveBytes(40) + DOWNLOAD_SPACE_MARGIN - 1 }).kind).toBe("error");
+    expect(photobookSaveBytes(-1)).toBe(0);
   });
 
   it("offline / Wi-Fi only: tapped downloads explain why, automatic ones wait silently", () => {

@@ -1,7 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
-import { Modal, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
+import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "./theme";
 import { s } from "./ui";
@@ -186,4 +186,13 @@ export function TabHeader({ title, right, children }: { title: string; right?: R
       {children}
     </View>
   );
+}
+
+/** Destructive confirmation (delete, remove): a native alert, or the browser's confirm in the web preview. */
+export function confirmDestructive(title: string, message: string, ok: string, run: () => void) {
+  if (Platform.OS === "web") {
+    if (globalThis.confirm?.(`${title}\n${message}`) ?? true) run();
+    return;
+  }
+  Alert.alert(title, message, [{ text: "キャンセル", style: "cancel" }, { text: ok, style: "destructive", onPress: run }]);
 }

@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
 import { DownloadsProvider } from "../src/downloads";
+import { PhotobookOfflineProvider } from "../src/photobook-offline";
 import { useNotificationRuntime } from "../src/notifications";
 import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
@@ -36,6 +37,7 @@ export default function RootLayout() {
       <AuthProvider>
         <PrefsProvider>
           <DownloadsProvider>
+          <PhotobookOfflineProvider>
             <PlaylistsProvider>
             <PlayerProvider>
               <StatusBar style="light" />
@@ -71,6 +73,7 @@ export default function RootLayout() {
               </View>
             </PlayerProvider>
             </PlaylistsProvider>
+          </PhotobookOfflineProvider>
           </DownloadsProvider>
         </PrefsProvider>
       </AuthProvider>

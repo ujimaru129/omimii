@@ -46,7 +46,8 @@ const licenseKey = (trackId: string) => `lic.${trackId}`;
 const dir = (userId: string) => new Directory(Paths.document, "downloads", userId);
 const fileFor = (userId: string, e: { trackId: string; assetVersion: number }) => new File(dir(userId), `${e.trackId}-v${e.assetVersion}.m4a`);
 
-async function highWater(update?: number): Promise<number> {
+/** Highest trusted time seen (device clock or server time), shared by every offline license (ADR-0007). */
+export async function highWater(update?: number): Promise<number> {
   const current = Number((await SecureStore.getItemAsync("lic.highwater").catch(() => null)) ?? 0);
   const next = Math.max(current, update ?? 0, Date.now());
   if (next > current && Platform.OS !== "web") await SecureStore.setItemAsync("lic.highwater", String(next));

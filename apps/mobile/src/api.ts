@@ -13,6 +13,7 @@ import {
   NotificationSettings,
   type NotificationSettingsUpdate,
   PhotobookDetail,
+  PhotobookLicenseResponse,
   BonusListResponse,
   PhotobookListResponse,
   type MediaPurpose,
@@ -96,6 +97,9 @@ const realApi = {
   /** Phase2 PREMIUM photobooks (ADR-0018). 404 + reason feature_disabled while the server flag is off. */
   photobooks: () => call("GET", "/v1/photobooks", undefined, PhotobookListResponse),
   photobook: (productId: string) => call("GET", `/v1/photobooks/${encodeURIComponent(productId)}`, undefined, PhotobookDetail),
+  /** Offline viewing on this device (ADR-0026): 7 days, renewed online; 409 not_ready / device_limit, 403 when not owned. */
+  photobookLicense: (productId: string, deviceId: string) =>
+    call("POST", `/v1/photobooks/${encodeURIComponent(productId)}/license`, { deviceId }, PhotobookLicenseResponse),
   /** Phase2 purchase bonuses (ADR-0022). 404 + reason feature_disabled while the server flag is off; 403 when not bought. */
   bonuses: (productId: string) => call("GET", `/v1/products/${encodeURIComponent(productId)}/bonuses`, undefined, BonusListResponse),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),

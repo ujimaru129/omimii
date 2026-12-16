@@ -1,9 +1,12 @@
-import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, type PhotoSource, signMediaTicket } from "@mimii/domain";
+import {
+  type PhotobookDetail, PhotobookLicenseRequest, type PhotobookPhoto, type PhotobookSummary, type PhotoSource, signMediaTicket,
+  signPhotobookLicense,
+} from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
 import { requireUser } from "./auth";
 import { AppError } from "./errors";
-import { handle, json, type Handler } from "./http";
+import { handle, json, readJson, type Handler } from "./http";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -13,7 +16,7 @@ import { rateLimit } from "./ratelimit";
  * buyer's own watermarked copy (ADR-0021: purchase code marked into the photo); the unmarked copy is
  * for CMS reviewers only. Behind FEATURE_PHOTOBOOK_VIEWER: while off every route answers 404.
  */
-export type PhotobookDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "photobookEnabled" | "mediaBaseUrl" | "mediaTicketSecret" | "mediaTicketTtlSeconds" | "previewBaseUrl">;
+export type PhotobookDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "photobookEnabled" | "mediaBaseUrl" | "mediaTicketSecret" | "mediaTicketTtlSeconds" | "previewBaseUrl" | "licenseSigningKey" | "licenseTtlDays">;
 
 const uuid = z.uuid();
 
@@ -134,5 +137,34 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
         expiresAt: expiresAt.toISOString(),
       };
       return json(body);
+    }, deps.log)(req);
+}
+
+/**
+ * POST /v1/photobooks/:productId/license — a signed offline license for this device (ADR-0026).
+ * Same rules as audio downloads: 7 days, renewed online, at most 5 devices per account (audio and
+ * photobooks together). Not owned / not found: 403; copies not made yet: 409 not_ready.
+ */
+export function photobookLicense(deps: PhotobookDeps): (req: Request, productId: string) => Promise<Response> {
+  return (req, productId) =>
+    handle(async () => {
+      enabled(deps);
+      const user = await requireUser(req, deps.verifyJwt);
+      const body = await readJson(req, PhotobookLicenseRequest);
+      if (!uuid.safeParse(productId).success) throw new AppError("forbidden", "no entitlement");
+      const r = await deps.db.query<{ license_id: string; expires_at: Date; issued_at: Date }>(
+        "select * from public.issue_photobook_license($1,$2,$3,$4, make_interval(days => $5))",
+        [user.id, productId, body.deviceId, deps.environment, deps.licenseTtlDays],
+      );
+      const row = r.rows[0];
+      if (!row) throw new AppError("internal", "license not issued");
+      const license = signPhotobookLicense(
+        {
+          v: 1, lid: row.license_id, sub: user.id, pbk: productId, dev: body.deviceId, env: deps.environment,
+          iat: Math.floor(row.issued_at.getTime() / 1000), exp: Math.floor(row.expires_at.getTime() / 1000),
+        },
+        deps.licenseSigningKey,
+      );
+      return json({ license, expiresAt: row.expires_at.toISOString(), serverTime: new Date().toISOString() });
     }, deps.log)(req);
 }

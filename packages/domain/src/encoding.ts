@@ -13,6 +13,13 @@ export function base64UrlDecode(text: string): Uint8Array {
   return out;
 }
 
+/** Standard base64 (with padding), in chunks so large inputs (a photo) do not build one huge argument list. */
+export function base64Encode(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 export function base64Decode(text: string): Uint8Array {
   const bin = atob(text.trim());
   const out = new Uint8Array(bin.length);

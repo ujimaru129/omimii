@@ -1,9 +1,10 @@
 import { formatDuration } from "@mimii/domain";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, FlatList, Platform, Pressable, Text, View } from "react-native";
-import { Banner, Divider, formatBytes, formatRemaining, IconButton, ProgressBar, SwitchRow } from "../src/components";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { Banner, confirmDestructive, Divider, formatBytes, formatRemaining, IconButton, ProgressBar, SwitchRow } from "../src/components";
 import { type DownloadEntry, type LicenseState, useDownloads } from "../src/downloads";
+import { type SavedBook, usePhotobookOffline } from "../src/photobook-offline";
 import { usePlayer } from "../src/player";
 import { useConnectivity, usePrefs } from "../src/prefs";
 import { theme } from "../src/theme";
@@ -14,16 +15,9 @@ import { Artwork, Button, Card, s, StateView, Sub } from "../src/ui";
  * remaining offline license time. A license is renewed automatically when online; an expired one
  * means the file stays but cannot play until the app is online again.
  */
-function confirm(title: string, message: string, ok: string, run: () => void) {
-  if (Platform.OS === "web") {
-    if (globalThis.confirm?.(`${title}\n${message}`) ?? true) run();
-    return;
-  }
-  Alert.alert(title, message, [{ text: "キャンセル", style: "cancel" }, { text: ok, style: "destructive", onPress: run }]);
-}
-
 export default function Downloads() {
   const downloads = useDownloads();
+  const photobooks = usePhotobookOffline();
   const { prefs, setPref } = usePrefs();
   const net = useConnectivity();
   const entries = [...downloads.entries].sort((a, b) => b.createdAt - a.createdAt);
@@ -41,7 +35,7 @@ export default function Downloads() {
             <Card>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={s.body}>使用中</Text>
-                <Text style={[s.body, { fontWeight: "700" }]}>{formatBytes(downloads.usedBytes)}</Text>
+                <Text style={[s.body, { fontWeight: "700" }]}>{formatBytes(downloads.usedBytes + photobooks.usedBytes)}</Text>
               </View>
               {downloads.freeBytes != null ? <Sub>{`端末の空き容量 ${formatBytes(downloads.freeBytes)}`}</Sub> : null}
               <Divider />
@@ -59,9 +53,11 @@ export default function Downloads() {
               </Pressable>
             ) : null}
             <Sub>ダウンロードした作品は、この端末のこのアカウントでのみ7日間オフライン再生できます。オンラインになると自動で更新されます。返金された作品は自動で削除されます。</Sub>
+            <SavedPhotobooks />
+            {photobooks.books.length && entries.length ? <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">音声</Text> : null}
           </View>
         }
-        ListEmptyComponent={<StateView empty={"ダウンロードした作品はありません。\nライブラリの ↓ からダウンロードできます。"} />}
+        ListEmptyComponent={photobooks.books.length ? undefined : <StateView empty={"ダウンロードした作品はありません。\nライブラリの ↓ からダウンロードできます。"} />}
         renderItem={({ item }) => <EntryRow entry={item} />}
         ListFooterComponent={
           entries.length ? (
@@ -69,7 +65,7 @@ export default function Downloads() {
               <Button
                 label="すべて削除"
                 kind="secondary"
-                onPress={() => confirm("すべて削除しますか？", "ダウンロードしたファイルを端末から削除します。購入した作品はライブラリから引き続き再生できます。", "削除", () => void downloads.removeAll())}
+                onPress={() => confirmDestructive("すべて削除しますか？", "ダウンロードしたファイルを端末から削除します。購入した作品はライブラリから引き続き再生できます。", "削除", () => void downloads.removeAll())}
               />
             </View>
           ) : undefined
@@ -121,9 +117,72 @@ function EntryRow({ entry }: { entry: DownloadEntry }) {
         <IconButton
           icon="trash-outline"
           label={`${entry.title}を削除`}
-          onPress={() => confirm("削除しますか？", `「${entry.title}」を端末から削除します。`, "削除", () => void downloads.remove(entry.trackId))}
+          onPress={() => confirmDestructive("削除しますか？", `「${entry.title}」を端末から削除します。`, "削除", () => void downloads.remove(entry.trackId))}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** 写真集の保存データ (ADR-0026): size, offline time left, open, delete. */
+function SavedPhotobooks() {
+  const photobooks = usePhotobookOffline();
+  const books = [...photobooks.books].sort((a, b) => b.savedAt - a.savedAt);
+  if (!photobooks.supported || !books.length) return null;
+  return (
+    <View style={{ gap: theme.space(1) }}>
+      <Text style={s.h2} accessibilityRole="header">写真集</Text>
+      {photobooks.lastError ? (
+        <Pressable onPress={photobooks.clearError} accessibilityRole="button" accessibilityHint="タップで閉じます">
+          <Banner tone="warn">{photobooks.lastError}</Banner>
+        </Pressable>
+      ) : null}
+      {books.map((b, i) => (
+        <View key={b.productId}>
+          {i ? <Divider /> : null}
+          <SavedPhotobookRow book={b} />
+        </View>
+      ))}
+      <Sub>保存した写真集は暗号化され、この端末のこのアカウントでのみ表示できます（7日ごとにオンラインで自動更新）。</Sub>
+    </View>
+  );
+}
+
+function SavedPhotobookRow({ book }: { book: SavedBook }) {
+  const photobooks = usePhotobookOffline();
+  const { licenseState } = photobooks;
+  const [license, setLicense] = useState<LicenseState | null>(null);
+  useEffect(() => {
+    if (book.status !== "done") return;
+    let live = true;
+    void licenseState(book.productId).then((l) => live && setLicense(l));
+    return () => { live = false; };
+  }, [book.status, book.productId, book.licenseExpiresAt, licenseState]);
+  const count = book.photos.filter((p) => p.available).length;
+  const detail = book.status === "saving"
+    ? `保存中 ${Math.round(book.progress * 100)}%`
+    : [formatBytes(book.bytes), license ? (license.ok ? `オフライン表示 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）") : null].filter(Boolean).join("・");
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
+      <Artwork uri={null} size={48} label="" seed={book.title} />
+      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${book.title}、${book.castName}、${count}枚、${detail}`}>
+        <Text style={s.body} numberOfLines={1}>{book.title}</Text>
+        <Sub numberOfLines={1}>{`${book.castName}・${count}枚`}</Sub>
+        {book.status === "saving" ? <ProgressBar value={book.progress} /> : null}
+        <Text style={[s.sub, license && !license.ok ? { color: theme.error } : null]} numberOfLines={2}>{detail}</Text>
+      </View>
+      {book.status === "saving" ? (
+        <IconButton icon="close" label={`${book.title}の保存を中止`} onPress={() => photobooks.cancel(book.productId)} />
+      ) : (
+        <>
+          <IconButton icon="images-outline" label={`${book.title}を開く`} onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: book.productId } })} />
+          <IconButton
+            icon="trash-outline"
+            label={`${book.title}を削除`}
+            onPress={() => confirmDestructive("削除しますか？", `「${book.title}」の保存データを端末から削除します。購入した写真集はオンラインで引き続き見られます。`, "削除", () => void photobooks.remove(book.productId))}
+          />
+        </>
+      )}
     </View>
   );
 }

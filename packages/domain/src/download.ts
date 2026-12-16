@@ -5,13 +5,19 @@
 export const DOWNLOAD_BYTES_PER_MS = 32; // 256 kbps ≈ 32 bytes / ms
 export const DOWNLOAD_SPACE_MARGIN = 200 * 1024 * 1024;
 
+/** A saved photobook photo (long edge up to 2000 px JPEG, encrypted): a generous estimate. */
+export const PHOTOBOOK_SAVE_BYTES_PER_PHOTO = 1.5 * 1024 * 1024;
+export const photobookSaveBytes = (photos: number) => Math.max(0, photos) * PHOTOBOOK_SAVE_BYTES_PER_PHOTO;
+
 export interface DownloadPreflightInput {
   online: boolean;
   wifi: boolean;
   wifiOnly: boolean;
   /** Started by the app itself (license renewal / new version), not by a tap. */
   auto: boolean;
-  durationMs: number;
+  /** Audio length; or give `expectedBytes` directly (photobooks, ADR-0026). */
+  durationMs?: number;
+  expectedBytes?: number;
   /** null where the platform cannot tell (web preview). */
   freeBytes: number | null;
 }
@@ -29,7 +35,7 @@ export function downloadPreflight(i: DownloadPreflightInput): DownloadPreflight 
   if (i.wifiOnly && !i.wifi) {
     return i.auto ? { kind: "postpone" } : { kind: "error", message: "Wi-Fi 接続時のみダウンロードする設定です。設定はマイページで変更できます。" };
   }
-  const expectedBytes = downloadExpectedBytes(i.durationMs);
+  const expectedBytes = i.expectedBytes ?? downloadExpectedBytes(i.durationMs ?? 0);
   const need = expectedBytes + DOWNLOAD_SPACE_MARGIN;
   if (i.freeBytes !== null && i.freeBytes < need) {
     // Shown for automatic downloads too: the user has to free space for renewals to happen.

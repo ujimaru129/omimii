@@ -2,51 +2,79 @@ import { PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, photoPositionLabel }
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, FlatList, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, IconButton } from "../../src/components";
+import { Banner, confirmDestructive, formatBytes, formatRemaining, IconButton, ProgressBar } from "../../src/components";
+import type { LicenseState } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
+import { usePhotobookOffline } from "../../src/photobook-offline";
 import { useConnectivity } from "../../src/prefs";
 import { theme } from "../../src/theme";
-import { s, StateView, Sub } from "../../src/ui";
+import { Button, s, StateView, Sub } from "../../src/ui";
 
 /** Tickets are renewed this long before they expire (the photobook is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
 
+type Page = { id: string; alt: string; available: boolean; online: PhotobookDetail["photos"][number] | null };
+
 /**
- * 写真集ビューア (PREMIUM, ADR-0018). Photos come from the media Worker with a short-lived ticket in
- * the Authorization header; they are kept in memory only (never written to the device), so the
- * viewer works online only. Screenshots cannot be prevented and are not claimed to be.
+ * 写真集ビューア (PREMIUM, ADR-0018 / ADR-0026). Online, photos come from the media Worker with a
+ * short-lived ticket in the Authorization header and stay in memory. A photobook saved on this
+ * device (encrypted, ADR-0026) is shown from the saved copy while its offline license is valid, so
+ * it opens without loading again and without a connection. Screenshots cannot be prevented and are
+ * not claimed to be.
  */
 export default function PhotobookViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const productId = String(id);
   const { width, height } = useWindowDimensions();
   const { userId } = useAuth();
   const insets = useSafeAreaInsets();
   const net = useConnectivity();
+  const offline = usePhotobookOffline();
+  const saved = offline.get(productId);
   const [book, setBook] = useState<PhotobookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [license, setLicense] = useState<LicenseState | null>(null);
   const [index, setIndex] = useState(0);
-  const list = useRef<FlatList<PhotobookDetail["photos"][number]>>(null);
+  const list = useRef<FlatList<Page>>(null);
+  const local = saved?.status === "done" && license?.ok === true;
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const { reconcile, remove, licenseState } = offline;
 
   const load = useCallback(async () => {
+    if (!net.online) return;
     try {
-      setBook(await api.photobook(String(id)));
+      const b = await api.photobook(productId);
+      setBook(b);
       setError(null);
+      void reconcile(b);
     } catch (e) {
+      // Refunded: the saved copy goes too (the renewal would do the same).
+      if (e instanceof ApiError && e.status === 403 && savedRef.current) void remove(productId);
       setError(e instanceof ApiError && e.status === 403 ? "この写真集を表示する権限がありません（未購入、または返金済み）。" : e instanceof ApiError && e.status === 404 ? "写真集は現在表示できません。" : errorMessage(e));
     }
-  }, [id]);
+  }, [productId, net.online, reconcile, remove]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  // Renew tickets shortly before they expire, while the screen is open.
+  const savedDone = saved?.status === "done";
+  const savedExpiry = saved?.licenseExpiresAt;
   useEffect(() => {
-    if (!book) return;
+    let live = true;
+    if (!savedDone) { setLicense(null); return; }
+    void licenseState(productId).then((l) => live && setLicense(l));
+    return () => { live = false; };
+  }, [savedDone, savedExpiry, productId, licenseState]);
+
+  // Renew tickets shortly before they expire, while the screen is open (not needed for the saved copy).
+  useEffect(() => {
+    if (!book || local) return;
     const t = setTimeout(() => void load(), Math.max(5_000, Date.parse(book.expiresAt) - Date.now() - RENEW_BEFORE_MS));
     return () => clearTimeout(t);
-  }, [book, load]);
+  }, [book, load, local]);
 
   // The buyer's watermarked copies are made after the purchase (ADR-0021): ask again until ready.
   useEffect(() => {
@@ -55,7 +83,10 @@ export default function PhotobookViewer() {
     return () => clearTimeout(t);
   }, [book, load]);
 
-  const total = book?.photos.length ?? 0;
+  const pages: Page[] = local && saved
+    ? saved.photos.map((p) => ({ id: p.id, alt: p.alt, available: p.available, online: book?.photos.find((o) => o.id === p.id) ?? null }))
+    : (book?.photos ?? []).map((p) => ({ id: p.id, alt: p.alt, available: p.available, online: p }));
+  const total = pages.length;
   useEffect(() => {
     if (total) AccessibilityInfo.announceForAccessibility(photoPositionLabel(index, total));
   }, [index, total]);
@@ -69,19 +100,26 @@ export default function PhotobookViewer() {
     setIndex(next);
   };
 
-  if (!net.online && !book) return <View style={s.screen}><Stack.Screen options={{ title: "写真集" }} /><StateView error="写真集はオンラインのときに表示できます。" onRetry={() => void load()} /></View>;
-  if (!book) return <View style={s.screen}><Stack.Screen options={{ title: "写真集" }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
+  const title = book?.title ?? saved?.title ?? "写真集";
+  if (!local && !book) {
+    const offlineMessage = savedDone && license && !license.ok
+      ? license.reason === "clock_rollback" ? "端末の時刻を確認してください。" : "オフライン表示の期限が切れています。オンラインで開くと更新されます。"
+      : "写真集はオンラインのときに表示できます。";
+    if (!net.online) return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={savedDone && !license} error={savedDone && !license ? null : offlineMessage} onRetry={() => void load()} /></View>;
+    return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
+  }
 
-  const stageH = Math.max(240, height - insets.top - insets.bottom - 220);
-  const current = book.photos[index];
+  const stageH = Math.max(240, height - insets.top - insets.bottom - 260);
+  const current = pages[index];
+  const status = book?.status ?? "ready";
   return (
     <View style={[s.screen, { paddingBottom: insets.bottom }]}>
-      <Stack.Screen options={{ title: book.title }} />
-      {!net.online ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
-      {error ? <Banner tone="warn">{error}</Banner> : null}
+      <Stack.Screen options={{ title }} />
+      {!net.online && !local ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
+      {error && !local ? <Banner tone="warn">{error}</Banner> : null}
       <FlatList
         ref={list}
-        data={book.photos}
+        data={pages}
         keyExtractor={(p) => p.id}
         horizontal
         pagingEnabled
@@ -91,26 +129,24 @@ export default function PhotobookViewer() {
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         initialNumToRender={2}
         windowSize={3}
-        renderItem={({ item, index: i }) => (
-          <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
-            {item.available && item.view ? (
-              <Image
-                source={{ uri: item.view.stream.url, headers: item.view.stream.headers, cacheKey: `${item.id}:view:${userId ?? ""}` }}
-                cachePolicy="memory"
-                style={{ width, height: stageH }}
-                contentFit="contain"
-                accessibilityLabel={`${photoPositionLabel(i, book.photos.length)}：${item.alt}`}
-                accessible
-              />
-            ) : item.available ? (
-              <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLiveRegion="polite">
-                {book.status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
-              </Text>
-            ) : (
-              <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={`${photoPositionLabel(i, book.photos.length)}：${item.alt}`}>{item.alt}</Text>
-            )}
-          </View>
-        )}
+        renderItem={({ item, index: i }) => {
+          const label = `${photoPositionLabel(i, total)}：${item.alt}`;
+          return (
+            <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: "#000" }}>
+              {!item.available ? (
+                <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
+              ) : local ? (
+                <LocalPhoto productId={productId} item={item} width={width} height={stageH} label={label} userId={userId} />
+              ) : item.online?.view ? (
+                <OnlinePhoto item={item} width={width} height={stageH} label={label} userId={userId} />
+              ) : (
+                <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLiveRegion="polite">
+                  {status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
+                </Text>
+              )}
+            </View>
+          );
+        }}
       />
       <View style={{ padding: theme.space(2), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -118,9 +154,100 @@ export default function PhotobookViewer() {
           <Text style={[s.body, { fontWeight: "700", fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{total ? photoPositionLabel(index, total) : "写真はありません"}</Text>
           <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= total - 1} iconSize={28} />
         </View>
-        {current?.available ? <Sub numberOfLines={3}>{current.alt}</Sub> : null}
-        <Text style={[s.sub, { fontSize: 11 }]}>写真は端末に保存されません。無断転載・複製・AI 学習への利用は禁止されています。</Text>
+        {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
+        <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
+        <Text style={[s.sub, { fontSize: 11 }]}>
+          {savedDone
+            ? "この端末に暗号化して保存しています（このアカウント・この端末でのみ表示できます）。無断転載・複製・AI 学習への利用は禁止されています。"
+            : "保存しない限り、写真は端末に残りません。無断転載・複製・AI 学習への利用は禁止されています。"}
+        </Text>
       </View>
+    </View>
+  );
+}
+
+function OnlinePhoto({ item, width, height, label, userId }: { item: Page; width: number; height: number; label: string; userId: string | null }) {
+  const view = item.online?.view;
+  if (!view) return null;
+  return (
+    <Image
+      source={{ uri: view.stream.url, headers: view.stream.headers, cacheKey: `${item.id}:view:${userId ?? ""}` }}
+      cachePolicy="memory"
+      style={{ width, height }}
+      contentFit="contain"
+      accessibilityLabel={label}
+      accessible
+    />
+  );
+}
+
+/** A saved photo, decrypted into memory only while its page is mounted (never the disk cache). */
+function LocalPhoto({ productId, item, width, height, label, userId }: { productId: string; item: Page; width: number; height: number; label: string; userId: string | null }) {
+  const { photo } = usePhotobookOffline();
+  const [uri, setUri] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void photo(productId, item.id).then((u) => live && setUri(u), () => live && setUri(null));
+    return () => { live = false; };
+  }, [photo, productId, item.id]);
+  if (uri === undefined) return <ActivityIndicator color={theme.sub} accessibilityLabel="写真を読み込んでいます" />;
+  // Not in the saved copy (added later, or the file did not open): show it online when possible.
+  if (uri === null) {
+    return item.online?.view
+      ? <OnlinePhoto item={item} width={width} height={height} label={label} userId={userId} />
+      : <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]}>この写真はオンラインのときに表示できます。</Text>;
+  }
+  return <Image source={{ uri, cacheKey: `${item.id}:local:${userId ?? ""}` }} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible />;
+}
+
+/** Save on this device / progress / saved state and delete (native app only). */
+function SaveBar({ productId, title, ready, license }: { productId: string; title: string; ready: boolean; license: LicenseState | null }) {
+  const offline = usePhotobookOffline();
+  const net = useConnectivity();
+  const saved = offline.get(productId);
+  if (!offline.supported) return null;
+  const errorBanner = offline.lastError ? (
+    <Pressable onPress={offline.clearError} accessibilityRole="button" accessibilityHint="タップで閉じます">
+      <Banner tone="warn">{offline.lastError}</Banner>
+    </Pressable>
+  ) : null;
+  if (saved?.status === "saving") {
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
+        <View style={{ flex: 1, gap: 4 }} accessible accessibilityLabel={`保存中 ${Math.round(saved.progress * 100)}%`}>
+          <Sub>{`この端末に保存しています… ${Math.round(saved.progress * 100)}%`}</Sub>
+          <ProgressBar value={saved.progress} />
+        </View>
+        <IconButton icon="close" label="保存を中止" onPress={() => offline.cancel(productId)} />
+      </View>
+    );
+  }
+  if (saved?.status === "done") {
+    const state = license == null ? "確認中" : license.ok ? `オフライン表示 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）";
+    return (
+      <View style={{ gap: theme.space(1) }}>
+        {errorBanner}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
+          <View style={{ flex: 1 }}><Sub>{`保存済み・${formatBytes(saved.bytes)}・${state}`}</Sub></View>
+          <IconButton
+            icon="trash-outline"
+            label={`${title}を端末から削除`}
+            onPress={() => confirmDestructive("端末から削除しますか？", `「${title}」の保存データを削除します。購入した写真集はオンラインで引き続き見られます。`, "削除", () => void offline.remove(productId))}
+          />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: theme.space(1) }}>
+      {errorBanner}
+      <Button
+        label="この端末に保存（オフラインで見る）"
+        kind="secondary"
+        disabled={!net.online || !ready}
+        onPress={() => void offline.save(productId)}
+        accessibilityHint="写真を暗号化してこの端末に保存します。7日ごとにオンラインで更新されます"
+      />
     </View>
   );
 }

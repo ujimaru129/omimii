@@ -32,7 +32,7 @@ describe("legal texts (ADR-0025)", () => {
     expect(t.articles.find((a) => a.heading === "利用の停止")!.paras[0]).toMatchObject({ no: null });
     expect(t.articles.find((a) => a.heading === "利用の停止")!.paras[0]!.text).toContain("第12条に違反");
     expect(t.articles.find((a) => a.heading === "作品の利用の範囲")!.paras[2]!.text).toContain("ファイルの保存（第8条）");
-    expect(t.articles.find((a) => a.heading === "アプリでのオフライン再生")!.paras.map((p) => p.text).join()).toContain(
+    expect(t.articles.find((a) => a.heading === "アプリでのオフライン再生・表示")!.paras.map((p) => p.text).join()).toContain(
       `${OFFLINE_DEVICE_LIMIT} 台まで`,
     );
   });

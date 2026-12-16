@@ -155,6 +155,11 @@ export const PhotobookDetail = z.object({
 });
 export type PhotobookDetail = z.infer<typeof PhotobookDetail>;
 
+/** POST /v1/photobooks/:productId/license — offline viewing on this device (ADR-0026). */
+export const PhotobookLicenseRequest = z.object({ deviceId: z.string().min(8).max(128) }).strict();
+export const PhotobookLicenseResponse = z.object({ license: z.string(), expiresAt: z.iso.datetime(), serverTime: z.iso.datetime() });
+export type PhotobookLicenseResponse = z.infer<typeof PhotobookLicenseResponse>;
+
 /** Purchase codes are shown and searched as XXXX-XXXX (Crockford base32, ADR-0021). */
 export const PHOTOBOOK_MARK_CODE = /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/i;
 export function formatMarkCode(code: string): string {

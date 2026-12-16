@@ -58,19 +58,66 @@ export interface LicenseContext {
 }
 
 export function evaluateOfflineLicense(license: string, publicKey: Uint8Array, ctx: LicenseContext): LicenseDecision {
+  return evaluateSigned(PREFIX, OfflineLicensePayload, license, publicKey, ctx);
+}
+
+/**
+ * Offline photobook license (ADR-0026). Same key and checks as the audio license, but its own
+ * prefix and payload, so an audio license never opens a photobook and the other way round.
+ * Bound to user, device and photobook (product). Format: "P1.<base64url(json)>.<base64url(signature)>"
+ */
+export const PhotobookLicensePayload = z.object({
+  v: z.literal(1),
+  lid: z.uuid(),
+  sub: z.uuid(),
+  pbk: z.uuid(),
+  dev: z.string().min(8).max(128),
+  env: z.enum(["sandbox", "production"]),
+  iat: z.int(),
+  exp: z.int(),
+}).strict();
+export type PhotobookLicensePayload = z.infer<typeof PhotobookLicensePayload>;
+const PB_PREFIX = "P1";
+
+export function signPhotobookLicense(payload: PhotobookLicensePayload, secretKey32: Uint8Array): string {
+  const parsed = PhotobookLicensePayload.parse(payload);
+  if (parsed.exp <= parsed.iat) throw new Error("license exp must be after iat");
+  const body = base64UrlEncode(utf8.encode(JSON.stringify(parsed)));
+  const sig = ed.sign(utf8.encode(`${PB_PREFIX}.${body}`), secretKey32);
+  return `${PB_PREFIX}.${body}.${base64UrlEncode(sig)}`;
+}
+
+export type PhotobookLicenseDecision =
+  | { ok: true; payload: PhotobookLicensePayload; remainingMs: number }
+  | { ok: false; reason: Exclude<LicenseDecision, { ok: true }>["reason"] | "wrong_photobook" };
+
+export function evaluatePhotobookLicense(
+  license: string, publicKey: Uint8Array, ctx: LicenseContext & { productId: string },
+): PhotobookLicenseDecision {
+  const d = evaluateSigned(PB_PREFIX, PhotobookLicensePayload, license, publicKey, ctx);
+  if (d.ok && d.payload.pbk !== ctx.productId) return { ok: false, reason: "wrong_photobook" };
+  return d;
+}
+
+type Signed = { sub: string; dev: string; iat: number; exp: number };
+type Decision<T> = { ok: true; payload: T; remainingMs: number } | Exclude<LicenseDecision, { ok: true }>;
+
+function evaluateSigned<T extends Signed>(
+  prefix: string, schema: z.ZodType<T>, license: string, publicKey: Uint8Array, ctx: LicenseContext,
+): Decision<T> {
   const parts = license.split(".");
-  if (parts.length !== 3 || parts[0] !== PREFIX || !parts[1] || !parts[2]) return { ok: false, reason: "malformed" };
-  let payload: OfflineLicensePayload;
+  if (parts.length !== 3 || parts[0] !== prefix || !parts[1] || !parts[2]) return { ok: false, reason: "malformed" };
+  let payload: T;
   let sig: Uint8Array;
   try {
     sig = base64UrlDecode(parts[2]);
-    payload = OfflineLicensePayload.parse(JSON.parse(utf8.decode(base64UrlDecode(parts[1]))));
+    payload = schema.parse(JSON.parse(utf8.decode(base64UrlDecode(parts[1]))));
   } catch {
     return { ok: false, reason: "malformed" };
   }
   let valid: boolean;
   try {
-    valid = ed.verify(sig, utf8.encode(`${PREFIX}.${parts[1]}`), publicKey);
+    valid = ed.verify(sig, utf8.encode(`${prefix}.${parts[1]}`), publicKey);
   } catch {
     valid = false;
   }
