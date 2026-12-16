@@ -8,7 +8,10 @@
   --accent: #b9a0ff; --accent-hi: #cdb9ff; --on-accent: #0b0b10;
   --error: #ff8f86; --warn-bg: #3a1f24; --border: #2b2b36;
   --radius: 8px; --pill: 999px;
-  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+  /* The device's own UI type: Apple = SF Pro (Latin) + Hiragino Sans (Japanese), Windows = Segoe UI + Yu Gothic UI,
+     Android = Roboto + system Noto Sans CJK. Self-hosted Noto Sans JP only where none of these exist. */
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Segoe UI", "Yu Gothic UI", "Meiryo", Roboto, "Noto Sans JP", sans-serif;
   --header-h: 64px; --player-h: 0px;
   color-scheme: dark;
 }
@@ -16,8 +19,9 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  /* One plain Japanese gothic everywhere (self-hosted Noto Sans JP, 400/500/700), OS gothic as fallback. */
+  /* System UI type (see --font). Weights 400/500/700 only. Grayscale smoothing keeps light-on-dark text from bloating on macOS. */
   font: 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   padding-bottom: var(--player-h);
 }
 a { color: inherit; text-decoration: none; }

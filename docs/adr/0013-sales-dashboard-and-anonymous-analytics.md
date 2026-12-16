@@ -28,3 +28,10 @@ QA.md スプリント5の「管理売上」と SPEC 8 の KPI（試聴→購入�
 - 実ブラウザ・実機での送信（`sendBeacon`、アプリのバックグラウンド移行時の送信）は未確認（verification.md C14）。
 - 回数の水増し対策は最低限。広告などで数字を外に出す場合は見直す。
 - App Privacy / データセーフティの申告内容は運営者が最終確認する（store-checklist.md）。
+
+## 追記（2026-12-29）：Web の書体を端末標準に変更
+- 運営者の判断で、6 の「Web は Noto Sans JP」をやめ、端末の標準書体を使う。Apple 端末は欧文 SF Pro（`-apple-system` / `BlinkMacSystemFont`）＋和文ヒラギノ角ゴ、Windows は Segoe UI＋游ゴシック UI（なければメイリオ）、Android は Roboto＋端末の Noto Sans CJK。アプリは従来どおり OS 標準のまま（iOS は SF＋ヒラギノ角ゴ）で、Web とそろう。
+- SF Pro は Apple のライセンス上、Apple 製品以外での利用や再配布ができないため、フォントファイルは置かず、端末にある書体を名前で呼ぶだけにする。
+- `@fontsource/noto-sans-jp` は、和文の書体がない環境（日本語フォントのない Linux など）向けの最後の代わりとして残す。ブラウザは使う文字の分だけ読みに行くので、Apple・Windows 端末では読み込まれない。Android では和文に使われて読み込まれることがある（見た目は端末の Noto Sans CJK と同じ）。
+- 太さは 400 / 500 / 700 のまま。暗い背景で文字が太って見えないよう、macOS ではグレースケールで描く（`-webkit-font-smoothing: antialiased`）。字間を詰める指定は引き続き入れない。
+- 未確認：実機（iPhone・Mac・Windows・Android）での見た目。開発用コンテナには SF Pro もヒラギノもないため、こちらの画面写真ではこの書体を確認できない。
