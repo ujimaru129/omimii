@@ -47,13 +47,7 @@ export const LEGAL_TITLES: Record<LegalDocId, string> = {
   tokushoho: "特定商取引法に基づく表記",
   contact: "お問い合わせ",
 };
-export const LEGAL_OUTLINES: Record<"privacy" | "contact", { sections: { heading: string; items: string[] }[] }> = {
-  privacy: {
-    sections: [
-      { heading: "取得する情報", items: ["メールアドレス（ログイン用）", "購入・返金の記録", "再生位置・推しキャスト", "端末識別子（オフライン再生のライセンス用）", "作品ページの表示・試聴・再生の回数（日ごとの合計のみ。個人・端末とは結び付けません。ブラウザの「トラッキング拒否」設定では送信しません）"] },
-      { heading: "主な項目", items: ["利用目的", "第三者提供と委託先（認証・決済・配信）", "保存期間と退会時の扱い", "開示・訂正・削除の請求窓口"] },
-    ],
-  },
+export const LEGAL_OUTLINES: Record<"contact", { sections: { heading: string; items: string[] }[] }> = {
   contact: {
     sections: [{ heading: "お問い合わせの前に", items: ["購入が反映されない：アプリはマイページの「購入の復元」、Web は購入完了画面の再読み込みをお試しください", "返金：アプリで購入した作品は購入したストア（App Store / Google Play）で手続きします。Web で購入した作品の不具合・誤購入は、注文番号を添えてお問い合わせください（誤購入は購入日を含めて 7 日以内）", "お問い合わせの際は、表示されている「サポートID」または注文番号をお知らせください"] }],
   },

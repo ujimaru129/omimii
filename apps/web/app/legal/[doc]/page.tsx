@@ -1,6 +1,6 @@
 import {
   brandFromEnv, LEGAL_DRAFT_NOTE, LEGAL_OUTLINES, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv,
-  renderTerms, renderTokushoho, splitLegalText, type LegalDocId,
+  renderPrivacy, renderTerms, renderTokushoho, splitLegalText, type LegalDocId,
 } from "@mimii/domain";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -9,10 +9,11 @@ type Props = { params: Promise<{ doc: string }> };
 const brand = brandFromEnv(process.env);
 const isDoc = (id: string): id is LegalDocId => Object.hasOwn(LEGAL_TITLES, id);
 
-/** Terms and 特商法 are full texts (legal.ts, ADR-0025); final only once filled in and approved. */
+/** Terms, privacy policy and 特商法 are full texts (legal.ts, ADR-0025); final only once filled in and approved. */
 function finalOf(doc: LegalDocId): boolean {
   const op = legalOperatorFromEnv(process.env);
   if (doc === "terms") return legalIsFinal(renderTerms("web", brand.name, op), op);
+  if (doc === "privacy") return legalIsFinal(renderPrivacy("web", brand.name, op), op);
   if (doc === "tokushoho") return legalIsFinal(renderTokushoho("web", op), op);
   return false;
 }
@@ -34,12 +35,12 @@ export default async function LegalPage({ params }: Props) {
   if (!isDoc(doc)) notFound();
   const op = legalOperatorFromEnv(process.env);
 
-  if (doc === "terms") {
-    const t = renderTerms("web", brand.name, op);
+  if (doc === "terms" || doc === "privacy") {
+    const t = doc === "terms" ? renderTerms("web", brand.name, op) : renderPrivacy("web", brand.name, op);
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
-        <h1 style={{ fontSize: 36 }}>{LEGAL_TITLES.terms}</h1>
+        <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{LEGAL_TITLES[doc]}</h1>
         {legalIsFinal(t, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
         <section className="panel">
           {t.articles.map((a) => {
@@ -68,7 +69,7 @@ export default async function LegalPage({ params }: Props) {
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
-        <h1 style={{ fontSize: 36 }}>{k.title}</h1>
+        <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{k.title}</h1>
         {legalIsFinal(k, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
         <section className="panel">
           <dl className="legal-rows">
@@ -84,21 +85,19 @@ export default async function LegalPage({ params }: Props) {
     );
   }
 
-  const outline = LEGAL_OUTLINES[doc];
+  const outline = LEGAL_OUTLINES.contact;
   return (
     <main className="wrap" style={{ maxWidth: 760, paddingTop: 40 }}>
       <p className="eyebrow sub">{brand.name}</p>
-      <h1 style={{ fontSize: 36 }}>{LEGAL_TITLES[doc]}</h1>
+      <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{LEGAL_TITLES[doc]}</h1>
       <p className="note warn">{LEGAL_PENDING_NOTE}</p>
-      {doc === "contact" ? (
-        <section className="panel">
-          <h2>窓口</h2>
-          <p>
-            {op.email ? `メール：${op.email}` : <mark className="tbd">【運営者確認待ち：問い合わせ用メールアドレス】</mark>}
-            {op.contactUrl?.startsWith("https://") ? <><br />お問い合わせフォーム：<a href={op.contactUrl} style={{ textDecoration: "underline" }}>{op.contactUrl}</a></> : null}
-          </p>
-        </section>
-      ) : null}
+      <section className="panel">
+        <h2>窓口</h2>
+        <p>
+          {op.email ? `メール：${op.email}` : <mark className="tbd">【運営者確認待ち：問い合わせ用メールアドレス】</mark>}
+          {op.contactUrl?.startsWith("https://") ? <><br />お問い合わせフォーム：<a href={op.contactUrl} style={{ textDecoration: "underline" }}>{op.contactUrl}</a></> : null}
+        </p>
+      </section>
       {outline.sections.map((s) => (
         <section key={s.heading} className="panel">
           <h2>{s.heading}</h2>

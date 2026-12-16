@@ -1,5 +1,5 @@
 import {
-  LEGAL_DRAFT_NOTE, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv, renderTerms, renderTokushoho,
+  LEGAL_DRAFT_NOTE, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv, renderPrivacy, renderTerms, renderTokushoho,
   splitLegalText, type LegalDocId,
 } from "@mimii/domain";
 import Constants from "expo-constants";
@@ -15,16 +15,11 @@ import { Body, Card, H2, s, StateView, Sub } from "../../src/ui";
  *   purchases only, nothing about buying or saving files on the Web. Business facts come from the
  *   build's LEGAL_* settings (app.config.ts); unfilled parts stay marked 運営者確認待ち, and the page
  *   says it is a draft until the operator approves the reviewed text.
- * - プライバシー・お問い合わせ：outlines until the operator writes them (docs/operator-setup.md 1).
+ * - プライバシーポリシー：the app variant of the full text (no Web purchases, no cookies), same rules.
+ * - お問い合わせ：the operator's contact details and an outline.
  */
 type Outline = { h: string; items: string[] }[];
-const OUTLINES: Record<"privacy" | "contact", Outline> = {
-  privacy: [
-    { h: "取得する情報", items: ["メールアドレス（ログイン用）", "購入・返金の記録", "再生位置・推しキャスト", "端末識別子（オフライン再生のライセンス用）", "お知らせ用の端末トークン（お知らせをオンにした場合のみ）"] },
-    { h: "主な項目", items: ["利用目的", "第三者提供と委託先（認証・決済・配信・お知らせの送信）", "保存期間と退会時の扱い", "開示・訂正・削除の請求窓口"] },
-  ],
-  contact: [{ h: "お問い合わせの前に", items: ["購入が反映されない：マイページの「購入の復元」をお試しください", "返金：購入したストア（App Store / Google Play）で手続きします", "お問い合わせの際は、マイページに表示される「サポートID」をお知らせください"] }],
-};
+const CONTACT: Outline = [{ h: "お問い合わせの前に", items: ["購入が反映されない：マイページの「購入の復元」をお試しください", "返金：購入したストア（App Store / Google Play）で手続きします", "お問い合わせの際は、マイページに表示される「サポートID」をお知らせください"] }];
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { brandName?: string; legal?: Record<string, string> };
 const op = legalOperatorFromEnv(extra.legal ?? {});
@@ -57,8 +52,8 @@ export default function Legal() {
   if (!isDoc(id)) return <View style={s.screen}><StateView empty="ページが見つかりません。" /></View>;
   const title = LEGAL_TITLES[id];
 
-  if (id === "terms") {
-    const t = renderTerms("app", brand, op);
+  if (id === "terms" || id === "privacy") {
+    const t = id === "terms" ? renderTerms("app", brand, op) : renderPrivacy("app", brand, op);
     return (
       <ScrollView style={s.screen} contentContainerStyle={s.pad}>
         <Stack.Screen options={{ title }} />
@@ -103,13 +98,11 @@ export default function Legal() {
       <Stack.Screen options={{ title }} />
       <Banner tone="warn">{LEGAL_PENDING_NOTE}</Banner>
       {brand ? <Sub>{`${brand} ${title}`}</Sub> : null}
-      {id === "contact" ? (
-        <Card>
-          <H2>窓口</H2>
-          <Marked text={op.email ? `メール：${op.email}` : "【運営者確認待ち：問い合わせ用メールアドレス】"} />
-        </Card>
-      ) : null}
-      {OUTLINES[id].map((sec) => (
+      <Card>
+        <H2>窓口</H2>
+        <Marked text={op.email ? `メール：${op.email}` : "【運営者確認待ち：問い合わせ用メールアドレス】"} />
+      </Card>
+      {CONTACT.map((sec) => (
         <Card key={sec.h}>
           <H2>{sec.h}</H2>
           {sec.items.map((i) => <Row key={i} mark="・" text={i} />)}

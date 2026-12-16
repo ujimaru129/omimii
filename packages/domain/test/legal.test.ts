@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_TBD_PATTERN, legalIsFinal, legalOperatorFromEnv, OFFLINE_DEVICE_LIMIT, OFFLINE_LICENSE_DAYS,
-  REFUND_WINDOW_DAYS, renderTerms, renderTokushoho, splitLegalText, type LegalOperator,
+  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, splitLegalText, type LegalOperator,
 } from "../src";
 
 const EMPTY: LegalOperator = { approved: false };
 const FULL: LegalOperator = legalOperatorFromEnv({
-  LEGAL_SELLER: "株式会社テスト", LEGAL_MANAGER: "試験 太郎", LEGAL_ADDRESS: "東京都千代田区テスト 1-1",
+  LEGAL_SELLER: "株式会社テスト", LEGAL_MANAGER: "試験 太郎", LEGAL_REPRESENTATIVE: "代表 花子", LEGAL_ADDRESS: "東京都千代田区テスト 1-1",
   LEGAL_PHONE: "03-0000-0000", LEGAL_PHONE_HOURS: "平日 10:00〜18:00", LEGAL_EMAIL: "support@example.test",
   LEGAL_CONTACT_URL: "https://example.test/contact", LEGAL_COURT: "東京地方裁判所",
   LEGAL_EFFECTIVE_DATE: "2027年1月10日", LEGAL_APPROVED: "true",
@@ -100,5 +100,58 @@ describe("legal texts (ADR-0025)", () => {
     ]);
     expect(splitLegalText("なし")).toEqual([{ text: "なし", tbd: false }]);
     expect("x".match(LEGAL_TBD_PATTERN)).toBeNull();
+  });
+
+  it("privacy policy: web 16 articles, app 15 (no cookies), references follow the numbering", () => {
+    const w = renderPrivacy("web", "テスト", EMPTY);
+    const a = renderPrivacy("app", "テスト", EMPTY);
+    expect(w.title).toBe("テスト プライバシーポリシー");
+    expect(w.articles).toHaveLength(16);
+    expect(a.articles).toHaveLength(15);
+    expect(w.articles.map((x) => x.heading)).toContain("Cookie など");
+    expect(a.articles.map((x) => x.heading)).not.toContain("Cookie など");
+    const provide = (t: typeof w) => t.articles.find((x) => x.heading === "第三者への提供")!.paras[0]!.items.at(-1);
+    expect(provide(w)).toBe("第8条の委託をする場合");
+    expect(provide(a)).toBe("第8条の委託をする場合");
+    const req = (t: typeof w) => t.articles.find((x) => x.heading === "開示などの請求")!.paras[1]!.text;
+    expect(req(w)).toContain("第16条の窓口");
+    expect(req(a)).toContain("第15条の窓口");
+    expect(w.supplement).toBe("附則：このポリシーは、【運営者確認待ち：制定日】から適用します。");
+  });
+
+  it("privacy policy, app version: nothing about Web purchases, card payments, cookies or saving files", () => {
+    const all = texts(renderPrivacy("app", "テスト", EMPTY)).join("\n");
+    for (const word of ["Stripe", "Web サイトでの購入", "決済代行会社", "Cookie", "ファイルを保存", "Do Not Track"]) {
+      expect(all).not.toContain(word);
+    }
+    const web = texts(renderPrivacy("web", "テスト", EMPTY)).join("\n");
+    for (const word of ["Stripe", "決済代行会社", "Cookie", "ファイルを保存したかどうか", "Global Privacy Control"]) {
+      expect(web).toContain(word);
+    }
+  });
+
+  it("privacy policy states what the app does not collect and what sign-out / account deletion remove", () => {
+    const p = renderPrivacy("app", "テスト", EMPTY);
+    const body = (h: string) => p.articles.find((x) => x.heading === h)!.paras.map((x) => [x.text, ...x.items].join()).join();
+    expect(body("取得しない情報")).toContain("広告用の識別子（IDFA / AAID）");
+    expect(body("取得する情報")).toContain("パスワードは取得しません");
+    expect(body("保存期間と退会")).toContain("お知らせの設定と端末の登録");
+    expect(body("保存期間と退会")).toContain("お知らせの送信の履歴は 90 日");
+    expect(body("端末に保存する情報")).toContain("ログアウトすると");
+    expect(body("購入コードの埋め込み")).toContain("公表することはありません");
+  });
+
+  it("privacy policy: operator facts fill the contact article; policy choices keep it a draft", () => {
+    const p = renderPrivacy("web", "テスト", FULL);
+    const contact = p.articles.at(-1)!.paras[0]!.items;
+    expect(contact).toEqual([
+      "事業者：株式会社テスト", "所在地：東京都千代田区テスト 1-1", "代表者：代表 花子",
+      "窓口：support@example.test（お問い合わせフォーム：https://example.test/contact）",
+    ]);
+    expect(p.supplement).toBe("附則：このポリシーは、2027年1月10日から適用します。");
+    // ホスティング・メール送信の事業者、外国の事業者の情報の示し方、保存期間 3 つ、手数料
+    expect(p.unfilled).toHaveLength(7);
+    expect(legalIsFinal(p, FULL)).toBe(false);
+    expect(legalOperatorFromEnv({ LEGAL_REPRESENTATIVE: " 代表 花子 " })).toEqual({ approved: false, representative: "代表 花子" });
   });
 });

@@ -10,10 +10,10 @@
 - [ ] 環境変数 `BRAND_NAME=memimi` `BRAND_NAME_KANA=メミミ` `BRAND_TAGLINE=見るたび、聴くたび、好きになる。`（既に omimii・旧コピーを設定している環境は書き換える）
 - [ ] 国内 App Store / Google Play で同名・類似名の確認
 - [ ] 運営法人名・特商法表示・プライバシーポリシー・利用規約の起案 → 利用規約と特商法の表記は下書きを画面に掲載済み（ADR-0025）。残りは次の 3 つ
-  - [ ] 事業者の情報を設定：`LEGAL_SELLER` `LEGAL_MANAGER` `LEGAL_ADDRESS` `LEGAL_PHONE` `LEGAL_PHONE_HOURS` `LEGAL_EMAIL` `LEGAL_CONTACT_URL` `LEGAL_COURT` `LEGAL_EFFECTIVE_DATE`（Web のサーバーとアプリのビルドの両方。`.env.example`）
+  - [ ] 事業者の情報を設定：`LEGAL_SELLER` `LEGAL_MANAGER` `LEGAL_REPRESENTATIVE`（代表者、法人の場合） `LEGAL_ADDRESS` `LEGAL_PHONE` `LEGAL_PHONE_HOURS` `LEGAL_EMAIL` `LEGAL_CONTACT_URL` `LEGAL_COURT` `LEGAL_EFFECTIVE_DATE`（Web のサーバーとアプリのビルドの両方。`.env.example`）
   - [ ] 未決の決まり（規約の変更の告知期間、購入済みの作品を止めるときの補償、サービス終了の告知期間と終了時の扱い、アプリの対応 OS）を決めて開発側に伝える（`packages/domain/src/legal.ts` の【運営者確認待ち】）
   - [ ] 専門家の確認（open-questions B34）を受けたら `LEGAL_APPROVED=true`。空欄が残っている間は true でも「下書き」と表示し、検索エンジンにも載せない
-  - [ ] プライバシーポリシーの本文（まだ項目だけ）
+  - [x] プライバシーポリシーの本文 → 下書きを画面に掲載（ADR-0025 追記）。残り：ホスティング事業者（B10）・確認コードのメールの送信事業者・外国の事業者の情報の示し方・保存期間（購入の記録〔案 7 年〕・通信の記録〔案 90 日〕・お問い合わせ〔案 3 年〕、B6）・開示請求の手数料〔案 無料〕を決めて開発側に伝える
 - [ ] 出演者契約ひな形：販売/配信/宣伝許諾期間、取り下げ時の既購入者提供（`continuing_access`）、写真・音声許諾、**AI 学習・音声複製の禁止**、成人確認方法
 - [ ] 退会時の法定保存年限（会計帳簿）を確認 → ADR-0008 を確定
 

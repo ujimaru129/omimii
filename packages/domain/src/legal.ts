@@ -23,6 +23,7 @@ export const OFFLINE_DEVICE_LIMIT = 5;
 export interface LegalOperator {
   seller?: string;      // 販売事業者（法人名または氏名）
   manager?: string;     // 運営統括責任者
+  representative?: string; // 代表者（法人の場合。個人情報保護法 32 条の公表事項）
   address?: string;     // 所在地（個人の場合は「請求があれば遅滞なく開示します」も可。B34）
   phone?: string;       // 電話番号（同上）
   phoneHours?: string;  // 受付時間
@@ -44,6 +45,7 @@ export function legalOperatorFromEnv(env: EnvLike): LegalOperator {
   };
   set("seller", env.LEGAL_SELLER);
   set("manager", env.LEGAL_MANAGER);
+  set("representative", env.LEGAL_REPRESENTATIVE);
   set("address", env.LEGAL_ADDRESS);
   set("phone", env.LEGAL_PHONE);
   set("phoneHours", env.LEGAL_PHONE_HOURS);
@@ -204,6 +206,114 @@ const TERMS: ArticleSrc[] = [
   ] },
 ];
 
+const PRIVACY: ArticleSrc[] = [
+  { id: "scope", heading: "適用", paras: [
+    { text: (c) => `このプライバシーポリシーは、${c.op.seller ?? tbd("運営者名")}（以下「運営者」）が提供する${c.brand}（アプリと Web サイトを含みます。以下「本サービス」）での、利用者の個人情報の取り扱いを定めます。` },
+    { text: "運営者は、個人情報の保護に関する法律その他の法令とこのポリシーに従って、個人情報を取り扱います。" },
+  ] },
+  { id: "collect", heading: "取得する情報", paras: [
+    { text: "運営者は、本サービスの提供のために、次の情報を取得します。", items: [
+      "アカウント：メールアドレス、本サービスの中で使う利用者 ID。ログインはメールアドレスに届く確認コードで行い、パスワードは取得しません。",
+      { web: "購入：購入した作品、日時、金額、購入の経路（App Store、Google Play、Web サイト）、ストアまたは決済代行会社の取引番号、返金・取り消しの記録。クレジットカードの番号は決済代行会社が直接受け取り、運営者は取得しません。",
+        app: "購入：購入した作品、日時、金額、購入の経路（App Store、Google Play）、ストアの取引番号、返金・取り消しの記録。支払いの情報（カード番号など）は各ストアが取り扱い、運営者は取得しません。" },
+      { web: "利用の記録：フォローしたキャストとお知らせの設定、作品ごとの最後に再生した位置、プレイリスト、作品のファイルを保存したかどうか。",
+        app: "利用の記録：フォローしたキャストとお知らせの設定、作品ごとの最後に再生した位置、プレイリスト。" },
+      "端末：アプリが端末の中で作る識別子（オフライン再生・表示の権利の確認に使います。広告用の識別子ではありません）、お知らせを受け取る設定にしたときの通知用トークン、端末の種類（iOS / Android）。",
+      "お問い合わせ：お問い合わせの内容、お知らせいただいたサポート ID・注文番号、やりとりの記録。",
+      "通信の記録：IP アドレス、ブラウザ・アプリの種類、アクセスの日時など、サーバーとホスティング事業者が自動的に記録する情報。",
+    ] },
+  ] },
+  { id: "notcollect", heading: "取得しない情報", paras: [
+    { text: "本サービスは、位置情報、連絡先、端末に保存された写真、マイク、広告用の識別子（IDFA / AAID）を取得しません。広告やトラッキングのための外部のツールを使いません。" },
+  ] },
+  { id: "purpose", heading: "利用目的", paras: [
+    { text: "運営者は、取得した情報を次の目的で利用します。", items: [
+      "本人の確認とログインのため",
+      "購入した作品・購入特典の提供、購入の復元、オフライン再生・表示の権利の管理のため",
+      { web: "代金の決済、返金・取り消しへの対応のため（誤って購入した場合の返金は、購入日、ファイルの保存の有無、再生の割合で判断します）",
+        app: "購入の確認、返金・取り消しへの対応のため" },
+      "お問い合わせへの対応、本人の確認のため",
+      "フォローしたキャストの新作のお知らせのため（利用者がお知らせをオンにした場合だけ）",
+      "不正な利用・不正な転載の防止と調査、本サービスの安全の確保のため",
+      "キャスト・事務所への分配金の計算のため（作品ごとの売上を集計します。購入者を特定できる情報は渡しません）",
+      "本サービスの改善のため（個人と結び付かない集計の情報を使います）",
+      "規約の変更など、重要なお知らせのため",
+      "法令に基づく記録の保存のため",
+    ] },
+  ] },
+  { id: "mark", heading: "購入コードの埋め込み", paras: [
+    { text: "写真集の写真、購入特典の壁紙など一部の画像には、購入を識別するための情報（購入コード）を目に見えない形で埋め込みます。" },
+    { text: "購入コードは、画像が本サービスの外に転載されたときに、もとの購入を調べるためだけに使います。購入コードから分かる購入者の情報を公表することはありません。法令に基づく場合を除き、第三者に提供しません。" },
+  ] },
+  { id: "counts", heading: "利用状況の集計", paras: [
+    { text: "作品ページの表示、試聴、再生の回数は、日ごとの合計だけを記録します。利用者 ID、端末の識別子、IP アドレスとは結び付けません。" },
+    { text: { web: "ブラウザで「トラッキングの拒否」（Global Privacy Control または Do Not Track）を設定している場合は、回数を送信しません。", app: null } },
+  ] },
+  { id: "provide", heading: "第三者への提供", paras: [
+    { text: "運営者は、次の場合を除き、利用者の同意なく個人データを第三者に提供しません。", items: [
+      "法令に基づく場合",
+      "人の生命、身体または財産の保護のために必要で、本人の同意を得ることが難しい場合",
+      "国の機関などの法令の定める事務に協力する必要がある場合で、本人の同意を得るとその事務に支障が出るおそれがある場合",
+      (c) => `${c.ref("outsource")}の委託をする場合`,
+    ] },
+    { text: "キャスト・事務所には、作品ごとの売上の集計を渡し、購入者の氏名・メールアドレスなど購入者を特定できる情報は渡しません。" },
+  ] },
+  { id: "outsource", heading: "業務の委託と外部のサービス", paras: [
+    { text: "運営者は、本サービスの提供に必要な範囲で、次の事業者に個人データの取り扱いを委託します。委託先は、委託した業務のためだけに情報を取り扱います。", items: [
+      "Supabase：ログインと、データベースへの保存",
+      "Cloudflare：作品の保存と配信",
+      { web: `${tbd("Web サイトとサーバーのホスティング事業者")}：Web サイトとサーバーの運用`, app: `${tbd("サーバーのホスティング事業者")}：サーバーの運用` },
+      `${tbd("ログインの確認コードを送るメールの送信事業者")}：確認コードのメールの送信`,
+      "RevenueCat：アプリ内課金の購入の確認（利用者 ID と購入の記録）",
+      "Apple・Google：アプリ内課金の決済、お知らせの配送",
+      "Expo：お知らせの送信（お知らせをオンにした場合だけ。初期の設定では、キャスト名・作品名を送りません）",
+      { web: "Stripe：Web サイトでの購入の決済", app: null },
+    ] },
+    { text: `これらの事業者の多くは米国などの外国の事業者で、情報が外国で保存・処理されることがあります。外国にある事業者に個人データを取り扱わせるときは、法令に従って必要な措置をとります。各事業者の所在国、その国の個人情報の保護の制度、事業者がとっている措置についての情報は、${tbd("示し方。案：このポリシーの別表に記載する、または請求に応じて提供する")}。` },
+  ] },
+  { id: "device", heading: "端末に保存する情報", paras: [
+    { text: "アプリは、ログインの状態、オフライン再生・表示の権利、ダウンロードした作品、保存した写真集を端末に保存します。保存した写真集は暗号化し、そのための鍵は端末の安全な保存領域に置きます。" },
+    { text: "ログアウトすると、そのアカウントの作品・権利・鍵を端末から削除します。" },
+  ] },
+  { id: "cookie", heading: "Cookie など", only: "web", paras: [
+    { text: "Web サイトは、ログインの状態を保つために Cookie とブラウザの保存領域を使います。広告やトラッキングのための Cookie は使いません。" },
+  ] },
+  { id: "security", heading: "安全管理のための措置", paras: [
+    { text: "運営者は、個人データの漏えい・滅失・毀損を防ぐため、次の措置をとります。", items: [
+      "通信の暗号化（HTTPS）",
+      "データベースは、利用者が自分の情報だけを扱えるようにし、管理用の鍵はサーバーだけに置く",
+      "運営スタッフの権限を役割ごとに分け、管理画面での操作を記録する",
+      "作品のファイルは公開しない保存領域に置き、短い時間だけ有効な許可で配信する",
+      "外国の事業者を使うときは、その国の個人情報の保護の制度を把握したうえで措置をとる",
+    ] },
+  ] },
+  { id: "retention", heading: "保存期間と退会", paras: [
+    { text: "アカウントの情報は、退会するまで保存します。" },
+    { text: "退会すると、メールアドレス、プロフィール、フォロー、再生の位置、プレイリスト、お知らせの設定と端末の登録、オフライン再生・表示の権利を削除します。" },
+    { text: `購入と返金の記録は、会計と法令に基づく記録のため、利用者と結び付かない形にして${tbd("保存期間。案：7 年（税法上の帳簿の保存期間）")}保存します。` },
+    { text: `お知らせの送信の履歴は 90 日、通信の記録は${tbd("保存期間。案：90 日")}、お問い合わせの記録は${tbd("保存期間。案：対応の完了から 3 年")}で削除します。` },
+  ] },
+  { id: "request", heading: "開示などの請求", paras: [
+    { text: "利用者は、運営者が保有する自分の個人データについて、利用目的の通知、開示、訂正・追加・削除、利用の停止・消去、第三者への提供の停止、第三者への提供の記録の開示を請求できます。" },
+    { text: (c) => `請求は${c.ref("contact")}の窓口で受け付けます。ご本人（または代理人）であることを確認したうえで、法令に従って遅滞なく対応します。手数料は${tbd("手数料。案：無料")}です。` },
+    { text: "退会は、アプリのマイページからいつでもできます。" },
+  ] },
+  { id: "minors", heading: "未成年の方", paras: [
+    { text: "未成年の方は、親権者など法定代理人の同意を得てから本サービスを利用してください。" },
+  ] },
+  { id: "change", heading: "このポリシーの変更", paras: [
+    { text: "運営者は、法令の変更や本サービスの変更に合わせて、このポリシーを変更することがあります。重要な変更は、本サービス上で事前に知らせます。法令で本人の同意が必要な変更は、同意を得てから行います。" },
+  ] },
+  { id: "contact", heading: "事業者の情報とお問い合わせ窓口", paras: [
+    { text: "個人情報の取り扱いに関するお問い合わせ・苦情・請求の窓口は次のとおりです。", items: [
+      (c) => `事業者：${c.op.seller ?? tbd("法人名または氏名")}`,
+      (c) => `所在地：${c.op.address ?? tbd("住所")}`,
+      (c) => `代表者：${c.op.representative ?? tbd("代表者の氏名（法人の場合）")}`,
+      (c) => `窓口：${c.op.email ?? tbd("問い合わせ用メールアドレス")}${c.op.contactUrl ? `（お問い合わせフォーム：${c.op.contactUrl}）` : ""}`,
+    ] },
+  ] },
+];
+
 // ---------------------------------------------------------------------------------------------
 // Rendering
 
@@ -222,9 +332,10 @@ function unfilledIn(texts: string[]): string[] {
   return [...new Set(found)];
 }
 
-export function renderTerms(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
+/** Article documents (terms, privacy policy): numbering, per-variant clauses, cross references. */
+function renderArticles(src: ArticleSrc[], variant: LegalVariant, brand: string, op: LegalOperator, title: string, supplement: string): RenderedTerms {
   // Pass 1: what this variant keeps, and the numbers it ends up with.
-  const kept = TERMS.filter((a) => !a.only || a.only === variant).map((a) => ({
+  const kept = src.filter((a) => !a.only || a.only === variant).map((a) => ({
     a,
     paras: a.paras.filter((p) => pick(p.text, variant) !== null),
   }));
@@ -254,9 +365,17 @@ export function renderTerms(variant: LegalVariant, brand: string, op: LegalOpera
       items: (p.items ?? []).map((it) => pick(it, variant)).filter((t): t is Txt => t !== null).map((t) => run(t, c)),
     })),
   }));
-  const supplement = `附則：この規約は、${op.effectiveDate ?? tbd("施行日")}から施行します。`;
   const all = [supplement, ...articles.flatMap((a) => a.paras.flatMap((p) => [p.text, ...p.items]))];
-  return { title: `${brand} 利用規約`, articles, supplement, unfilled: unfilledIn(all) };
+  return { title, articles, supplement, unfilled: unfilledIn(all) };
+}
+
+export function renderTerms(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
+  return renderArticles(TERMS, variant, brand, op, `${brand} 利用規約`, `附則：この規約は、${op.effectiveDate ?? tbd("施行日")}から施行します。`);
+}
+
+/** プライバシーポリシー (ADR-0025 追記): what the service really collects, per variant. */
+export function renderPrivacy(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
+  return renderArticles(PRIVACY, variant, brand, op, `${brand} プライバシーポリシー`, `附則：このポリシーは、${op.effectiveDate ?? tbd("制定日")}から適用します。`);
 }
 
 export function renderTokushoho(variant: LegalVariant, op: LegalOperator): RenderedTokushoho {
