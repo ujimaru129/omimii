@@ -3,7 +3,7 @@ import sharp from "sharp";
 /**
  * Per-buyer photobook watermark (ADR-0021). The buyer's purchase code (8 characters, Crockford
  * base32, random: it says nothing about the person) plus one check character is written into two
- * opposite corners of the viewing copy as a 5×7 bitmap text of 6 px cells (on a 2000 px copy).
+ * opposite corners of the viewing copy as a 5×7 bitmap text of 9 px cells (on a 2560 px copy).
  * Every cell is shifted by under a level to a few levels, + or − by the glyph bit flipped by a
  * fixed pseudo-random pattern, so what is in the photo looks like faint grain, not like letters;
  * smooth areas get the smallest shift, textured areas more. `readMark` finds it again from the
@@ -19,7 +19,14 @@ import sharp from "sharp";
 export const MARK_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const MARK_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 /** Long edge of the viewing copies that get marked (PHOTO_SIZES.view in @mimii/domain). */
-export const MARK_VIEW_LONG_EDGE = 2000;
+export const MARK_VIEW_LONG_EDGE = 2560;
+/**
+ * Cell size as a share of the long edge. 0.0035 (9 px at 2560) rather than 0.003: with 8 px cells a
+ * 2560 px copy shrunk to SNS size (about 1080 px, JPEG quality 75) often did not read; 9 px does.
+ * Changed together with the 2000 → 2560 viewing size, before any copy was sold (no older layout to read).
+ */
+export const MARK_CELL_SHARE = 0.0035;
+const VIEW_EDGES = [MARK_VIEW_LONG_EDGE];
 /**
  * Level shift of a cell (0–255 scale, applied with random rounding), set per cell from the texture
  * around it: a smooth area (sky, studio backdrop, skin) gets the minimum, which changes about one
@@ -87,7 +94,7 @@ export interface MarkLayout {
 /** Positions and cell size, proportional to the long edge so a resized copy keeps the layout. */
 export function markLayout(width: number, height: number): MarkLayout {
   const long = Math.max(width, height);
-  const cell = Math.max(2, Math.round(long * 0.003)); // 6 px on a 2000 px viewing copy
+  const cell = Math.max(2, Math.round(long * MARK_CELL_SHARE)); // 9 px on a 2560 px viewing copy
   const margin = Math.round(long * 0.02) + cell;
   const w = TEXT_W * cell;
   const h = GH * cell;
@@ -236,7 +243,7 @@ async function luma(file: string, size?: { w: number; h: number }): Promise<Luma
  * scaled down or up to this size (a resized repost; cell sizes are rounded to whole pixels when
  * marking, so the scaled one is not the same as the own one).
  */
-function geometries(w: number, h: number, originalLongEdges: number[] = [MARK_VIEW_LONG_EDGE]): MarkLayout[] {
+function geometries(w: number, h: number, originalLongEdges: number[] = VIEW_EDGES): MarkLayout[] {
   const out = [markLayout(w, h)];
   const long = Math.max(w, h);
   for (const base of new Set(originalLongEdges)) {
@@ -347,14 +354,14 @@ function decode(d: number[]): { text: string; confidence: number; levels: number
  */
 async function lumaFor(file: string, reference?: string): Promise<Luma & { originals: number[] }> {
   const img = await luma(file);
-  if (!reference) return { ...img, originals: [MARK_VIEW_LONG_EDGE] };
-  // The reference's own size is the size the mark was laid out at (a wallpaper is not 2000 px).
+  if (!reference) return { ...img, originals: VIEW_EDGES };
+  // The reference's own size is the size the mark was laid out at (a wallpaper is not a photobook page).
   const meta = await sharp(reference).metadata();
   const refLong = Math.max(meta.width ?? 0, meta.height ?? 0);
   const ref = await luma(reference, { w: img.w, h: img.h });
   const px = new Float32Array(img.px.length);
   for (let i = 0; i < px.length; i++) px[i] = (img.px[i] ?? 0) - (ref.px[i] ?? 0);
-  return { ...img, px, originals: refLong > 0 ? [refLong, MARK_VIEW_LONG_EDGE] : [MARK_VIEW_LONG_EDGE] };
+  return { ...img, px, originals: refLong > 0 ? [refLong, ...VIEW_EDGES] : VIEW_EDGES };
 }
 
 async function readings(file: string, reference?: string): Promise<Array<MarkReading & { valid: boolean }>> {

@@ -52,12 +52,12 @@ describe("purchase-code watermark (ADR-0021)", () => {
     expect(MARK_ALPHABET).toHaveLength(32);
   });
 
-  it("marks a 2000 px viewing copy invisibly and reads the code back from it", async () => {
-    const src = await photo("portrait.jpg", 1333, 2000);
+  it("marks a 2560 px viewing copy invisibly and reads the code back from it", async () => {
+    const src = await photo("portrait.jpg", 1707, 2560);
     const out = join(dir, "portrait-marked.jpg");
     await watermarkPhoto(src, out, "K7Q2M9XD");
     const m = await sharp(out).metadata();
-    expect([m.width, m.height]).toEqual([1333, 2000]);
+    expect([m.width, m.height]).toEqual([1707, 2560]);
     expect(m.exif).toBeUndefined();
     const read = await readMark(out);
     expect(read?.code).toBe("K7Q2M9XD");
@@ -66,7 +66,7 @@ describe("purchase-code watermark (ADR-0021)", () => {
     // Invisible: small level changes, only in the two small corner blocks.
     const a = await lumaOf(src);
     const b = await lumaOf(out);
-    const L = markLayout(1333, 2000);
+    const L = markLayout(1707, 2560);
     let sum = 0;
     let maxInBlocks = 0;
     let maxOutside = 0;
@@ -81,25 +81,33 @@ describe("purchase-code watermark (ADR-0021)", () => {
     }
     expect(sum / (a.w * a.h)).toBeLessThan(1.5);
     expect(maxInBlocks).toBeLessThan(14);
-    expect(L.width).toBeLessThan(1333 * 0.25); // small: about a fifth of the short edge
+    expect(L.width).toBeLessThan(1707 * 0.3); // small: under a third of the short edge, in two corners
   });
 
   it("survives a smaller re-compressed copy (a typical repost), and a landscape photo", async () => {
-    const src = await photo("landscape.jpg", 2000, 1333);
+    const src = await photo("landscape.jpg", 2560, 1707);
     const out = join(dir, "landscape-marked.jpg");
     await watermarkPhoto(src, out, "0ABCDEFG");
     expect((await readMark(out))?.code).toBe("0ABCDEFG");
     const small = join(dir, "landscape-small.jpg");
     await sharp(out).resize(1600).jpeg({ quality: 82 }).toFile(small);
     expect((await readMark(small))?.code).toBe("0ABCDEFG");
+    const half = join(dir, "landscape-half.jpg");
+    await sharp(out).resize(1280).jpeg({ quality: 80 }).toFile(half);
+    expect((await readMark(half))?.code).toBe("0ABCDEFG");
+    // Alone, a copy shrunk to about half of the viewing size still reads (60% at quality 75 here)...
     const smaller = join(dir, "landscape-smaller.jpg");
-    await sharp(out).resize(1200).jpeg({ quality: 75 }).toFile(smaller);
+    await sharp(out).resize(1536).jpeg({ quality: 75 }).toFile(smaller);
     expect((await readMark(smaller))?.code).toBe("0ABCDEFG");
+    // ...and an SNS-sized repost (1080 px, quality 75) reads on its own too.
+    const sns = join(dir, "landscape-sns.jpg");
+    await sharp(out).resize(1080).jpeg({ quality: 75 }).toFile(sns);
+    expect((await readMark(sns))?.code).toBe("0ABCDEFG");
   });
 
   it("changes a smooth, noise-free area by about one level at most, and still reads", async () => {
     // Worst case for the eye: a clean studio-like gradient with no grain to hide anything.
-    const src = await photo("smooth.jpg", 1333, 2000, { noise: 0, base: (x, y) => 30 + 60 * (y / 2000) + 10 * Math.sin(x / 200) });
+    const src = await photo("smooth.jpg", 1707, 2560, { noise: 0, base: (x, y) => 30 + 60 * (y / 2560) + 10 * Math.sin(x / 200) });
     const out = join(dir, "smooth-marked.jpg");
     await watermarkPhoto(src, out, "P31RJB1Q");
     const read = await readMark(out);
@@ -107,7 +115,7 @@ describe("purchase-code watermark (ADR-0021)", () => {
     expect(read!.levels).toBeGreaterThan(0.6);
     const a = await lumaOf(src);
     const b = await lumaOf(out);
-    const L = markLayout(1333, 2000);
+    const L = markLayout(1707, 2560);
     let n = 0;
     let within1 = 0;
     for (const k of L.blocks) {
@@ -122,6 +130,10 @@ describe("purchase-code watermark (ADR-0021)", () => {
     const small = join(dir, "smooth-small.jpg");
     await sharp(out).resize(null, 1600).jpeg({ quality: 82 }).toFile(small);
     expect((await readMark(small))?.code).toBe("P31RJB1Q");
+    // An SNS-sized repost of the smooth photo, with the unmarked original as the reference.
+    const sns = join(dir, "smooth-sns.jpg");
+    await sharp(out).resize(null, 1080).jpeg({ quality: 75 }).toFile(sns);
+    expect((await readMark(sns, { reference: src }))?.code).toBe("P31RJB1Q");
   });
 
   it("reads a busy texture with the unmarked original as reference", async () => {

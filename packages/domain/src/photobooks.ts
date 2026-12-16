@@ -14,7 +14,8 @@ export const PHOTOS_MAX = 120;
 export const PHOTO_SAMPLES_MAX = 3;
 export const PHOTO_ALT_MAX = 200;
 /** Long edge of the processed sizes (the worker resizes; it never enlarges). */
-export const PHOTO_SIZES = { view: 2000, sample: 1200, thumb: 480 } as const;
+/** view: 2560 px, the size Kindle photobooks and comics are commonly made at (1600 × 2560; operator, 2026-12-16). */
+export const PHOTO_SIZES = { view: 2560, sample: 1200, thumb: 480 } as const;
 export const PHOTO_CONTENT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 export type PhotoContentType = keyof typeof PHOTO_CONTENT_TYPES;
 

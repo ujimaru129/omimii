@@ -13,8 +13,8 @@ const out = (tag: string) => (name: string) => join(dir, `${tag}-${name}.jpg`);
 describe("photobook photo processing (ADR-0018)", () => {
   it("applies the camera orientation, strips EXIF/GPS and writes three sizes without upscaling", async () => {
     const src = join(dir, "rotated.jpg");
-    // Stored 3000 × 2000 with orientation 6 (rotate 90°): it is a portrait photo, 2000 × 3000.
-    await sharp({ create: { width: 3000, height: 2000, channels: 3, background: "#7a5" } })
+    // Stored 4500 × 3000 with orientation 6 (rotate 90°): it is a portrait photo, 3000 × 4500.
+    await sharp({ create: { width: 4500, height: 3000, channels: 3, background: "#7a5" } })
       .withExif({ IFD0: { Make: "TestCam", Copyright: "TEST-ONLY" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "35/1 40/1 0/1" } })
       .withMetadata({ orientation: 6 })
       .jpeg()
@@ -24,9 +24,9 @@ describe("photobook photo processing (ADR-0018)", () => {
     expect(before.orientation).toBe(6);
 
     const r = await processPhoto(src, out("rotated"));
-    expect(r.source).toEqual({ format: "jpeg", width: 2000, height: 3000 });
+    expect(r.source).toEqual({ format: "jpeg", width: 3000, height: 4500 });
     expect(r.warnings).toEqual([]);
-    const sizes = { view: [1333, 2000], sample: [800, 1200], thumb: [320, 480] } as const;
+    const sizes = { view: [1707, 2560], sample: [800, 1200], thumb: [320, 480] } as const;
     for (const name of ["view", "sample", "thumb"] as const) {
       const o = r.outputs[name];
       expect([o.width, o.height]).toEqual(sizes[name]);

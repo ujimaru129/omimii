@@ -174,7 +174,7 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     expect(await drain()).toBe(2);
 
     const rows = (await db.query("select id, state, width, height, view_key, thumb_key, sample_staging_key, approved from photos where product_id = $1 order by position", [product])).rows;
-    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2000, height: 1333, approved: false });
+    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2560, height: 1707, approved: false });
     expect(rows[0].view_key).toBe(`photos/${product}/${ok}/view.jpg`);
     for (const k of [rows[0].view_key, rows[0].thumb_key, rows[0].sample_staging_key]) {
       expect(await store.head("private", k)).not.toBeNull();
@@ -208,8 +208,8 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
       [`wm-${randomUUID().slice(0, 8)}`, cast],
     )).rows[0].id as string;
     // A synthetic photo with texture (gradient + noise), processed by the worker like the CMS does.
-    const w = 2400;
-    const h = 1600;
+    const w = 3000;
+    const h = 2000;
     const raw = Buffer.alloc(w * h * 3);
     let seed = 7;
     for (let i = 0; i < raw.length; i++) {
@@ -246,7 +246,7 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     const local = join(dir, "copy.jpg");
     await store.download("private", copies[0].view_key, local);
     const meta = await sharp(local).metadata();
-    expect([meta.width, meta.height]).toEqual([2000, 1333]); // the 2000 px viewing size
+    expect([meta.width, meta.height]).toEqual([2560, 1707]); // the 2560 px viewing size
     expect(meta.exif).toBeUndefined();
     expect((await readMark(local))?.code).toBe(mark.code);
     // The unmarked viewing copy carries no code.

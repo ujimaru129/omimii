@@ -5,8 +5,8 @@
 export const DOWNLOAD_BYTES_PER_MS = 32; // 256 kbps ≈ 32 bytes / ms
 export const DOWNLOAD_SPACE_MARGIN = 200 * 1024 * 1024;
 
-/** A saved photobook photo (long edge up to 2000 px JPEG, encrypted): a generous estimate. */
-export const PHOTOBOOK_SAVE_BYTES_PER_PHOTO = 1.5 * 1024 * 1024;
+/** A saved photobook photo (long edge up to 2560 px JPEG, encrypted): a generous estimate. */
+export const PHOTOBOOK_SAVE_BYTES_PER_PHOTO = 2.5 * 1024 * 1024;
 export const photobookSaveBytes = (photos: number) => Math.max(0, photos) * PHOTOBOOK_SAVE_BYTES_PER_PHOTO;
 
 export interface DownloadPreflightInput {
