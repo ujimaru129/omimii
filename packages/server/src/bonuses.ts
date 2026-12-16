@@ -1,10 +1,12 @@
-import { type BonusItem, type BonusListResponse, type BonusTeaser, isPhotobookKind, type PhotoSource, signMediaTicket } from "@mimii/domain";
+import {
+  type BonusItem, BonusLicenseRequest, type BonusListResponse, type BonusTeaser, isPhotobookKind, type PhotoSource, signBonusLicense, signMediaTicket,
+} from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
 import { requireUser } from "./auth";
 import type { Db } from "./db";
 import { AppError } from "./errors";
-import { handle, json } from "./http";
+import { handle, json, readJson } from "./http";
 import { rateLimit } from "./ratelimit";
 
 /**
@@ -12,9 +14,11 @@ import { rateLimit } from "./ratelimit";
  * (has_bonus_access); refunds and revocations close them with no extra step. Files are private:
  * responses carry short-lived media tickets, never a storage URL. Wallpapers are the buyer's own
  * copy with the purchase code marked in (ADR-0021) and may be saved; voice and video only play in
- * the app / site. Behind FEATURE_BONUS_CONTENT: while off the route answers 404 and products list none.
+ * the app / site (the app may keep them in its private storage for offline play under a signed
+ * license, ADR-0027). Behind FEATURE_BONUS_CONTENT: while off the routes answer 404 and products list none.
  */
 export type BonusDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "bonusEnabled" | "photobookEnabled" | "mediaBaseUrl" | "mediaTicketSecret" | "mediaTicketTtlSeconds">;
+export type BonusLicenseDeps = BonusDeps & Pick<ApiDeps, "licenseSigningKey" | "licenseTtlDays">;
 
 /**
  * Voice and video tickets last long enough for a typical play-through without letting a copied URL
@@ -34,6 +38,19 @@ export async function loadBonusTeasers(db: Db, productId: string): Promise<Bonus
   return r.rows;
 }
 
+/** The product, if the user may open its bonuses. Not owned and not found answer the same 403 (T02). */
+async function ownedProduct(deps: BonusDeps, userId: string, productId: string): Promise<{ slug: string; title: string; kind: string }> {
+  if (!uuid.safeParse(productId).success) throw new AppError("forbidden", "no entitlement");
+  const access = await deps.db.query<{ ok: boolean }>("select public.has_bonus_access($1,$2,$3) as ok", [userId, productId, deps.environment]);
+  if (!access.rows[0]?.ok) throw new AppError("forbidden", "no entitlement");
+  const p = (await deps.db.query<{ slug: string; title: string; kind: string }>(
+    "select slug, title, kind from public.products where id = $1", [productId],
+  )).rows[0];
+  // Photobook kinds exist only while FEATURE_PHOTOBOOK_VIEWER is on (ADR-0018).
+  if (!p || (isPhotobookKind(p.kind) && !deps.photobookEnabled)) throw new AppError("forbidden", "no entitlement");
+  return p;
+}
+
 /** GET /v1/products/:productId/bonuses — the bonuses with tickets. Not owned and not found answer the same 403. */
 export function getBonuses(deps: BonusDeps): (req: Request, productId: string) => Promise<Response> {
   return (req, productId) =>
@@ -41,22 +58,14 @@ export function getBonuses(deps: BonusDeps): (req: Request, productId: string) =
       if (!deps.bonusEnabled) throw new AppError("not_found", "bonuses are not enabled", undefined, "feature_disabled");
       const user = await requireUser(req, deps.verifyJwt);
       await rateLimit(deps.db, "bonusOpen", user.id);
-      if (!uuid.safeParse(productId).success) throw new AppError("forbidden", "no entitlement");
-      const access = await deps.db.query<{ ok: boolean }>("select public.has_bonus_access($1,$2,$3) as ok", [user.id, productId, deps.environment]);
-      // Same response for "does not exist" and "not owned" so product ids cannot be probed (T02).
-      if (!access.rows[0]?.ok) throw new AppError("forbidden", "no entitlement");
-      const p = (await deps.db.query<{ slug: string; title: string; kind: string }>(
-        "select slug, title, kind from public.products where id = $1", [productId],
-      )).rows[0];
-      // Photobook kinds exist only while FEATURE_PHOTOBOOK_VIEWER is on (ADR-0018).
-      if (!p || (isPhotobookKind(p.kind) && !deps.photobookEnabled)) throw new AppError("forbidden", "no entitlement");
+      const p = await ownedProduct(deps, user.id, productId);
 
       // Every item that buyers have been shown stays listed; a blocked one is a placeholder.
       const rows = (await deps.db.query<{
         id: string; kind: BonusItem["kind"]; title: string; description: string; blocked: boolean;
-        width: number | null; height: number | null; duration_ms: number | null; media_key: string; thumb_key: string | null;
+        width: number | null; height: number | null; duration_ms: number | null; media_key: string; thumb_key: string | null; media_bytes: string;
       }>(
-        `select b.id, b.kind, b.title, b.description, b.blocked, b.width, b.height, b.duration_ms, b.media_key, b.thumb_key
+        `select b.id, b.kind, b.title, b.description, b.blocked, b.width, b.height, b.duration_ms, b.media_key, b.thumb_key, b.media_bytes
            from public.bonus_items b
           where b.product_id = $1 and b.state = 'ready' and b.approved
           order by b.position`,
@@ -111,6 +120,8 @@ export function getBonuses(deps: BonusDeps): (req: Request, productId: string) =
           media: available && mediaKey ? await source(b.id, mediaKey, ttl) : null,
           thumb: available && b.thumb_key ? await source(b.id, b.thumb_key, deps.mediaTicketTtlSeconds) : null,
           saveable: available && b.kind === "wallpaper",
+          // bigint arrives as a string; the wallpaper copy differs from media_bytes, so none is given.
+          bytes: available && b.kind !== "wallpaper" ? Number(b.media_bytes) : null,
         });
       }
       const body: BonusListResponse = {
@@ -122,5 +133,35 @@ export function getBonuses(deps: BonusDeps): (req: Request, productId: string) =
         expiresAt: expiresAt.toISOString(),
       };
       return json(body);
+    }, deps.log)(req);
+}
+
+/**
+ * POST /v1/products/:productId/bonuses/license — a signed license to keep the product's voice and
+ * video bonuses on this device for offline play (ADR-0027). Same rules as audio downloads and
+ * photobooks: 7 days, renewed online, at most 5 devices per account across all three. Not owned /
+ * not found: 403; no voice or video bonus: 409 not_ready; too many devices: 409 device_limit.
+ */
+export function bonusLicense(deps: BonusLicenseDeps): (req: Request, productId: string) => Promise<Response> {
+  return (req, productId) =>
+    handle(async () => {
+      if (!deps.bonusEnabled) throw new AppError("not_found", "bonuses are not enabled", undefined, "feature_disabled");
+      const user = await requireUser(req, deps.verifyJwt);
+      const body = await readJson(req, BonusLicenseRequest);
+      await ownedProduct(deps, user.id, productId);
+      const r = await deps.db.query<{ license_id: string; expires_at: Date; issued_at: Date }>(
+        "select * from public.issue_bonus_license($1,$2,$3,$4, make_interval(days => $5))",
+        [user.id, productId, body.deviceId, deps.environment, deps.licenseTtlDays],
+      );
+      const row = r.rows[0];
+      if (!row) throw new AppError("internal", "license not issued");
+      const license = signBonusLicense(
+        {
+          v: 1, lid: row.license_id, sub: user.id, bnp: productId, dev: body.deviceId, env: deps.environment,
+          iat: Math.floor(row.issued_at.getTime() / 1000), exp: Math.floor(row.expires_at.getTime() / 1000),
+        },
+        deps.licenseSigningKey,
+      );
+      return json({ license, expiresAt: row.expires_at.toISOString(), serverTime: new Date().toISOString() });
     }, deps.log)(req);
 }

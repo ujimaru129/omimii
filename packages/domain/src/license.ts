@@ -99,6 +99,44 @@ export function evaluatePhotobookLicense(
   return d;
 }
 
+/**
+ * Offline purchase-bonus license (ADR-0027). Same key and checks again, its own prefix and payload:
+ * one license covers the voice / video bonuses of one product on one device.
+ * Format: "B1.<base64url(json)>.<base64url(signature)>"
+ */
+export const BonusLicensePayload = z.object({
+  v: z.literal(1),
+  lid: z.uuid(),
+  sub: z.uuid(),
+  bnp: z.uuid(),
+  dev: z.string().min(8).max(128),
+  env: z.enum(["sandbox", "production"]),
+  iat: z.int(),
+  exp: z.int(),
+}).strict();
+export type BonusLicensePayload = z.infer<typeof BonusLicensePayload>;
+const BN_PREFIX = "B1";
+
+export function signBonusLicense(payload: BonusLicensePayload, secretKey32: Uint8Array): string {
+  const parsed = BonusLicensePayload.parse(payload);
+  if (parsed.exp <= parsed.iat) throw new Error("license exp must be after iat");
+  const body = base64UrlEncode(utf8.encode(JSON.stringify(parsed)));
+  const sig = ed.sign(utf8.encode(`${BN_PREFIX}.${body}`), secretKey32);
+  return `${BN_PREFIX}.${body}.${base64UrlEncode(sig)}`;
+}
+
+export type BonusLicenseDecision =
+  | { ok: true; payload: BonusLicensePayload; remainingMs: number }
+  | { ok: false; reason: Exclude<LicenseDecision, { ok: true }>["reason"] | "wrong_product" };
+
+export function evaluateBonusLicense(
+  license: string, publicKey: Uint8Array, ctx: LicenseContext & { productId: string },
+): BonusLicenseDecision {
+  const d = evaluateSigned(BN_PREFIX, BonusLicensePayload, license, publicKey, ctx);
+  if (d.ok && d.payload.bnp !== ctx.productId) return { ok: false, reason: "wrong_product" };
+  return d;
+}
+
 type Signed = { sub: string; dev: string; iat: number; exp: number };
 type Decision<T> = { ok: true; payload: T; remainingMs: number } | Exclude<LicenseDecision, { ok: true }>;
 

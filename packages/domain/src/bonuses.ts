@@ -4,8 +4,9 @@ import { PhotoSource } from "./photobooks";
 /**
  * Purchase bonuses (Phase2 P2-8, ADR-0022): wallpapers, voice and video that come with a product,
  * for everyone who owns it. Wallpapers can be saved (the buyer's own copy with the purchase code
- * marked in, ADR-0021); voice and video play in the app / site only. All files are private and served
- * with short-lived media tickets. Behind FEATURE_BONUS_CONTENT (default off).
+ * marked in, ADR-0021); voice and video play in the app / site only, and the app may keep them in its
+ * private storage for offline play under a signed license (ADR-0027). All files are private and
+ * served with short-lived media tickets. Behind FEATURE_BONUS_CONTENT (default off).
  */
 
 export const BONUS_KINDS = ["wallpaper", "audio", "video"] as const;
@@ -128,6 +129,8 @@ export const BonusItem = z.object({
   thumb: PhotoSource.nullable(),
   /** The file may be saved to the device (wallpapers only). */
   saveable: z.boolean(),
+  /** Size of `media` in bytes for voice / video (offline storage check, ADR-0027); null otherwise. */
+  bytes: z.int().positive().nullable(),
 });
 export type BonusItem = z.infer<typeof BonusItem>;
 
@@ -151,3 +154,11 @@ export function bonusSummary(items: Array<{ kind: BonusKind }>): string {
 export function bonusFileName(itemId: string): string {
   return `wallpaper-${itemId.slice(0, 8)}.jpg`;
 }
+
+/** Kinds the app may keep offline in its private storage (ADR-0027). Wallpapers go to Photos instead. */
+export const BONUS_OFFLINE_KINDS: readonly BonusKind[] = ["audio", "video"];
+export const bonusKeptOffline = (b: { kind: BonusKind; available: boolean }) => b.available && BONUS_OFFLINE_KINDS.includes(b.kind);
+
+export const BonusLicenseRequest = z.object({ deviceId: z.string().min(8).max(128) }).strict();
+export const BonusLicenseResponse = z.object({ license: z.string(), expiresAt: z.iso.datetime(), serverTime: z.iso.datetime() });
+export type BonusLicenseResponse = z.infer<typeof BonusLicenseResponse>;

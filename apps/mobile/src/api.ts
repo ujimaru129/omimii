@@ -14,6 +14,7 @@ import {
   type NotificationSettingsUpdate,
   PhotobookDetail,
   PhotobookLicenseResponse,
+  BonusLicenseResponse,
   BonusListResponse,
   PhotobookListResponse,
   type MediaPurpose,
@@ -102,6 +103,9 @@ const realApi = {
     call("POST", `/v1/photobooks/${encodeURIComponent(productId)}/license`, { deviceId }, PhotobookLicenseResponse),
   /** Phase2 purchase bonuses (ADR-0022). 404 + reason feature_disabled while the server flag is off; 403 when not bought. */
   bonuses: (productId: string) => call("GET", `/v1/products/${encodeURIComponent(productId)}/bonuses`, undefined, BonusListResponse),
+  /** Offline play of the product's voice / video bonuses on this device (ADR-0027): 7 days, renewed online; 409 not_ready / device_limit, 403 when not owned. */
+  bonusLicense: (productId: string, deviceId: string) =>
+    call("POST", `/v1/products/${encodeURIComponent(productId)}/bonuses/license`, { deviceId }, BonusLicenseResponse),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
   /** Phase2 new-release notifications (ADR-0019). 404 + reason feature_disabled while the server flag is off. */
   notificationSettings: () => call("GET", "/v1/notifications/settings", undefined, NotificationSettings),

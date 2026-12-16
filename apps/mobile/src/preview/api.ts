@@ -1,6 +1,6 @@
 import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
   type PhotobookLicenseResponse,
-  type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
+  type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
@@ -245,6 +245,11 @@ export const previewApi = {
   },
   /** The preview catalog has no bonuses: behave like a server with FEATURE_BONUS_CONTENT off. */
   async bonuses(_productId: string): Promise<BonusListResponse> {
+    await wait();
+    requireSession();
+    throw new ApiError(404, "not_found", "bonuses are not enabled", undefined, "feature_disabled");
+  },
+  async bonusLicense(_productId: string, _deviceId: string): Promise<BonusLicenseResponse> {
     await wait();
     requireSession();
     throw new ApiError(404, "not_found", "bonuses are not enabled", undefined, "feature_disabled");

@@ -35,6 +35,10 @@ describe("legal texts (ADR-0025)", () => {
     expect(t.articles.find((a) => a.heading === "アプリでのオフライン再生・表示")!.paras.map((p) => p.text).join()).toContain(
       `${OFFLINE_DEVICE_LIMIT} 台まで`,
     );
+    // ADR-0027: bonuses' voice and video share the device limit and are deleted on refund / sign-out.
+    const offline = t.articles.find((a) => a.heading === "アプリでのオフライン再生・表示")!.paras.map((p) => p.text).join();
+    expect(offline).toContain("音声作品・写真集・購入特典を合わせて");
+    expect(offline).toContain("保存した写真集と購入特典は使えなくなり、削除されます");
   });
 
   it("app terms: nothing about buying or saving files on the Web, and renumbered without gaps", () => {

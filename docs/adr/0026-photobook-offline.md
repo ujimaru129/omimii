@@ -9,7 +9,7 @@
 ## 決定
 1. **ライセンスは音声と同じ仕組み**（ADR-0007）。`POST /v1/photobooks/:productId/license` が、利用者＋端末＋写真集に結び付いた Ed25519 署名のライセンス（接頭辞 `P1.`、7 日）を出す。音声のライセンス（`L1.`）とは接頭辞と中身が違い、互いに使えない。DB は `photobook_licenses`（RLS、service role のみ）と `issue_photobook_license()`。
    - 出す条件：その写真集を閲覧できる（`has_photobook_access`）、かつ購入者の透かし入りコピーが出来ている（`photobook_marks.state = 'ready'`）。未所有・返金済み・存在しない ID は 403、コピーがまだなら 409 `not_ready`、機能フラグ OFF は 404。
-   - **端末の上限 5 台は音声と写真集で合わせて数える**（`other_licensed_devices()`。`issue_device_license()` も同じ関数を使うように置き換えた）。同じ端末の前のライセンスは出し直すと失効する。
+   - **端末の上限 5 台は音声と写真集で合わせて数える**（`other_licensed_devices()`。`issue_device_license()` も同じ関数を使うように置き換えた）。ADR-0027 で購入特典のライセンスも同じ数に入れた。同じ端末の前のライセンスは出し直すと失効する。
    - 返金・取り消し（`orders` のトリガー）、退会（`begin_account_deletion`）でライセンスを失効する。別の支払い済み注文で閲覧できる間は失効しない。返金済みの注文を戻すことはしない。
 2. **写真は端末に暗号化して保存する**（音声と違う点）。XChaCha20-Poly1305（`@noble/ciphers`）、鍵はアカウントごとに 32 バイトを端末で作り、Keychain / Keystore（`WHEN_UNLOCKED_THIS_DEVICE_ONLY`）に入れる。鍵はサーバーに送らない。ファイルごとに新しい 24 バイトの nonce。追加データにアカウント・写真集・写真・大きさを入れるので、別の場所に移したファイルや書き換えたファイルは開かない（`packages/domain/src/offline-crypto.ts`）。
    - 保存するのは閲覧用（購入者の透かし入りコピー、長辺 2000px）だけ。サムネイルは保存しない。

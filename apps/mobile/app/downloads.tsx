@@ -2,6 +2,7 @@ import { formatDuration } from "@mimii/domain";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
+import { type SavedBonus, useBonusOffline } from "../src/bonus-offline";
 import { Banner, confirmDestructive, Divider, formatBytes, formatRemaining, IconButton, ProgressBar, SwitchRow } from "../src/components";
 import { type DownloadEntry, type LicenseState, useDownloads } from "../src/downloads";
 import { type SavedBook, usePhotobookOffline } from "../src/photobook-offline";
@@ -18,6 +19,7 @@ import { Artwork, Button, Card, s, StateView, Sub } from "../src/ui";
 export default function Downloads() {
   const downloads = useDownloads();
   const photobooks = usePhotobookOffline();
+  const bonuses = useBonusOffline();
   const { prefs, setPref } = usePrefs();
   const net = useConnectivity();
   const entries = [...downloads.entries].sort((a, b) => b.createdAt - a.createdAt);
@@ -35,7 +37,7 @@ export default function Downloads() {
             <Card>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={s.body}>使用中</Text>
-                <Text style={[s.body, { fontWeight: "700" }]}>{formatBytes(downloads.usedBytes + photobooks.usedBytes)}</Text>
+                <Text style={[s.body, { fontWeight: "700" }]}>{formatBytes(downloads.usedBytes + photobooks.usedBytes + bonuses.usedBytes)}</Text>
               </View>
               {downloads.freeBytes != null ? <Sub>{`端末の空き容量 ${formatBytes(downloads.freeBytes)}`}</Sub> : null}
               <Divider />
@@ -54,10 +56,11 @@ export default function Downloads() {
             ) : null}
             <Sub>ダウンロードした作品は、この端末のこのアカウントでのみ7日間オフライン再生できます。オンラインになると自動で更新されます。返金された作品は自動で削除されます。</Sub>
             <SavedPhotobooks />
-            {photobooks.books.length && entries.length ? <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">音声</Text> : null}
+            <SavedBonuses />
+            {(photobooks.books.length || bonuses.entries.length) && entries.length ? <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">音声</Text> : null}
           </View>
         }
-        ListEmptyComponent={photobooks.books.length ? undefined : <StateView empty={"ダウンロードした作品はありません。\nライブラリの ↓ からダウンロードできます。"} />}
+        ListEmptyComponent={photobooks.books.length || bonuses.entries.length ? undefined : <StateView empty={"ダウンロードした作品はありません。\nライブラリの ↓ からダウンロードできます。"} />}
         renderItem={({ item }) => <EntryRow entry={item} />}
         ListFooterComponent={
           entries.length ? (
@@ -180,6 +183,75 @@ function SavedPhotobookRow({ book }: { book: SavedBook }) {
             icon="trash-outline"
             label={`${book.title}を削除`}
             onPress={() => confirmDestructive("削除しますか？", `「${book.title}」の保存データを端末から削除します。購入した写真集はオンラインで引き続き見られます。`, "削除", () => void photobooks.remove(book.productId))}
+          />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** Voice / video bonuses kept for offline play (ADR-0027), grouped by product. */
+function SavedBonuses() {
+  const bonuses = useBonusOffline();
+  if (!bonuses.supported || !bonuses.entries.length) return null;
+  const byProduct = new Map<string, SavedBonus[]>();
+  for (const e of [...bonuses.entries].sort((a, b) => b.savedAt - a.savedAt)) byProduct.set(e.productId, [...(byProduct.get(e.productId) ?? []), e]);
+  return (
+    <View style={{ gap: theme.space(1) }}>
+      <Text style={s.h2} accessibilityRole="header">購入特典</Text>
+      {bonuses.lastError ? (
+        <Pressable onPress={bonuses.clearError} accessibilityRole="button" accessibilityHint="タップで閉じます">
+          <Banner tone="warn">{bonuses.lastError}</Banner>
+        </Pressable>
+      ) : null}
+      {[...byProduct.entries()].map(([productId, list], i) => (
+        <View key={productId}>
+          {i ? <Divider /> : null}
+          <SavedBonusRow productId={productId} list={list} />
+        </View>
+      ))}
+      <Sub>保存した特典は、アプリの中でだけ、この端末のこのアカウントで再生できます（7日ごとにオンラインで自動更新）。</Sub>
+    </View>
+  );
+}
+
+function SavedBonusRow({ productId, list }: { productId: string; list: SavedBonus[] }) {
+  const bonuses = useBonusOffline();
+  const { licenseState } = bonuses;
+  const [license, setLicense] = useState<LicenseState | null>(null);
+  const done = list.filter((e) => e.status === "done");
+  const saving = list.find((e) => e.status === "saving");
+  const title = list[0]?.productTitle ?? "";
+  const expires = done[0]?.licenseExpiresAt ?? null;
+  useEffect(() => {
+    if (!done.length) return;
+    let live = true;
+    void licenseState(productId).then((l) => live && setLicense(l));
+    return () => { live = false; };
+  }, [done.length, productId, expires, licenseState]);
+  const bytes = done.reduce((n, e) => n + e.bytes, 0);
+  const names = list.map((e) => e.title).join("・");
+  const detail = saving
+    ? `保存中 ${Math.round(saving.progress * 100)}%`
+    : [`${done.length}点`, formatBytes(bytes), license ? (license.ok ? `オフライン再生 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）") : null].filter(Boolean).join("・");
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
+      <Artwork uri={null} size={48} label="" seed={title} />
+      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${title}の購入特典、${names}、${detail}`}>
+        <Text style={s.body} numberOfLines={1}>{title}</Text>
+        <Sub numberOfLines={1}>{names}</Sub>
+        {saving ? <ProgressBar value={saving.progress} /> : null}
+        <Text style={[s.sub, license && !license.ok ? { color: theme.error } : null]} numberOfLines={2}>{detail}</Text>
+      </View>
+      {saving ? (
+        <IconButton icon="close" label={`${saving.title}の保存を中止`} onPress={() => bonuses.cancel(saving.bonusId)} />
+      ) : (
+        <>
+          <IconButton icon="gift-outline" label={`${title}の購入特典を開く`} onPress={() => router.push({ pathname: "/bonuses/[id]", params: { id: productId } })} />
+          <IconButton
+            icon="trash-outline"
+            label={`${title}の購入特典を削除`}
+            onPress={() => confirmDestructive("削除しますか？", `「${title}」の購入特典の保存データを端末から削除します。特典はオンラインで引き続き再生できます。`, "削除", () => void bonuses.removeProduct(productId))}
           />
         </>
       )}

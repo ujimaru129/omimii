@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { verifyMediaTicket } from "@mimii/domain";
+import { evaluateBonusLicense, evaluateOfflineLicense, evaluatePhotobookLicense, publicKeyFromSecret, verifyMediaTicket } from "@mimii/domain";
 import { afterAll, describe, expect, it } from "vitest";
-import { adminApi, type AdminDeps, createFileStore, getBonuses, getProduct } from "../src/index";
+import { adminApi, type AdminDeps, bonusLicense, createFileStore, getBonuses, getProduct } from "../src/index";
 import { db, makeDeps, newUser, tokenFor } from "./helpers";
 
 // Phase2 P2-8: purchase bonuses (ADR-0022). Synthetic data only; no real people, photos or voices.
@@ -352,6 +352,149 @@ describe("buyers (grants only from apply_verified_purchase)", () => {
     const rtx = await buy(r, p.sku);
     await db.query("select * from apply_refund('apple','sandbox',$1,'revoke','chargeback')", [rtx]);
     expect((await openBonuses(r, p.id)).status).toBe(403);
+  });
+});
+
+// ADR-0027: the app may keep voice and video bonuses offline while it holds a signed license renewed
+// online (same rules as audio downloads ADR-0007 and photobooks ADR-0026).
+async function license(user: string, id: string, device: string, d = deps) {
+  const res = await bonusLicense(d)(
+    new Request(`https://api.test/v1/products/${id}/bonuses/license`, {
+      method: "POST", headers: { ...(await auth(user)), "content-type": "application/json" }, body: JSON.stringify({ deviceId: device }),
+    }),
+    id,
+  );
+  return { status: res.status, body: await res.json() };
+}
+const PUB = publicKeyFromSecret(deps.licenseSigningKey);
+const lctx = (u: string, device: string, productId: string) => ({ userId: u, deviceId: device, nowMs: Date.now(), highWaterMs: 0, productId });
+const live = async (u: string, id: string) =>
+  Number((await db.query("select count(*) from bonus_licenses where user_id = $1 and product_id = $2 and revoked_at is null", [u, id])).rows[0].count);
+
+describe("offline bonuses: licenses (ADR-0027)", () => {
+  it("only buyers of a product with voice or video; bound to user, device and product; sizes are given for the storage check", async () => {
+    const p = await voiceProduct();
+    const w = await processedBonus(p.id, "wallpaper");
+    await approve(w);
+    const u = await newUser();
+    const other = await newUser();
+    const off404 = await license(u, p.id, "device-bn-0001", off);
+    expect(off404.status).toBe(404);
+    expect(off404.body.error.reason).toBe("feature_disabled");
+    expect((await license(u, p.id, "device-bn-0001")).status).toBe(403); // not bought
+    expect((await license(u, randomUUID(), "device-bn-0001")).status).toBe(403); // does not exist: same answer
+    expect((await license(u, "not-a-uuid", "device-bn-0001")).status).toBe(403);
+    expect((await license(u, p.id, "short")).status).toBe(400);
+    const anon = await bonusLicense(deps)(new Request("https://api.test/x", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ deviceId: "device-bn-0001" }) }), p.id);
+    expect(anon.status).toBe(401);
+    await buy(u, p.sku);
+    // Only a wallpaper: nothing to keep offline (it goes to Photos instead).
+    const none = await license(u, p.id, "device-bn-0001");
+    expect(none.status).toBe(409);
+    expect(none.body.error.reason).toBe("not_ready");
+    // An unreviewed video does not count either.
+    const v = await processedBonus(p.id, "video");
+    expect((await license(u, p.id, "device-bn-0001")).status).toBe(409);
+    await approve(v);
+    const ok = await license(u, p.id, "device-bn-0001");
+    expect(ok.status).toBe(200);
+    const lic = ok.body.license as string;
+    expect(lic.startsWith("B1.")).toBe(true);
+    const d = evaluateBonusLicense(lic, PUB, lctx(u, "device-bn-0001", p.id));
+    expect(d.ok && d.payload).toMatchObject({ sub: u, bnp: p.id, dev: "device-bn-0001", env: "sandbox" });
+    if (d.ok) expect(d.remainingMs).toBeGreaterThan(6.9 * 86_400_000);
+    expect(evaluateBonusLicense(lic, PUB, lctx(u, "device-bn-0001", randomUUID()))).toEqual({ ok: false, reason: "wrong_product" });
+    expect(evaluateBonusLicense(lic, PUB, lctx(u, "device-bn-other", p.id))).toEqual({ ok: false, reason: "wrong_device" });
+    expect(evaluateBonusLicense(lic, PUB, lctx(other, "device-bn-0001", p.id))).toEqual({ ok: false, reason: "wrong_user" });
+    // Audio and photobook verifiers never accept a bonus license, nor the other way round.
+    expect(evaluateOfflineLicense(lic, PUB, lctx(u, "device-bn-0001", p.id))).toEqual({ ok: false, reason: "malformed" });
+    expect(evaluatePhotobookLicense(lic, PUB, lctx(u, "device-bn-0001", p.id))).toEqual({ ok: false, reason: "malformed" });
+    // Renewing on the same device replaces the previous license.
+    expect((await license(u, p.id, "device-bn-0001")).status).toBe(200);
+    expect(await live(u, p.id)).toBe(1);
+    expect((await license(other, p.id, "device-bn-0001")).status).toBe(403);
+    expect((await license(u, p.id, "device-bn-0001", { ...deps, environment: "production" })).status).toBe(403);
+    // The list gives the voice / video file size (for the free-space check); not for wallpapers.
+    const list = await openBonuses(u, p.id);
+    expect(list.body.items.find((i: { id: string }) => i.id === v).bytes).toBe(500);
+    expect(list.body.items.find((i: { id: string }) => i.id === w).bytes).toBeNull();
+    // Blocked: no size either (the app deletes its copy when it sees this).
+    expect((await cms("POST", `bonuses/${v}/block`, ADMIN, { basis: "権利者からの申し出により配信停止（テスト）" })).status).toBe(200);
+    expect((await openBonuses(u, p.id)).body.items.find((i: { id: string }) => i.id === v)).toMatchObject({ available: false, bytes: null, media: null });
+    // With every voice / video blocked, renewal stops (the app then deletes the files).
+    expect((await license(u, p.id, "device-bn-0001")).status).toBe(409);
+  });
+
+  it("refunds and cancellations revoke it and renewal fails; duplicate and late events never reopen it; a partial refund keeps it", async () => {
+    const p = await voiceProduct();
+    await approve(await processedBonus(p.id, "audio"));
+    const u = await newUser();
+    const tx = await buy(u, p.sku);
+    expect((await license(u, p.id, "device-bn-r001")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'partial','partial refund')", [tx]);
+    expect(await live(u, p.id)).toBe(1);
+    expect((await license(u, p.id, "device-bn-r001")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [tx]);
+    expect(await live(u, p.id)).toBe(0);
+    expect((await license(u, p.id, "device-bn-r001")).status).toBe(403);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [tx]);
+    await db.query("select * from apply_verified_purchase('apple','sandbox',$1,$2,$3,1200,'JPY',now())", [u, p.sku, tx]);
+    expect((await license(u, p.id, "device-bn-r001")).status).toBe(403);
+    expect(await live(u, p.id)).toBe(0);
+
+    const v = await newUser();
+    const tx2 = await buy(v, p.sku);
+    expect((await license(v, p.id, "device-bn-r002")).status).toBe(200);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'revoke','chargeback')", [tx2]);
+    expect(await live(v, p.id)).toBe(0);
+    expect((await license(v, p.id, "device-bn-r002")).status).toBe(403);
+  });
+
+  it("at most 5 devices per account, counted across audio downloads, photobooks and bonuses", async () => {
+    const p = await voiceProduct();
+    await approve(await processedBonus(p.id, "video"));
+    const u = await newUser();
+    await buy(u, p.sku);
+    const track = (await db.query<{ track_id: string }>("select track_id from product_tracks where product_id = $1", [p.id])).rows[0]!.track_id;
+    const asset = (await db.query<{ id: string }>("select id from assets where track_id = $1", [track])).rows[0]!.id;
+    await db.query(
+      "insert into device_licenses(user_id, track_id, device_id, asset_id, environment, expires_at) values ($1,$2,'device-audio-b1',$3,'sandbox', now() + interval '7 days')",
+      [u, track, asset],
+    );
+    await db.query(
+      "insert into photobook_licenses(user_id, product_id, device_id, environment, expires_at) values ($1,$2,'device-photo-b2','sandbox', now() + interval '7 days')",
+      [u, p.id],
+    );
+    for (let i = 3; i <= 5; i++) expect((await license(u, p.id, `device-bn-l00${i}`)).status).toBe(200);
+    const sixth = await license(u, p.id, "device-bn-l006");
+    expect(sixth.status).toBe(409);
+    expect(sixth.body.error.reason).toBe("device_limit");
+    // Devices that already count can still have it.
+    expect((await license(u, p.id, "device-audio-b1")).status).toBe(200);
+    expect((await license(u, p.id, "device-photo-b2")).status).toBe(200);
+    // Audio and photobooks count bonus-only devices too.
+    expect((await db.query("select other_licensed_devices($1,'device-new-y') as n", [u])).rows[0].n).toBe(5);
+    await expect(db.query("select * from issue_device_license($1,$2,'device-new-y',null,'sandbox', interval '7 days')", [u, track])).rejects.toThrow(/device_limit/);
+    // Expired licenses free their device.
+    await db.query("update bonus_licenses set issued_at = now() - interval '8 days', expires_at = now() - interval '1 day' where user_id = $1 and device_id = 'device-bn-l005'", [u]);
+    expect((await license(u, p.id, "device-bn-l006")).status).toBe(200);
+  });
+
+  it("account deletion revokes them; the table is not reachable by client roles", async () => {
+    const p = await voiceProduct();
+    await approve(await processedBonus(p.id, "audio"));
+    const u = await newUser();
+    await buy(u, p.sku);
+    expect((await license(u, p.id, "device-bn-d001")).status).toBe(200);
+    await db.query("select begin_account_deletion($1)", [u]);
+    expect(await live(u, p.id)).toBe(0);
+    const r = await db.query<{ rls: boolean; force: boolean }>("select relrowsecurity as rls, relforcerowsecurity as force from pg_class where relname = 'bonus_licenses'");
+    expect(r.rows[0]).toEqual({ rls: true, force: true });
+    for (const role of ["anon", "authenticated"]) {
+      for (const priv of ["select", "insert", "update", "delete"]) {
+        expect((await db.query<{ ok: boolean }>("select has_table_privilege($1, 'public.bonus_licenses', $2) as ok", [role, priv])).rows[0]?.ok).toBe(false);
+      }
+    }
   });
 });
 

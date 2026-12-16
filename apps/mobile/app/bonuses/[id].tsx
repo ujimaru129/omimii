@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BONUS_KIND_LABEL, type BonusItem, type BonusListResponse, bonusFileName, PHOTOBOOK_PREPARING_POLL_MS } from "@mimii/domain";
+import { BONUS_KIND_LABEL, type BonusItem, bonusKeptOffline, type BonusListResponse, bonusFileName, PHOTOBOOK_PREPARING_POLL_MS } from "@mimii/domain";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
@@ -7,11 +7,13 @@ import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, IconButton } from "../../src/components";
+import { type SavedBonus, useBonusOffline } from "../../src/bonus-offline";
+import { Banner, confirmDestructive, formatBytes, formatRemaining, IconButton, ProgressBar } from "../../src/components";
+import type { LicenseState } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { useConnectivity } from "../../src/prefs";
@@ -28,27 +30,33 @@ const sourceOf = (m: Source) => ({ uri: m.stream.url, headers: m.stream.headers 
  * 購入特典 (ADR-0022, FEATURE_BONUS_CONTENT). Everything comes from the media Worker with a short-lived
  * ticket in the Authorization header. Wallpapers are the buyer's own copy (purchase code marked in)
  * and can be saved to Photos (add-only permission, asked on tap). Voice and video play in the app
- * only, online: nothing is written to the device. Screen recording cannot be prevented and is not
- * claimed to be.
+ * only; each can be kept in the app's private storage for offline play under the product's signed
+ * license (ADR-0027) — never offered to Photos or Files. Offline, the screen lists what was kept.
+ * Screen recording cannot be prevented and is not claimed to be.
  */
 export default function BonusScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const net = useConnectivity();
   const insets = useSafeAreaInsets();
+  const offline = useBonusOffline();
+  const reconcile = offline.reconcile;
   const [data, setData] = useState<BonusListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const saved = offline.entries.filter((e) => e.productId === String(id) && e.status === "done");
 
   const load = useCallback(async () => {
     try {
       const d = await api.bonuses(String(id));
       setData(d);
       setError(null);
+      // Blocked bonuses leave the device as they leave this list.
+      void reconcile(d);
       return d;
     } catch (e) {
       setError(e instanceof ApiError && e.status === 403 ? "この特典を表示する権限がありません（未購入、または返金済み）。" : e instanceof ApiError && e.status === 404 ? "特典は現在表示できません。" : errorMessage(e));
       return null;
     }
-  }, [id]);
+  }, [id, reconcile]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   // Renew tickets shortly before they expire, while the screen is open (players keep their position).
   useEffect(() => {
@@ -63,6 +71,8 @@ export default function BonusScreen() {
     return () => clearTimeout(t);
   }, [data, load]);
 
+  // Offline (or the list could not be read): what this device kept still plays.
+  if (!data && saved.length && (!net.online || error)) return <SavedOnly entries={saved} online={net.online} onRetry={() => void load()} />;
   if (!net.online && !data) return <View style={s.screen}><Stack.Screen options={{ title: "購入特典" }} /><StateView error="特典はオンラインのときに表示できます。" onRetry={() => void load()} /></View>;
   if (!data) return <View style={s.screen}><Stack.Screen options={{ title: "購入特典" }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
   return (
@@ -72,20 +82,73 @@ export default function BonusScreen() {
         <Sub>{data.title}</Sub>
         <Text style={s.h2} accessibilityRole="header">購入特典</Text>
       </View>
-      {!net.online ? <Banner tone="warn">オフラインです。再生や保存はオンラインに戻ってから行えます。</Banner> : null}
+      {!net.online ? <Banner tone="warn">オフラインです。この端末に保存したボイス・動画は再生できます。そのほかの再生や保存はオンラインに戻ってから行えます。</Banner> : null}
       {error ? <Banner tone="warn">{error}</Banner> : null}
       {data.status === "preparing" ? <Banner tone="info">あなた専用の壁紙を用意しています。数秒で表示されます。</Banner> : null}
       {data.status === "failed" ? <Banner tone="warn">壁紙の準備に失敗しました。時間をおいて開き直してください。</Banner> : null}
       {data.items.length === 0 ? <Sub>この作品の特典はまだありません。</Sub> : null}
-      {data.items.map((b) => <BonusCard key={b.id} b={b} />)}
+      <OfflineError />
+      {data.items.map((b) => <BonusCard key={b.id} b={b} product={{ productId: data.productId, title: data.title }} />)}
       <Text style={[s.sub, { fontSize: 11 }]}>
-        壁紙はご本人の端末で使うためのものです。保存した画像にはご購入を識別する情報が含まれます。再配布・転載・AI 学習への利用は禁止されています。ボイスと動画はアプリ内での再生のみです。
+        壁紙はご本人の端末で使うためのものです。保存した画像にはご購入を識別する情報が含まれます。再配布・転載・AI 学習への利用は禁止されています。ボイスと動画はアプリ内での再生のみです（この端末に保存すると、アプリの中でオフラインでも再生できます。7日ごとにオンラインで更新されます）。
       </Text>
     </ScrollView>
   );
 }
 
-function BonusCard({ b }: { b: BonusItem }) {
+/** Offline: the voice / video bonuses this device kept, from its own index. */
+function SavedOnly({ entries, online, onRetry }: { entries: SavedBonus[]; online: boolean; onRetry: () => void }) {
+  const insets = useSafeAreaInsets();
+  const first = entries[0];
+  const items: BonusItem[] = [...entries].sort((a, b) => a.savedAt - b.savedAt).map((e) => ({
+    id: e.bonusId, kind: e.kind, title: e.title, description: e.description, available: true,
+    width: e.width, height: e.height, durationMs: e.durationMs, media: null, thumb: null, saveable: false, bytes: e.bytes,
+  }));
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(4) }}>
+      <Stack.Screen options={{ title: "購入特典" }} />
+      <View style={{ gap: 4 }}>
+        <Sub>{first?.productTitle ?? ""}</Sub>
+        <Text style={s.h2} accessibilityRole="header">購入特典</Text>
+      </View>
+      <Banner tone="warn">{online ? "特典の一覧を読み込めませんでした。この端末に保存した特典だけを表示しています。" : "オフラインです。この端末に保存した特典だけを表示しています。"}</Banner>
+      {online ? <Button label="再読み込み" kind="secondary" onPress={onRetry} /> : null}
+      {items.map((b) => <BonusCard key={b.id} b={b} product={{ productId: first?.productId ?? "", title: first?.productTitle ?? "" }} />)}
+    </ScrollView>
+  );
+}
+
+function OfflineError() {
+  const offline = useBonusOffline();
+  if (!offline.lastError) return null;
+  return (
+    <Pressable onPress={offline.clearError} accessibilityRole="button" accessibilityHint="タップで閉じます">
+      <Banner tone="warn">{offline.lastError}</Banner>
+    </Pressable>
+  );
+}
+
+/** The kept file while the product's license is valid: undefined while checking, null to stream. */
+function useLocalSource(b: BonusItem): { uri: string } | { error: string } | null | undefined {
+  const offline = useBonusOffline();
+  const saved = offline.get(b.id);
+  const [local, setLocal] = useState<{ uri: string } | { error: string } | null | undefined>(saved?.status === "done" ? undefined : null);
+  const localSource = offline.localSource;
+  const key = `${saved?.status ?? ""}:${saved?.licenseExpiresAt ?? ""}`;
+  useEffect(() => {
+    if (saved?.status !== "done") { setLocal(null); return; }
+    let live = true;
+    void localSource(b.id).then((l) => live && setLocal(l));
+    return () => { live = false; };
+    // Re-checked when the saved state or its license changes.
+  }, [b.id, key, localSource]);
+  return local;
+}
+
+function BonusCard({ b, product }: { b: BonusItem; product: { productId: string; title: string } }) {
+  const local = useLocalSource(b);
+  const file = local && "uri" in local ? local.uri : null;
+  const playable = b.kind === "audio" || b.kind === "video";
   return (
     <View style={{ gap: theme.space(1), padding: theme.space(2), borderRadius: 16, backgroundColor: theme.card }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
@@ -94,9 +157,13 @@ function BonusCard({ b }: { b: BonusItem }) {
       </View>
       {!b.available ? <Sub>この特典は配信を終了しました。</Sub>
         : b.kind === "wallpaper" ? <Wallpaper b={b} />
-        : b.kind === "video" ? <Video b={b} />
-        : <Voice b={b} />}
+        : local === undefined ? <Sub>確認しています…</Sub>
+        // Remount on switching between the kept file and the stream (players are made per source).
+        : b.kind === "video" ? <Video key={file ?? "stream"} b={b} file={file} />
+        : <Voice key={file ?? "stream"} b={b} file={file} />}
+      {playable && local && "error" in local ? <Banner tone="warn">{local.error}</Banner> : null}
       {b.available && b.kind !== "wallpaper" && b.description ? <Sub>{b.description}</Sub> : null}
+      {playable && bonusKeptOffline(b) ? <KeepRow b={b} product={product} /> : null}
     </View>
   );
 }
@@ -167,11 +234,11 @@ function useRenewedSource(media: Source | null, swap: (m: Source) => void) {
   }, [auth]);
 }
 
-function Voice({ b }: { b: BonusItem }) {
+function Voice({ b, file }: { b: BonusItem; file: string | null }) {
   const main = usePlayer();
-  const player = useAudioPlayer(b.media ? sourceOf(b.media) : null, { updateInterval: 500 });
+  const player = useAudioPlayer(file ? { uri: file } : b.media ? sourceOf(b.media) : null, { updateInterval: 500 });
   const status = useAudioPlayerStatus(player);
-  useRenewedSource(b.media, (m) => {
+  useRenewedSource(file ? null : b.media, (m) => {
     const at = player.currentTime;
     const wasPlaying = player.playing;
     player.replace(sourceOf(m));
@@ -187,18 +254,18 @@ function Voice({ b }: { b: BonusItem }) {
   };
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
-      <IconButton icon={status.playing ? "pause" : "play"} label={status.playing ? `${b.title}を一時停止` : `${b.title}を再生`} onPress={toggle} primary size={48} iconSize={22} disabled={!b.media} />
+      <IconButton icon={status.playing ? "pause" : "play"} label={status.playing ? `${b.title}を一時停止` : `${b.title}を再生`} onPress={toggle} primary size={48} iconSize={22} disabled={!file && !b.media} />
       <Body style={{ fontVariant: ["tabular-nums"] }}>{`${fmtLen(status.currentTime)} / ${fmtLen(total)}`}</Body>
       {status.isBuffering ? <Ionicons name="hourglass-outline" size={16} color={theme.sub} accessibilityLabel="読み込み中" /> : null}
     </View>
   );
 }
 
-function Video({ b }: { b: BonusItem }) {
+function Video({ b, file }: { b: BonusItem; file: string | null }) {
   const main = usePlayer();
   const { width } = useWindowDimensions();
-  const player = useVideoPlayer(b.media ? sourceOf(b.media) : null, (p) => { p.loop = false; });
-  useRenewedSource(b.media, (m) => {
+  const player = useVideoPlayer(file ? { uri: file } : b.media ? sourceOf(b.media) : null, (p) => { p.loop = false; });
+  useRenewedSource(file ? null : b.media, (m) => {
     const at = player.currentTime;
     const wasPlaying = player.playing;
     void player.replaceAsync(sourceOf(m)).then(() => { player.currentTime = at; if (wasPlaying) player.play(); });
@@ -218,6 +285,55 @@ function Video({ b }: { b: BonusItem }) {
       allowsPictureInPicture={false}
       fullscreenOptions={{ enable: true }}
       accessibilityLabel={b.title}
+    />
+  );
+}
+
+/** Keep one voice / video bonus on this device for offline play (ADR-0027), or show / delete the kept copy. */
+function KeepRow({ b, product }: { b: BonusItem; product: { productId: string; title: string } }) {
+  const offline = useBonusOffline();
+  const net = useConnectivity();
+  const saved = offline.get(b.id);
+  const [license, setLicense] = useState<LicenseState | null>(null);
+  const licenseState = offline.licenseState;
+  useEffect(() => {
+    if (saved?.status !== "done") return;
+    let live = true;
+    void licenseState(product.productId).then((l) => live && setLicense(l));
+    return () => { live = false; };
+  }, [saved?.status, saved?.licenseExpiresAt, product.productId, licenseState]);
+  if (!offline.supported) return null;
+  if (saved?.status === "saving") {
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
+        <View style={{ flex: 1, gap: 4 }} accessible accessibilityLabel={`保存中 ${Math.round(saved.progress * 100)}%`}>
+          <Sub>{`この端末に保存しています… ${Math.round(saved.progress * 100)}%`}</Sub>
+          <ProgressBar value={saved.progress} />
+        </View>
+        <IconButton icon="close" label={`${b.title}の保存を中止`} onPress={() => offline.cancel(b.id)} />
+      </View>
+    );
+  }
+  if (saved?.status === "done") {
+    const state = license == null ? "確認中" : license.ok ? `オフライン再生 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）";
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
+        <View style={{ flex: 1 }}><Sub>{`保存済み・${formatBytes(saved.bytes)}・${state}`}</Sub></View>
+        <IconButton
+          icon="trash-outline"
+          label={`${b.title}を端末から削除`}
+          onPress={() => confirmDestructive("端末から削除しますか？", `「${b.title}」の保存データを削除します。特典はオンラインで引き続き再生できます。`, "削除", () => void offline.remove(b.id))}
+        />
+      </View>
+    );
+  }
+  return (
+    <Button
+      label={`この端末に保存（オフラインで再生）${b.bytes ? `・約${formatBytes(b.bytes)}` : ""}`}
+      kind="secondary"
+      disabled={!net.online || !b.media}
+      onPress={() => void offline.save(product, b)}
+      accessibilityHint="アプリの中だけで使える形でこの端末に保存します。7日ごとにオンラインで更新されます"
     />
   );
 }

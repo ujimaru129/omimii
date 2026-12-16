@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
+import { BonusOfflineProvider } from "../src/bonus-offline";
 import { DownloadsProvider } from "../src/downloads";
 import { PhotobookOfflineProvider } from "../src/photobook-offline";
 import { useNotificationRuntime } from "../src/notifications";
@@ -38,6 +39,7 @@ export default function RootLayout() {
         <PrefsProvider>
           <DownloadsProvider>
           <PhotobookOfflineProvider>
+          <BonusOfflineProvider>
             <PlaylistsProvider>
             <PlayerProvider>
               <StatusBar style="light" />
@@ -73,6 +75,7 @@ export default function RootLayout() {
               </View>
             </PlayerProvider>
             </PlaylistsProvider>
+          </BonusOfflineProvider>
           </PhotobookOfflineProvider>
           </DownloadsProvider>
         </PrefsProvider>
