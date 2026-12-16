@@ -39,6 +39,8 @@ describe("legal texts (ADR-0025)", () => {
     const offline = t.articles.find((a) => a.heading === "アプリでのオフライン再生・表示")!.paras.map((p) => p.text).join();
     expect(offline).toContain("音声作品・写真集・購入特典を合わせて");
     expect(offline).toContain("保存した写真集と購入特典は使えなくなり、削除されます");
+    // ADR-0028: offline files are kept out of device backups, so a new device downloads them again.
+    expect(offline).toContain("端末のバックアップに含めません");
   });
 
   it("app terms: nothing about buying or saving files on the Web, and renumbered without gaps", () => {

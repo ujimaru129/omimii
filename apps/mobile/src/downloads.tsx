@@ -8,6 +8,7 @@ import { api, ApiError } from "./api";
 import { onSignOut, useAuth } from "./auth";
 import { errorMessage } from "./hooks";
 import { deviceId, useConnectivity, usePrefs } from "./prefs";
+import { ensureNoBackup } from "./no-backup";
 import { mediaUrl } from "./preview/data";
 import { previewMode } from "./preview/mode";
 
@@ -15,7 +16,8 @@ import { previewMode } from "./preview/mode";
  * L03 downloads (ADR-0007). Files live in the app's private document directory, per account.
  * Each file is paired with a signed offline license (7 days, user + device + asset version) that
  * is renewed online; a refund makes renewal fail and the file is deleted (T20). Sign-out deletes
- * every file of the account (T21). Not done yet: at-rest encryption (SPEC 6 "可能なら"), see ADR-0007.
+ * every file of the account (T21). Not encrypted at rest (SPEC 6 "可能なら"; decided against for now,
+ * ADR-0028 / B13); the folder is excluded from device backups instead (src/no-backup.ts).
  * UNVERIFIED on devices: background behaviour, storage pressure, iCloud backup exclusion.
  */
 export type DownloadStatus = "downloading" | "done" | "failed";
@@ -194,6 +196,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
           update(meta.trackId, { status: "done", progress: 1, bytes: expected, licenseExpiresAt: lic.expiresAt });
           return;
         }
+        await ensureNoBackup("downloads");
         const d = dir(userId);
         if (!d.exists) d.create({ intermediates: true });
         const tmp = new File(d, `${meta.trackId}.part`);

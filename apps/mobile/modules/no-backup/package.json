@@ -1,0 +1,8 @@
+{
+  "name": "no-backup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Marks the app's offline folders as excluded from iCloud / computer backups (ADR-0028)",
+  "license": "UNLICENSED",
+  "main": "index.ts"
+}

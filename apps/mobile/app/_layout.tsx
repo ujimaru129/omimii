@@ -1,11 +1,13 @@
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
 import { BonusOfflineProvider } from "../src/bonus-offline";
 import { DownloadsProvider } from "../src/downloads";
 import { PhotobookOfflineProvider } from "../src/photobook-offline";
+import { ensureNoBackupAll } from "../src/no-backup";
 import { useNotificationRuntime } from "../src/notifications";
 import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
@@ -33,6 +35,8 @@ function NotificationRuntime() {
 }
 
 export default function RootLayout() {
+  // Offline folders made by earlier builds are excluded from device backups too (ADR-0028).
+  useEffect(() => { if (!previewMode) void ensureNoBackupAll(); }, []);
   return (
     <SafeAreaProvider>
       <AuthProvider>

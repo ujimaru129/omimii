@@ -11,6 +11,7 @@ import { onSignOut, useAuth } from "./auth";
 import { highWater, type LicenseState } from "./downloads";
 import { errorMessage } from "./hooks";
 import { deviceId, useConnectivity, usePrefs } from "./prefs";
+import { ensureNoBackup } from "./no-backup";
 import { previewMode } from "./preview/mode";
 
 /**
@@ -20,8 +21,9 @@ import { previewMode } from "./preview/mode";
  * as audio downloads ADR-0007 and photobooks ADR-0026). A refund makes renewal fail with 403 and every
  * saved bonus of the product is deleted; a bonus blocked later is deleted when the list is next read
  * online (at least once a day); sign-out deletes everything of the account.
- * Files are stored like audio downloads (not encrypted at rest, ADR-0007 / B13): video can be several
- * GB and must be played from a file. Nothing is offered to Photos or the Files app.
+ * Files are stored like audio downloads (not encrypted at rest, ADR-0007 / ADR-0028): video can be
+ * several GB and must be played from a file. The folder is excluded from device backups
+ * (src/no-backup.ts). Nothing is offered to Photos or the Files app.
  * Native only; the web and the preview mode show no save button.
  * UNVERIFIED on devices (verification.md C37): large video downloads, playback from the file, backups.
  */
@@ -200,6 +202,7 @@ export function BonusOfflineProvider({ children }: { children: ReactNode }) {
       const fresh = (await api.bonuses(product.productId)).items.find((b) => b.id === item.id);
       if (!fresh?.media || !bonusKeptOffline(fresh)) throw new Error("この特典は保存できません（配信を終了した可能性があります）。");
       if (aborted) throw new Error("cancelled");
+      await ensureNoBackup("bonuses");
       const d = productDir(userId, product.productId);
       if (!d.exists) d.create({ intermediates: true });
       const tmp = new File(d, `${item.id}.part`);

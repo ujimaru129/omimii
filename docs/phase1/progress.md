@@ -730,3 +730,20 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 
 ### 未検証（成功扱いにしていないもの）
 - 実機（verification.md C37）：大きな動画の保存、保存したファイルからの再生、機内モード、6 台目、返金・ログアウトで消えること、バックアップ、読み上げ。アプリの画面は型チェックまで
+
+## P2-15 オフライン用のファイルを端末のバックアップから外す（2026-12-30）
+運営者の問い「ダウンロードはできるから暗号化の必要はある？」への回答と選択（「バックアップ除外で進める」）。B13 → 決定、ADR-0028。
+- 音声・特典のボイス・動画は暗号化しない。保存を許可した作品は購入者がファイルを持てる。それ以外も、root / 脱獄なしで取り出す主な道は iPhone のパソコンへのバックアップなので、そこを塞ぐ。
+- iOS：アプリ内のローカルの Expo モジュール `apps/mobile/modules/no-backup`（Swift）で `Documents/downloads`・`photobooks`・`bonuses` に `NSURLIsExcludedFromBackupKey` を付ける（`src/no-backup.ts`。保存の前と起動時）。Expo の自動リンクで iOS のモジュールとして見つかることを確認。
+- Android：変更なし。expo-secure-store の Auto Backup の規則が共有の設定だけを含めるため、ファイルはバックアップにも端末間の移行にも入らない（`npx expo config --type introspect` でマニフェストの規則を確認）。
+- 規約のオフラインの条・プライバシーポリシーの端末の条に「バックアップに含めない（機種変更では引き継がれない）」を書いた。
+
+### 確認したこと
+| 項目 | 結果 |
+|---|---|
+| lint / typecheck | 0 件 / 成功 |
+| テスト | domain 106（`legal.test.ts` にバックアップの文言の確認を追加）、server 173、media 12、transcode 30 すべて合格 |
+| 設定の確認 | `expo-modules-autolinking resolve --platform apple` に `no-backup`、Android のマニフェストに `secure_store_backup_rules`・`secure_store_data_extraction_rules` |
+
+### 未検証（成功扱いにしていないもの）
+- Swift のモジュールはこの環境でビルドしていない（Xcode が無い）。実機でバックアップから外れること（verification.md C38）。アプリの新しいビルドが要る

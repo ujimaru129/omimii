@@ -13,6 +13,7 @@ import { onSignOut, useAuth } from "./auth";
 import { highWater, type LicenseState } from "./downloads";
 import { errorMessage } from "./hooks";
 import { deviceId, useConnectivity, usePrefs } from "./prefs";
+import { ensureNoBackup } from "./no-backup";
 import { previewMode } from "./preview/mode";
 
 /**
@@ -180,6 +181,7 @@ export function PhotobookOfflineProvider({ children }: { children: ReactNode }) 
         status: "saving", progress: 0, bytes: 0, error: null, licenseExpiresAt: null, savedAt: Date.now(), syncedAt: Date.now(),
       };
       update(productId, null, entry);
+      await ensureNoBackup("photobooks");
       const d = bookDir(userId, productId);
       if (!d.exists) d.create({ intermediates: true });
       let bytes = 0;
