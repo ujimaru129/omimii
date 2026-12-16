@@ -1,0 +1,315 @@
+import { REFUND_MAX_PLAYED_RATIO, REFUND_WINDOW_DAYS } from "./refund";
+
+/**
+ * 利用規約・特定商取引法に基づく表記 (ADR-0025). The text is the draft the operator asked for
+ * (2026-12-15) and is NOT final: business facts come from the operator's settings (LEGAL_* below,
+ * never invented here), open policy choices are written as visible 【運営者確認待ち：…】 markers,
+ * and a page is only "final" once nothing is unfilled AND the operator sets LEGAL_APPROVED=true
+ * after the legal review (open-questions B34).
+ *
+ * Two variants of the same text:
+ * - "web": everything, including Web purchases, file saving and the accidental-purchase refund.
+ * - "app": what applies to in-app purchases only. The app never mentions buying on the Web
+ *   (store rules; CLAUDE.md), so Web-only clauses are left out and the articles renumbered.
+ */
+
+export type LegalVariant = "web" | "app";
+
+/** Offline playback limits as enforced by the server (issue_device_license; LICENSE_TTL_DAYS). */
+export const OFFLINE_LICENSE_DAYS = 7;
+export const OFFLINE_DEVICE_LIMIT = 5;
+
+/** Who runs the service. Set by the operator per deployment; empty = 運営者確認待ち. */
+export interface LegalOperator {
+  seller?: string;      // 販売事業者（法人名または氏名）
+  manager?: string;     // 運営統括責任者
+  address?: string;     // 所在地（個人の場合は「請求があれば遅滞なく開示します」も可。B34）
+  phone?: string;       // 電話番号（同上）
+  phoneHours?: string;  // 受付時間
+  email?: string;       // 問い合わせ用メールアドレス
+  contactUrl?: string;  // お問い合わせフォームの URL
+  court?: string;       // 第一審の専属的合意管轄裁判所（例：東京地方裁判所）
+  effectiveDate?: string; // 施行日（例：2027年1月10日）
+  approved: boolean;    // 専門家の確認を経て運営者が確定した
+}
+
+type EnvLike = Record<string, string | undefined>;
+const opt = (v: string | undefined) => (v?.trim() ? v.trim() : undefined);
+
+export function legalOperatorFromEnv(env: EnvLike): LegalOperator {
+  const op: LegalOperator = { approved: env.LEGAL_APPROVED === "true" };
+  const set = <K extends Exclude<keyof LegalOperator, "approved">>(k: K, v: string | undefined) => {
+    const x = opt(v);
+    if (x) op[k] = x;
+  };
+  set("seller", env.LEGAL_SELLER);
+  set("manager", env.LEGAL_MANAGER);
+  set("address", env.LEGAL_ADDRESS);
+  set("phone", env.LEGAL_PHONE);
+  set("phoneHours", env.LEGAL_PHONE_HOURS);
+  set("email", env.LEGAL_EMAIL);
+  set("contactUrl", env.LEGAL_CONTACT_URL);
+  set("court", env.LEGAL_COURT);
+  set("effectiveDate", env.LEGAL_EFFECTIVE_DATE);
+  return op;
+}
+
+/** Every unfilled part of the text looks like this, so pages can highlight it and tests can find it. */
+export const LEGAL_TBD_PATTERN = /【運営者確認待ち[^】]*】/g;
+const tbd = (what: string) => `【運営者確認待ち：${what}】`;
+
+export const LEGAL_DRAFT_NOTE =
+  "この内容は下書きです。運営者と専門家の確認を経て確定します。【運営者確認待ち】の箇所は運営者が記入・決定します。";
+
+// ---------------------------------------------------------------------------------------------
+// Source text
+
+interface Ctx {
+  variant: LegalVariant;
+  brand: string;
+  op: LegalOperator;
+  /** "第N条" or "第N条第M項" after the variant's renumbering. */
+  ref: (article: string, para?: string) => string;
+}
+type Txt = string | ((c: Ctx) => string);
+/** Per-variant text; `null` leaves the paragraph or item out of that variant. */
+type VTxt = Txt | { web: Txt | null; app: Txt | null };
+interface ParaSrc { id?: string; text: VTxt; items?: VTxt[] }
+interface ArticleSrc { id: string; heading: string; only?: LegalVariant; paras: ParaSrc[] }
+
+const pct = Math.round(REFUND_MAX_PLAYED_RATIO * 100);
+
+const TERMS: ArticleSrc[] = [
+  { id: "scope", heading: "適用", paras: [
+    { text: (c) => `この規約は、${c.op.seller ?? tbd("運営者名")}（以下「運営者」）が提供する${c.brand}（アプリと Web サイトを含みます。以下「本サービス」）の利用について定めます。` },
+    { text: "本サービスを利用した方は、この規約に同意したものとみなします。プライバシーポリシーと、作品ページなどで運営者が示す個別の条件も、この規約の一部です。" },
+    { text: "App Store または Google Play で購入する場合は、各ストアの利用規約も適用されます。" },
+  ] },
+  { id: "terms", heading: "用語", paras: [
+    { text: "「作品」：本サービスで販売する音声作品（ボイス・ASMR など）とデジタル写真集。" },
+    { text: "「利用者」：本サービスを利用するすべての方。「購入者」：作品を購入した利用者。" },
+    { text: {
+      web: "「ストア購入」：アプリ内で App Store または Google Play を通じて行う購入。「Web 購入」：本サービスの Web サイトで行う購入。",
+      app: "「ストア購入」：アプリ内で App Store または Google Play を通じて行う購入。",
+    } },
+    { text: { web: "「ファイルの保存」：Web サイトで作品のファイルを端末に保存できる機能（作品ごとに提供の有無が異なります）。", app: null } },
+    { text: "「購入特典」：作品の購入者に提供する壁紙・ボイス・動画など。" },
+  ] },
+  { id: "change", heading: "規約の変更", paras: [
+    { text: "運営者は、民法の定型約款の定めに従い、この規約を変更できます。" },
+    { text: `変更するときは、変更の内容と効力が生じる日を、効力が生じる日の${tbd("告知の期間。案：14 日")}前までに本サービス上で知らせます。利用者に不利な変更は、その理由も示します。` },
+  ] },
+  { id: "account", heading: "アカウント", paras: [
+    { text: "作品の購入と一部の機能には、メールアドレスでのアカウント登録が必要です。" },
+    { text: "利用者は、自分のアカウントとログインの情報を自分の責任で管理し、第三者に使わせてはいけません。" },
+    { text: "未成年の方は、親権者など法定代理人の同意を得てから利用・購入してください。" },
+  ] },
+  { id: "purchase", heading: "作品の購入", paras: [
+    { text: {
+      web: "作品の価格は、各作品ページに税込で表示します。アプリと Web で価格が異なる場合があります。",
+      app: "作品の価格は、各作品の購入画面に税込で表示します。",
+    } },
+    { text: {
+      web: "購入の契約は、次の時点で成立します。ストア購入：ストアでの支払いが完了したとき。Web 購入：決済画面で支払いが完了したとき。",
+      app: "購入の契約は、ストアでの支払いが完了したときに成立します。",
+    } },
+    { text: "作品は、支払いの確認後すぐにライブラリで再生・閲覧できるようになります。" },
+    { text: "同じ作品は 1 つのアカウントで 1 回だけ購入できます。すでに持っている作品を含むセットは、購入の前に案内します。" },
+    { text: "ストア購入の支払い・請求は、各ストアの規定に従います。" },
+  ] },
+  { id: "use", heading: "作品の利用の範囲", paras: [
+    { text: "購入者が得るのは、作品を本サービスの中で、本人が個人的に楽しむために利用する権利です。作品の著作権その他の権利は、運営者または権利者に残ります。" },
+    { text: "購入した作品の利用の権利は、他の人に譲ったり、貸したり、売ったりできません。" },
+    { text: {
+      web: (c) => `作品は、本サービスのアプリまたは Web サイトで再生・閲覧してください。ファイルの保存（${c.ref("files")}）を除き、作品のファイルを本サービスの外に取り出すことはできません。`,
+      app: "作品は、本サービスの中で再生・閲覧してください。作品のファイルを本サービスの外に取り出すことはできません。",
+    } },
+  ] },
+  { id: "offline", heading: "アプリでのオフライン再生", paras: [
+    { text: "アプリでは、購入した音声作品を端末にダウンロードして、オフラインで再生できます。" },
+    { text: `オフライン再生に使える端末は、1 つのアカウントにつき ${OFFLINE_DEVICE_LIMIT} 台までです。` },
+    { text: `オフライン再生の利用の権利は ${OFFLINE_LICENSE_DAYS} 日ごとに更新が必要です。期限までにオンラインで本サービスに接続してください。返金・配信停止・ログアウト・退会のときは、端末のダウンロードは使えなくなり、削除されます。` },
+  ] },
+  { id: "files", heading: "ファイルの保存", only: "web", paras: [
+    { text: "運営者が作品ページで「ファイルを保存できる」と示した作品に限り、購入者は Web サイトから作品のファイル（音声は AAC 形式、写真は JPEG 形式）を保存できます。提供の有無と内容は作品ごとに異なり、権利者との契約により変更・終了することがあります。" },
+    { text: "保存した写真には、購入を識別するための情報（購入コード）が含まれます。" },
+    { text: "保存したファイルは、購入者本人が個人的に楽しむ範囲でのみ利用できます。" },
+    { id: "no-refund", text: (c) => `ファイルを保存した作品は、誤って購入した場合の返金（${c.ref("refund", "accidental")}）の対象外になります。` },
+    { text: "返金・退会などで作品の利用の権利がなくなったときは、保存したファイルを速やかに削除してください。" },
+  ] },
+  { id: "photobook", heading: "デジタル写真集と購入特典", paras: [
+    { text: "デジタル写真集は、本サービスの中で表示します。写真集の写真には、購入を識別するための情報（購入コード）が含まれます。" },
+    { text: "購入特典は、作品の購入者に提供します。壁紙は端末に保存できます（購入コードが含まれます）。ボイス・動画は本サービスの中での再生に限ります。" },
+  ] },
+  { id: "withdraw-work", heading: "作品の配信停止と販売終了", paras: [
+    { text: "運営者は、権利者との契約の終了、法令や権利上の問題その他やむを得ない理由があるときは、作品または購入特典の販売・配信を停止できます。" },
+    { text: `購入済みの作品の再生・閲覧を止める場合は、できる限り事前に本サービス上で知らせます。その場合の扱いは、${tbd("購入済みの作品を止めるときの補償。案：代金の全額を返金する")}とします。` },
+  ] },
+  { id: "refund", heading: "返品・返金", paras: [
+    { text: "作品はデジタルコンテンツのため、購入後の返品・キャンセル・返金は、原則としてできません。" },
+    { text: {
+      web: (c) => `Web 購入の作品に不具合があり（再生できない、ファイルが壊れているなど）、運営者のサポートでも解決できない場合は、購入の時期にかかわらず代金を返金します。ストア購入の作品は、${c.ref("refund", "store")}によります。`,
+      app: "作品に不具合がある場合（再生できない、表示できないなど）は、お問い合わせ窓口にご連絡ください。",
+    } },
+    { id: "accidental", text: { web: "Web 購入の作品を誤って購入した場合は、次のすべてを満たすときに限り、返金します。", app: null }, items: [
+      `購入日を含めて ${REFUND_WINDOW_DAYS} 日以内（日本時間。購入日を 1 日目とし、${REFUND_WINDOW_DAYS} 日目の 23 時 59 分まで）に、お問い合わせ窓口に申し出たこと`,
+      "その購入でファイルの保存をしていないこと",
+      `作品の再生が、全体の ${pct}% 未満であること（運営者が記録している再生の位置で判断します）`,
+    ] },
+    { text: { web: (c) => `運営者は、返金の申し出が繰り返されるなど、不正な利用のおそれがあると判断した場合は、${c.ref("refund", "accidental")}の返金をお断りすることがあります。`, app: null } },
+    { id: "store", text: "ストア購入の返金は、App Store または Google Play の規定と手続きに従います。運営者は、ストア購入の返金を行うことも、ストアの判断を変えることもできません。" },
+    { text: {
+      web: "返金を受けた作品は、再生・閲覧できなくなります（オフライン再生のダウンロードと購入特典を含みます）。保存したファイルは削除してください。",
+      app: "返金を受けた作品は、再生・閲覧できなくなります（オフライン再生のダウンロードと購入特典を含みます）。",
+    } },
+    { text: { web: "Web 購入の返金は、購入に使った支払方法に対して行います。", app: null } },
+  ] },
+  { id: "prohibited", heading: "禁止事項", paras: [
+    { text: "利用者は、次のことをしてはいけません。", items: [
+      "作品・購入特典を録音・録画・複製し、または第三者に配布・送信・公開すること（SNS・動画サイト・ファイル共有を含みます）",
+      "作品を AI の学習・音声の複製・合成に使うこと",
+      "作品に含まれる購入コードその他の識別情報を消したり、改変したりすること",
+      "本サービスの保護の仕組みを回避し、または本サービスを解析・改変すること",
+      "アカウントを他人と共有し、または他人のアカウントを使うこと",
+      "返金の制度を不正に利用すること",
+      "出演者・権利者・他の利用者・運営者の権利や名誉を侵害すること",
+      "法令や公序良俗に反すること、その他運営者が不適切と判断する行為",
+    ] },
+  ] },
+  { id: "suspend", heading: "利用の停止", paras: [
+    { text: (c) => `利用者が${c.ref("prohibited")}に違反した場合その他この規約に違反した場合、運営者は事前の通知なく、アカウントの利用を停止し、または作品の再生を止めることができます。この場合、代金は返金しません。` },
+  ] },
+  { id: "leave", heading: "退会", paras: [
+    { text: { web: "利用者は、アプリまたは Web サイトからいつでも退会できます。", app: "利用者は、アプリのマイページからいつでも退会できます。" } },
+    { text: "退会すると、購入した作品・購入特典は再生・閲覧できなくなり、退会の取り消しはできません。ストア購入の代金は、退会しても返金されません（ストアの返金の手続きとは別です）。" },
+    { text: "会計のために必要な購入の記録は、個人を特定しない形で保存します。詳しくはプライバシーポリシーに定めます。" },
+  ] },
+  { id: "service", heading: "サービスの変更・中断・終了", paras: [
+    { text: "運営者は、保守・障害・その他の理由で、本サービスの全部または一部を一時的に中断できます。" },
+    { text: `運営者は、本サービスを終了する場合は、終了の${tbd("告知の期間。案：3 か月")}前までに本サービス上で知らせます。終了後の購入済み作品の扱いは、${tbd("終了時の扱い（返金・ファイルの提供など）")}とします。` },
+  ] },
+  { id: "liability", heading: "責任", paras: [
+    { text: "運営者は、本サービスと作品が利用者の特定の目的に合うこと、すべての端末で動作することを保証しません。動作環境は特定商取引法に基づく表記に示します。" },
+    { text: "運営者の故意または重大な過失による場合を除き、運営者が利用者に負う損害賠償の責任は、利用者が損害の原因となった作品に支払った代金の額を上限とします。" },
+    { text: "前項は、消費者契約法その他の法令により運営者の責任を制限できない場合には適用しません。" },
+  ] },
+  { id: "privacy", heading: "個人情報", paras: [
+    { text: "運営者は、利用者の個人情報をプライバシーポリシーに従って取り扱います。" },
+  ] },
+  { id: "notice", heading: "連絡", paras: [
+    { text: "運営者から利用者への連絡は、本サービス上での表示または登録されたメールアドレスへの送信で行います。利用者から運営者への連絡は、お問い合わせ窓口で受け付けます。" },
+  ] },
+  { id: "law", heading: "準拠法・裁判管轄", paras: [
+    { text: (c) => `この規約は日本法に従って解釈します。本サービスに関する紛争は、${c.op.court ?? tbd("運営者の所在地を管轄する地方裁判所")}を第一審の専属的合意管轄裁判所とします。` },
+  ] },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Rendering
+
+export interface LegalParagraph { no: number | null; text: string; items: string[] }
+export interface LegalArticle { no: number; heading: string; paras: LegalParagraph[] }
+export interface RenderedTerms { title: string; articles: LegalArticle[]; supplement: string; unfilled: string[] }
+export interface LegalRow { label: string; value: string }
+export interface RenderedTokushoho { title: string; rows: LegalRow[]; unfilled: string[] }
+
+const pick = (t: VTxt, v: LegalVariant): Txt | null =>
+  typeof t === "object" && t !== null && "web" in t ? t[v] : (t as Txt);
+const run = (t: Txt, c: Ctx) => (typeof t === "function" ? t(c) : t);
+
+function unfilledIn(texts: string[]): string[] {
+  const found = texts.flatMap((t) => t.match(LEGAL_TBD_PATTERN) ?? []);
+  return [...new Set(found)];
+}
+
+export function renderTerms(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
+  // Pass 1: what this variant keeps, and the numbers it ends up with.
+  const kept = TERMS.filter((a) => !a.only || a.only === variant).map((a) => ({
+    a,
+    paras: a.paras.filter((p) => pick(p.text, variant) !== null),
+  }));
+  const numbers = new Map<string, { no: number; paras: Map<string, number> }>();
+  kept.forEach(({ a, paras }, i) => {
+    const pm = new Map<string, number>();
+    paras.forEach((p, j) => { if (p.id) pm.set(p.id, j + 1); });
+    numbers.set(a.id, { no: i + 1, paras: pm });
+  });
+  const ref = (article: string, para?: string) => {
+    const n = numbers.get(article);
+    if (!n) throw new Error(`legal: ${variant} refers to article "${article}", which it leaves out`);
+    if (!para) return `第${n.no}条`;
+    const p = n.paras.get(para);
+    if (!p) throw new Error(`legal: ${variant} refers to paragraph "${article}/${para}", which it leaves out`);
+    return `第${n.no}条第${p}項`;
+  };
+  const c: Ctx = { variant, brand, op, ref };
+
+  // Pass 2: the text.
+  const articles = kept.map(({ a, paras }, i): LegalArticle => ({
+    no: i + 1,
+    heading: a.heading,
+    paras: paras.map((p, j) => ({
+      no: paras.length > 1 ? j + 1 : null,
+      text: run(pick(p.text, variant) as Txt, c),
+      items: (p.items ?? []).map((it) => pick(it, variant)).filter((t): t is Txt => t !== null).map((t) => run(t, c)),
+    })),
+  }));
+  const supplement = `附則：この規約は、${op.effectiveDate ?? tbd("施行日")}から施行します。`;
+  const all = [supplement, ...articles.flatMap((a) => a.paras.flatMap((p) => [p.text, ...p.items]))];
+  return { title: `${brand} 利用規約`, articles, supplement, unfilled: unfilledIn(all) };
+}
+
+export function renderTokushoho(variant: LegalVariant, op: LegalOperator): RenderedTokushoho {
+  const phone = op.phone ? (op.phoneHours ? `${op.phone}（受付時間：${op.phoneHours}）` : op.phone) : tbd("電話番号と受付時間");
+  const mail = op.email
+    ? (op.contactUrl ? `${op.email}（お問い合わせフォーム：${op.contactUrl}）` : op.email)
+    : tbd("問い合わせ用メールアドレス");
+  const appOs = tbd("アプリの対応 OS。案：iOS 17 以上・Android 10 以上。公開前の実機の確認で決める");
+  const web = variant === "web";
+  const rows: LegalRow[] = [
+    { label: "販売事業者", value: op.seller ?? tbd("法人名または氏名") },
+    { label: "運営統括責任者", value: op.manager ?? tbd("氏名") },
+    { label: "所在地", value: op.address ?? tbd("住所") },
+    { label: "電話番号", value: phone },
+    { label: "メールアドレス", value: mail },
+    { label: "販売価格", value: web ? "各作品ページに税込で表示します。アプリと Web で異なる場合があります。" : "各作品の購入画面に税込で表示します。" },
+    { label: "商品代金以外の必要料金", value: "インターネット接続の通信料はお客様のご負担です。" },
+    { label: "支払方法", value: web ? "Web：クレジットカード等（決済画面で選べるもの）。アプリ：App Store または Google Play の決済。" : "App Store または Google Play の決済。" },
+    { label: "支払時期", value: web ? "Web：決済画面で支払いを完了した時点。アプリ：各ストアの規定によります。" : "各ストアの規定によります。" },
+    { label: "提供時期", value: "支払いの確認後すぐに、ライブラリで再生・閲覧できます。" },
+    { label: "販売数量", value: "同じ作品は 1 つのアカウントにつき 1 点です。" },
+    {
+      label: "返品・キャンセル",
+      value: web
+        ? `デジタルコンテンツのため、購入後の返品・キャンセルは原則できません。ただし、(1) Web で購入した作品に不具合があり、サポートでも解決できない場合は返金します。(2) Web で購入した作品を誤って購入した場合で、購入日を含めて ${REFUND_WINDOW_DAYS} 日以内に申し出があり、その作品のファイルを保存しておらず、再生が全体の ${pct}% 未満のときは返金します。アプリで購入した作品は、App Store または Google Play の規定によります。返金した作品は再生・閲覧できなくなります。`
+        : "デジタルコンテンツの性質上、原則としてできません。返金は App Store または Google Play の規定によります。作品の不具合はお問い合わせください。返金を受けた作品は再生・閲覧できなくなります。",
+    },
+    { label: "動作環境", value: web ? `アプリ：${appOs}。Web：最新版の Chrome、Safari、Edge、Firefox。` : `${appOs}。` },
+    {
+      label: "特別な販売条件",
+      value: web
+        ? `ファイルの保存は、作品ページに「保存できる」と表示した作品だけです。オフライン再生はアプリで ${OFFLINE_DEVICE_LIMIT} 台まで、${OFFLINE_LICENSE_DAYS} 日ごとにオンラインでの更新が必要です。`
+        : `オフライン再生は ${OFFLINE_DEVICE_LIMIT} 台まで、${OFFLINE_LICENSE_DAYS} 日ごとにオンラインでの更新が必要です。`,
+    },
+  ];
+  return { title: "特定商取引法に基づく表記", rows, unfilled: unfilledIn(rows.map((r) => r.value)) };
+}
+
+/** Final only when nothing is left to fill AND the operator approved the reviewed text. */
+export function legalIsFinal(rendered: { unfilled: string[] }, op: LegalOperator): boolean {
+  return op.approved && rendered.unfilled.length === 0;
+}
+
+/** Splits text into plain parts and 運営者確認待ち markers, for highlighting. */
+export function splitLegalText(text: string): { text: string; tbd: boolean }[] {
+  const out: { text: string; tbd: boolean }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(LEGAL_TBD_PATTERN)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push({ text: text.slice(last, at), tbd: false });
+    out.push({ text: m[0], tbd: true });
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), tbd: false });
+  return out;
+}

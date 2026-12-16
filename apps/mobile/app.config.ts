@@ -82,6 +82,13 @@ const config: ExpoConfig = {
     brandName: brand,
     brandNameKana: process.env.BRAND_NAME_KANA ?? "オミミィ",
     tagline: process.env.BRAND_TAGLINE ?? "好きな声と、好きな時間を。",
+    // 利用規約・特商法の事業者の情報 (ADR-0025). Public facts, not secrets; unset = 運営者確認待ち.
+    legal: Object.fromEntries(
+      ["LEGAL_SELLER", "LEGAL_MANAGER", "LEGAL_ADDRESS", "LEGAL_PHONE", "LEGAL_PHONE_HOURS", "LEGAL_EMAIL",
+        "LEGAL_CONTACT_URL", "LEGAL_COURT", "LEGAL_EFFECTIVE_DATE", "LEGAL_APPROVED"]
+        .filter((k) => process.env[k]?.trim())
+        .map((k) => [k, process.env[k]?.trim()]),
+    ),
   },
 };
 

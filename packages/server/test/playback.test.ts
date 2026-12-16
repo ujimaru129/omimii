@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OFFLINE_DEVICE_LIMIT } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import { adminApi, createFileStore, getLibrary, getProduct, listCatalog, mediaLicense, mediaTicket } from "../src/index";
 import { db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
@@ -147,8 +148,9 @@ describe("machine-readable error reasons for the apps", () => {
     expect((await stale.json()).error).toMatchObject({ code: "conflict", reason: "stale_asset" });
     expect((await (await ticket(buyer, track)).json()).assetVersion).toBe(2);
 
-    for (let i = 1; i <= 4; i++) expect((await license(buyer, track, `device-reason-${i}`, 2)).status).toBe(200);
-    const sixth = await license(buyer, track, "device-reason-5", 2);
+    // the terms promise OFFLINE_DEVICE_LIMIT devices (legal.ts); the DB enforces the same number
+    for (let i = 1; i < OFFLINE_DEVICE_LIMIT; i++) expect((await license(buyer, track, `device-reason-${i}`, 2)).status).toBe(200);
+    const sixth = await license(buyer, track, `device-reason-${OFFLINE_DEVICE_LIMIT}`, 2);
     expect(sixth.status).toBe(409);
     expect((await sixth.json()).error).toMatchObject({ code: "conflict", reason: "device_limit" });
     // errors without a reason keep the old shape

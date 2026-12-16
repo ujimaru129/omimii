@@ -8,7 +8,11 @@
 - [ ] J-PlatPat で称呼検索（オミミ／ミミ類似、9類・41類）→ 出願要否を判断
 - [ ] ドメイン取得（omimii.com / omimii.jp、打ち間違い対策で omimi 系も検討）と SNS ハンドル確保
 - [ ] 国内 App Store / Google Play で同名・類似名の確認
-- [ ] 運営法人名・特商法表示・プライバシーポリシー・利用規約の起案
+- [ ] 運営法人名・特商法表示・プライバシーポリシー・利用規約の起案 → 利用規約と特商法の表記は下書きを画面に掲載済み（ADR-0025）。残りは次の 3 つ
+  - [ ] 事業者の情報を設定：`LEGAL_SELLER` `LEGAL_MANAGER` `LEGAL_ADDRESS` `LEGAL_PHONE` `LEGAL_PHONE_HOURS` `LEGAL_EMAIL` `LEGAL_CONTACT_URL` `LEGAL_COURT` `LEGAL_EFFECTIVE_DATE`（Web のサーバーとアプリのビルドの両方。`.env.example`）
+  - [ ] 未決の決まり（規約の変更の告知期間、購入済みの作品を止めるときの補償、サービス終了の告知期間と終了時の扱い、アプリの対応 OS）を決めて開発側に伝える（`packages/domain/src/legal.ts` の【運営者確認待ち】）
+  - [ ] 専門家の確認（open-questions B34）を受けたら `LEGAL_APPROVED=true`。空欄が残っている間は true でも「下書き」と表示し、検索エンジンにも載せない
+  - [ ] プライバシーポリシーの本文（まだ項目だけ）
 - [ ] 出演者契約ひな形：販売/配信/宣伝許諾期間、取り下げ時の既購入者提供（`continuing_access`）、写真・音声許諾、**AI 学習・音声複製の禁止**、成人確認方法
 - [ ] 退会時の法定保存年限（会計帳簿）を確認 → ADR-0008 を確定
 

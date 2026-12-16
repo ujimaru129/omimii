@@ -1,5 +1,5 @@
 import "server-only";
-import { base64Decode, billingEnvironmentFor, featureFlagsFromEnv, parseAppEnv } from "@mimii/domain";
+import { base64Decode, billingEnvironmentFor, featureFlagsFromEnv, OFFLINE_LICENSE_DAYS, parseAppEnv } from "@mimii/domain";
 import {
   type AdminDeps,
   type ApiDeps,
@@ -96,7 +96,7 @@ export function deps(): ApiDeps {
     mediaTicketSecret: base64Decode(required("MEDIA_TICKET_SECRET")),
     mediaTicketTtlSeconds: Number(process.env.MEDIA_TICKET_TTL_SECONDS ?? 300),
     licenseSigningKey: base64Decode(required("LICENSE_SIGNING_KEY")),
-    licenseTtlDays: Number(process.env.LICENSE_TTL_DAYS ?? 7),
+    licenseTtlDays: Number(process.env.LICENSE_TTL_DAYS ?? OFFLINE_LICENSE_DAYS),
     revenueCatWebhookAuth: required("REVENUECAT_WEBHOOK_AUTH"),
     webBaseUrl: required("WEB_BASE_URL"),
     processInline: true,

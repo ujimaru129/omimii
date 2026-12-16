@@ -1,32 +1,121 @@
-import { brandFromEnv, LEGAL_DOCS, LEGAL_PENDING_NOTE, type LegalDocId } from "@mimii/domain";
+import {
+  brandFromEnv, LEGAL_DRAFT_NOTE, LEGAL_OUTLINES, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv,
+  renderTerms, renderTokushoho, splitLegalText, type LegalDocId,
+} from "@mimii/domain";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 type Props = { params: Promise<{ doc: string }> };
 const brand = brandFromEnv(process.env);
-const docOf = (id: string) => (Object.hasOwn(LEGAL_DOCS, id) ? LEGAL_DOCS[id as LegalDocId] : null);
+const isDoc = (id: string): id is LegalDocId => Object.hasOwn(LEGAL_TITLES, id);
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const d = docOf((await params).doc);
-  // Not indexed until the operator's final text is in place.
-  return { title: d?.title ?? "ページが見つかりません", robots: { index: false } };
+/** Terms and 特商法 are full texts (legal.ts, ADR-0025); final only once filled in and approved. */
+function finalOf(doc: LegalDocId): boolean {
+  const op = legalOperatorFromEnv(process.env);
+  if (doc === "terms") return legalIsFinal(renderTerms("web", brand.name, op), op);
+  if (doc === "tokushoho") return legalIsFinal(renderTokushoho("web", op), op);
+  return false;
 }
 
-/** Legal pages: outline only until the operator's texts are approved (never invented content). */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const doc = (await params).doc;
+  if (!isDoc(doc)) return { title: "ページが見つかりません", robots: { index: false } };
+  // Drafts are not indexed; a page is indexed once the operator's approved text is complete.
+  return { title: LEGAL_TITLES[doc], robots: { index: finalOf(doc) } };
+}
+
+/** Text with 運営者確認待ち markers highlighted. */
+function Marked({ text }: { text: string }) {
+  return <>{splitLegalText(text).map((p, i) => (p.tbd ? <mark key={i} className="tbd">{p.text}</mark> : p.text))}</>;
+}
+
 export default async function LegalPage({ params }: Props) {
-  const d = docOf((await params).doc);
-  if (!d) notFound();
+  const doc = (await params).doc;
+  if (!isDoc(doc)) notFound();
+  const op = legalOperatorFromEnv(process.env);
+
+  if (doc === "terms") {
+    const t = renderTerms("web", brand.name, op);
+    return (
+      <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
+        <p className="eyebrow sub">{brand.name}</p>
+        <h1 style={{ fontSize: 36 }}>{LEGAL_TITLES.terms}</h1>
+        {legalIsFinal(t, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
+        <section className="panel">
+          {t.articles.map((a) => {
+            const single = a.paras.length === 1 && a.paras[0]?.no === null ? a.paras[0] : undefined;
+            return (
+            <article key={a.no} aria-labelledby={`art-${a.no}`}>
+              <h2 id={`art-${a.no}`}>{`第${a.no}条（${a.heading}）`}</h2>
+              {single ? (
+                <Para text={single.text} items={single.items} />
+              ) : (
+                <ol className="paras">
+                  {a.paras.map((p) => <li key={p.no}><Para text={p.text} items={p.items} /></li>)}
+                </ol>
+              )}
+            </article>
+            );
+          })}
+          <p><Marked text={t.supplement} /></p>
+        </section>
+      </main>
+    );
+  }
+
+  if (doc === "tokushoho") {
+    const k = renderTokushoho("web", op);
+    return (
+      <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
+        <p className="eyebrow sub">{brand.name}</p>
+        <h1 style={{ fontSize: 36 }}>{k.title}</h1>
+        {legalIsFinal(k, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
+        <section className="panel">
+          <dl className="legal-rows">
+            {k.rows.map((r) => (
+              <div key={r.label}>
+                <dt>{r.label}</dt>
+                <dd><Marked text={r.value} /></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </main>
+    );
+  }
+
+  const outline = LEGAL_OUTLINES[doc];
   return (
     <main className="wrap" style={{ maxWidth: 760, paddingTop: 40 }}>
       <p className="eyebrow sub">{brand.name}</p>
-      <h1 style={{ fontSize: 36 }}>{d.title}</h1>
+      <h1 style={{ fontSize: 36 }}>{LEGAL_TITLES[doc]}</h1>
       <p className="note warn">{LEGAL_PENDING_NOTE}</p>
-      {d.sections.map((s) => (
+      {doc === "contact" ? (
+        <section className="panel">
+          <h2>窓口</h2>
+          <p>
+            {op.email ? `メール：${op.email}` : <mark className="tbd">【運営者確認待ち：問い合わせ用メールアドレス】</mark>}
+            {op.contactUrl?.startsWith("https://") ? <><br />お問い合わせフォーム：<a href={op.contactUrl} style={{ textDecoration: "underline" }}>{op.contactUrl}</a></> : null}
+          </p>
+        </section>
+      ) : null}
+      {outline.sections.map((s) => (
         <section key={s.heading} className="panel">
           <h2>{s.heading}</h2>
           <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{s.items.map((i) => <li key={i}>{i}</li>)}</ul>
         </section>
       ))}
     </main>
+  );
+}
+
+function Para({ text, items }: { text: string; items: string[] }) {
+  return (
+    <>
+      <Marked text={text} />
+      {items.length ? (
+        <ol className="items">{items.map((i) => <li key={i}><Marked text={i} /></li>)}</ol>
+      ) : null}
+    </>
   );
 }
