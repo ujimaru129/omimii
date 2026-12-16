@@ -13,7 +13,7 @@ import { usePhotobookOffline } from "../../src/photobook-offline";
 import { usePhotobooks } from "../../src/photobooks";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
-import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Button, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -285,7 +285,7 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
         style={{ width: theme.minTap, height: theme.minTap, alignItems: "center", justifyContent: "center" }}
       >
         <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: theme.accent, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: theme.accent, fontSize: 9 }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
+          <Text style={{ color: theme.accent, fontFamily: FONT_JP, fontSize: 9 }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
         </View>
       </Pressable>
     );

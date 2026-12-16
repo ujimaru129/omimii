@@ -154,6 +154,12 @@ describe("photobook-only products (ADR-0020)", () => {
     expect(itemLengthLabel({ kind: "premium", durationMs: 600_000, photoCount: 24 })).toBe("10分");
     expect(itemLengthLabel({ kind: "short", durationMs: 600_000 })).toBe("10分");
   });
+
+  it("every kind has both a Japanese and an English label (ADR-0030)", async () => {
+    const { KIND_LABEL, KIND_LABEL_EN } = await import("../src/format");
+    expect(Object.keys(KIND_LABEL_EN).sort()).toEqual(Object.keys(KIND_LABEL).sort());
+    for (const v of Object.values(KIND_LABEL_EN)) expect(v).toMatch(/^[A-Z +]+$/);
+  });
 });
 
 describe("jacketTone (typographic placeholder jackets)", () => {

@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { setAccessToken } from "../src/api";
 import { config } from "../src/config";
-import { theme } from "../src/theme";
+import { FONT_JP, theme } from "../src/theme";
 import { useBillingPoc } from "../src/useBillingPoc";
 import { usePocPlayer } from "../src/usePocPlayer";
 
@@ -108,11 +108,11 @@ function Btn({ label, onPress }: { label: string; onPress: () => unknown }) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.bg },
   card: { backgroundColor: theme.card, borderRadius: theme.radius, padding: 16, gap: 8 },
-  h2: { color: theme.text, fontSize: 20 },
-  body: { color: theme.text, fontSize: 16 },
-  sub: { color: theme.sub, fontSize: 13 },
-  log: { color: theme.sub, fontSize: 12, fontVariant: ["tabular-nums"] },
-  input: { minHeight: theme.minTap, borderRadius: 8, borderWidth: 1, borderColor: theme.sub, color: theme.text, paddingHorizontal: 12, fontSize: 16 },
+  h2: { color: theme.text, fontFamily: FONT_JP, fontSize: 20 },
+  body: { color: theme.text, fontFamily: FONT_JP, fontSize: 16 },
+  sub: { color: theme.sub, fontFamily: FONT_JP, fontSize: 13 },
+  log: { color: theme.sub, fontFamily: FONT_JP, fontSize: 12, fontVariant: ["tabular-nums"] },
+  input: { minHeight: theme.minTap, borderRadius: 8, borderWidth: 1, borderColor: theme.sub, color: theme.text, paddingHorizontal: 12, fontFamily: FONT_JP, fontSize: 16 },
   btn: { minHeight: theme.minTap, minWidth: theme.minTap, paddingHorizontal: 16, justifyContent: "center", borderRadius: 24, backgroundColor: theme.accent },
-  btnText: { color: theme.bg, fontSize: 16 },
+  btnText: { color: theme.bg, fontFamily: FONT_JP, fontSize: 16 },
 });

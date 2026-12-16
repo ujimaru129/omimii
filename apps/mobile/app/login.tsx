@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput,
 import { authConfigured, sendCode, verifyCode } from "../src/auth";
 import { Banner } from "../src/components";
 import { previewMode } from "../src/preview/mode";
-import { theme } from "../src/theme";
+import { FONT_JP, theme } from "../src/theme";
 import { Body, Button, H1, s, Sub } from "../src/ui";
 
 /**
@@ -118,7 +118,7 @@ export default function Login() {
             <Button label="メールアドレスを変更" kind="secondary" onPress={() => { setStep("email"); setCode(""); setError(null); }} />
           </>
         )}
-        {error ? <Text style={{ color: theme.error, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
+        {error ? <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
         <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします。</Sub>
         <View style={{ flexDirection: "row", gap: theme.space(2) }}>
           <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>利用規約</Text></Pressable>

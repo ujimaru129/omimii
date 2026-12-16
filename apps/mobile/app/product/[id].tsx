@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BONUS_KIND_LABEL, bonusSummary, formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import { BONUS_KIND_LABEL, bonusSummary, formatDuration, isPhotobookKind, jacketTone, KIND_LABEL, KIND_LABEL_EN, type ProductDetail } from "@mimii/domain";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { Image } from "expo-image";
@@ -10,15 +12,17 @@ import { track } from "../../src/analytics";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { ChapterList } from "../../src/chapters";
-import { Banner, Icon, IconButton } from "../../src/components";
+import { Banner, IconButton } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
-import { theme } from "../../src/theme";
-import { Artwork, Body, Button, Eyebrow, s, StateView, Sub } from "../../src/ui";
+import { KenBurns } from "../../src/motion";
+import { FONT_JP, theme } from "../../src/theme";
+import { Artwork, BeamButton, Body, Button, EnLabel, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
 /**
- * P01 商品詳細 (B 誌面): jacket, kind, title, cast, free preview, tags, description, track list, fixed CTA
- * on a paper bar with a hairline (no washes or gradients).
+ * P01 商品詳細 (D: C 誌面, ADR-0030): a large photo with the kind (English), title and cast / length set on
+ * it, cast link, tags, description, photobook / bonuses, numbered track list; a frosted bottom bar holds
+ * the primary action (ink pill, lime arrow) and the free preview (running-light edge).
  * - The preview is the independent short file from the public bucket; full audio is never used here.
  * - App prices come from the store SDK on B01, never from our API.
  */
@@ -87,56 +91,43 @@ export default function ProductScreen() {
     router.push("/player");
   };
 
-  const art = Math.min(width - theme.space(14), 278);
+  const inner = Math.min(width, 600) - theme.space(5);
+  const heroH = Math.round(inner * 0.86);
+  const tone = jacketTone(p.title);
+  const photo = Boolean(p.artworkUrl);
+  const onPhoto = photo ? theme.onAccent : tone.fg;
+  const onPhotoSub = photo ? "rgba(248,246,239,0.86)" : tone.sub;
   const lengthText = photosOnly ? `写真${p.photobook?.photoCount ?? 0}枚` : formatDuration(p.durationMs);
-  // One quiet line above the title: kind · photos · tracks · total length.
-  const eyebrow = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真${p.photobook.photoCount}枚` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" · ");
+  // One quiet line on the photo: kind (English) · photos · tracks · total length.
+  const eyebrowEn = [KIND_LABEL_EN[p.kind], p.photobook && !photosOnly ? `${p.photobook.photoCount} PHOTOS` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length} TRACKS` : ""].filter(Boolean).join(" · ");
+  const facts = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真${p.photobook.photoCount}枚` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" · ");
   const headerTop = insets.top + 52;
+  const showPreview = Boolean(p.previewUrl) && !allOwned;
 
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ title: "" }} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 150 + insets.bottom }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: (showPreview ? 230 : 160) + insets.bottom }}>
         <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2.5), gap: theme.space(2) }}>
-          <View style={{ alignItems: "center" }}>
-            <Artwork uri={p.artworkUrl} size={art} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} caption={p.cast.name} meta={lengthText} />
+          <View style={{ height: heroH, borderRadius: theme.radiusPhoto, overflow: "hidden", backgroundColor: photo ? theme.elevated : tone.bg }}>
+            {p.artworkUrl ? <KenBurns uri={p.artworkUrl} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} /> : null}
+            {photo ? <LinearGradient colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.7)"]} locations={[0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+            <View style={{ position: "absolute", left: 18, right: 18, bottom: 16, gap: 4 }}>
+              <EnLabel color={onPhotoSub} size={10.5}>{eyebrowEn}</EnLabel>
+              <Text style={[s.display, { color: onPhoto }]} accessibilityRole="header" numberOfLines={3}>{p.title}</Text>
+              <Text style={{ fontFamily: FONT_JP, fontSize: 13, color: onPhotoSub }} accessibilityLabel={facts}>{facts}</Text>
+            </View>
           </View>
-          <View style={{ gap: 6, marginTop: theme.space(0.5) }}>
-            <Eyebrow>{eyebrow}</Eyebrow>
-            <Text style={s.display} accessibilityRole="header">{p.title}</Text>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`出演：${p.cast.name}`}
-              onPress={() => router.push(`/cast/${p.cast.slug}`)}
-              style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(1), alignSelf: "flex-start" }}
-            >
-              <Artwork uri={null} size={26} label="" seed={p.cast.name} round />
-              <Text style={s.body}>{p.cast.name}</Text>
-            </Pressable>
-          </View>
-
-          {(p.previewUrl && !allOwned) || (allOwned && !photosOnly) ? <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
-            {p.previewUrl && !allOwned ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={status.playing ? "試聴を停止" : "無料で試聴（約1分）"}
-                onPress={togglePreview}
-                style={({ pressed }) => ({ flex: 1, minHeight: theme.minTap, flexDirection: "row", alignItems: "center", gap: theme.space(1.25), paddingHorizontal: theme.space(1.75), borderRadius: theme.radius, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.75 : 1 })}
-              >
-                <Icon name={status.playing ? "pause" : "play"} size={16} color={theme.text} />
-                <Text style={s.body}>{status.playing ? "試聴中" : "試聴する"}</Text>
-                <Text style={[s.sub, { marginLeft: "auto" }]}>{status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "約1分"}</Text>
-              </Pressable>
-            ) : allOwned && !photosOnly ? (
-              <>
-                <IconButton icon="play" label="再生する" onPress={() => play()} primary size={56} iconSize={26} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.body}>購入済み</Text>
-                  <Sub>ライブラリからいつでも聴けます</Sub>
-                </View>
-              </>
-            ) : null}
-          </View> : null}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`出演：${p.cast.name}`}
+            onPress={() => router.push(`/cast/${p.cast.slug}`)}
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(1), alignSelf: "flex-start" }}
+          >
+            <Artwork uri={null} size={28} label="" seed={p.cast.name} round />
+            <Text style={s.body}>{p.cast.name}</Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
+          </Pressable>
 
           {tags.length ? (
             <Text style={s.sub} accessibilityLabel={`タグ：${tags.join("、")}`}>{tags.map((t) => `#${t}`).join("　")}</Text>
@@ -176,7 +167,10 @@ export default function ProductScreen() {
           ) : null}
 
           {photosOnly ? null : <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: theme.space(1.5) }}>
-            <Text style={[s.eyebrow, { marginBottom: 4 }]} accessibilityRole="header">{premium ? "収録音声" : "収録内容"}</Text>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginBottom: 4 }}>
+              <Text style={[s.h2, { fontSize: 17 }]} accessibilityRole="header">{premium ? "収録音声" : "収録内容"}</Text>
+              <EnLabel>TRACKS</EnLabel>
+            </View>
             {p.tracks.map((t) => {
               const mine = owned.has(t.id);
               return (
@@ -211,19 +205,33 @@ export default function ProductScreen() {
         </View>
       </ScrollView>
 
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: theme.bg, borderTopWidth: 1, borderTopColor: theme.border, paddingHorizontal: theme.space(2.5), paddingTop: theme.space(1.5), paddingBottom: theme.space(1.5) + insets.bottom, gap: theme.space(1) }}>
-        {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本は単品で購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
-        {allOwned && photosOnly ? (
-          <Button label="写真集を見る" kind="primary" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} />
-        ) : allOwned ? (
-          <Button label="再生する" kind="primary" onPress={() => play()} />
-        ) : !p.purchasable ? (
-          <Button label="現在販売していません" disabled onPress={() => undefined} />
-        ) : !signedIn ? (
-          <Button label="ログインして購入" onPress={() => router.push("/login")} accessibilityHint="購入にはログインが必要です" />
-        ) : (
-          <Button label="購入へ進む" onPress={() => router.push(`/purchase/${p.id}`)} accessibilityHint="価格を確認してから購入します" />
-        )}
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTopWidth: 1, borderTopColor: theme.border, overflow: "hidden" }}>
+        <BlurView intensity={40} tint="light" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(248,246,239,0.8)" }} />
+        <View style={{ paddingHorizontal: theme.space(2.5), paddingTop: theme.space(1.5), paddingBottom: theme.space(1.5) + insets.bottom, gap: theme.space(1.25) }}>
+          {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本は単品で購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
+          {allOwned && photosOnly ? (
+            <PrimaryCta label="写真集を見る" en="OPEN" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} />
+          ) : allOwned ? (
+            <PrimaryCta label="再生する" en="PLAY" sub="購入済み · ライブラリからいつでも聴けます" icon="play" onPress={() => play()} />
+          ) : !p.purchasable ? (
+            <PrimaryCta label="現在販売していません" disabled onPress={() => undefined} />
+          ) : !signedIn ? (
+            <PrimaryCta label="ログインして購入" en="SIGN IN" onPress={() => router.push("/login")} accessibilityHint="購入にはログインが必要です" />
+          ) : (
+            <PrimaryCta label="購入へ進む" en="PURCHASE" sub="買い切り · 価格は次の画面で確認できます" onPress={() => router.push(`/purchase/${p.id}`)} accessibilityHint="価格を確認してから購入します" />
+          )}
+          {showPreview ? (
+            <BeamButton
+              label={status.playing ? "試聴中" : "試聴する"}
+              en="PREVIEW"
+              detail={status.playing && status.duration ? `残り${Math.max(0, Math.ceil(status.duration - status.currentTime))}秒` : "約1分"}
+              icon={status.playing ? "pause" : "play"}
+              onPress={togglePreview}
+              accessibilityLabel={status.playing ? "試聴を停止" : "無料で試聴（約1分）"}
+            />
+          ) : null}
+        </View>
       </View>
     </View>
   );

@@ -9,7 +9,7 @@ import { useDownloads } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { usePrefs } from "../../src/prefs";
-import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Button, s, Sub } from "../../src/ui";
 
 /**
@@ -58,12 +58,12 @@ export default function Me() {
       <TabHeader title="マイページ" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
         <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: signedIn ? theme.accent : theme.elevated, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants">
-          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontSize: 26 }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
+          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontFamily: FONT_JP, fontSize: 26 }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           {!ready ? <Sub>確認中…</Sub> : signedIn ? (
             <>
-              <Text style={[s.body, { fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
+              <Text style={[s.body, { fontFamily: FONT_JP, fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
               <Sub>ログイン中</Sub>
             </>
           ) : (
@@ -142,7 +142,7 @@ export default function Me() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[s.h2, { fontSize: 18, marginBottom: 4 }]} accessibilityRole="header">{title}</Text>
+      <Text style={[s.h2, { fontFamily: FONT_JP, fontSize: 18, marginBottom: 4 }]} accessibilityRole="header">{title}</Text>
       {children}
     </View>
   );

@@ -6,7 +6,7 @@ import { Banner, Icon } from "../../src/components";
 import { usePhotobookOffline } from "../../src/photobook-offline";
 import { usePhotobooks } from "../../src/photobooks";
 import { useConnectivity } from "../../src/prefs";
-import { theme } from "../../src/theme";
+import { FONT_JP, theme } from "../../src/theme";
 import { Artwork, s, StateView, Sub } from "../../src/ui";
 
 type Row = { productId: string; title: string; castName: string; photoCount: number; coverUrl: string | null; saved: boolean };
@@ -59,7 +59,7 @@ export default function Photobooks() {
               {item.saved ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="checkmark-circle" size={14} color={theme.accent} />
-                  <Text style={[s.sub, { fontSize: 12 }]}>保存済み</Text>
+                  <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 12 }]}>保存済み</Text>
                 </View>
               ) : null}
             </View>

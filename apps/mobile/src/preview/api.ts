@@ -88,7 +88,7 @@ function libraryItem(id: string): LibraryItem {
   if (!t || !c) throw new Error("bad fixture");
   const pr = previewState.progress.get(id);
   return {
-    trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: null,
+    trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: t.art ?? null,
     assetVersion: g?.active ? 1 : null, positionMs: pr?.positionMs ?? null, chapters: t.chapters ?? null, grant: g?.active ? "active" : "revoked",
     purchasedAt: new Date(g?.purchasedAt ?? 0).toISOString(), lastPlayedAt: pr ? new Date(pr.at).toISOString() : null,
   };

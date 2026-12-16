@@ -7,7 +7,7 @@ import { useAuth } from "../../src/auth";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { TabHeader } from "../../src/components";
-import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -96,7 +96,7 @@ export default function Follows() {
               thumbColor={item.notify ? theme.onAccent : theme.sub}
               {...({ activeThumbColor: theme.onAccent } as object)}
             />
-            <Text style={{ color: theme.muted, fontSize: theme.font.tiny }}>お知らせ</Text>
+            <Text style={{ color: theme.muted, fontFamily: FONT_JP, fontSize: theme.font.tiny }}>お知らせ</Text>
           </View>
         </View>
       )}

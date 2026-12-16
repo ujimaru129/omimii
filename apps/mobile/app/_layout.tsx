@@ -1,7 +1,10 @@
+import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { Text, View } from "react-native";
+import JOST from "../assets/fonts/Jost-400.ttf";
+import NOTO_SANS_JP from "../assets/fonts/NotoSansJP-400.ttf";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
 import { BonusOfflineProvider } from "../src/bonus-offline";
@@ -13,7 +16,7 @@ import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
 import { PrefsProvider } from "../src/prefs";
 import { previewMode } from "../src/preview/mode";
-import { theme } from "../src/theme";
+import { FONT_JP, FONT_LATIN, theme } from "../src/theme";
 
 // Preview on web only: lets the screenshot script navigate without a reload (state is in memory).
 if (previewMode && typeof window !== "undefined") (window as unknown as { __previewRouter?: typeof router }).__previewRouter = router;
@@ -23,7 +26,7 @@ function PreviewBanner() {
   if (!previewMode) return null;
   return (
     <View style={{ backgroundColor: "#4A3B12", paddingTop: insets.top, paddingBottom: 2 }} accessibilityRole="alert">
-      <Text style={{ color: "#FFE7A8", fontSize: 11, textAlign: "center" }}>プレビューモード（サンプルデータ・決済なし）</Text>
+      <Text style={{ color: "#FFE7A8", fontFamily: FONT_JP, fontSize: 11, textAlign: "center" }}>プレビューモード（サンプルデータ・決済なし）</Text>
     </View>
   );
 }
@@ -35,8 +38,15 @@ function NotificationRuntime() {
 }
 
 export default function RootLayout() {
+  // Bundled faces (OFL): Noto Sans JP for text, Jost for short English labels. On a load error the
+  // app still opens with the system font rather than a blank screen.
+  const [fontsReady, fontError] = useFonts({
+    [FONT_JP]: NOTO_SANS_JP,
+    [FONT_LATIN]: JOST,
+  });
   // Offline folders made by earlier builds are excluded from device backups too (ADR-0028).
   useEffect(() => { if (!previewMode) void ensureNoBackupAll(); }, []);
+  if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
   return (
     <SafeAreaProvider>
       <AuthProvider>

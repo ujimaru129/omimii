@@ -6,7 +6,7 @@ import { sendCode, signOut, useAuth, verifyCode } from "../../src/auth";
 import { Banner, SwitchRow } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { previewMode } from "../../src/preview/mode";
-import { theme } from "../../src/theme";
+import { FONT_JP, theme } from "../../src/theme";
 import { Body, Button, Card, H1, H2, s, Sub } from "../../src/ui";
 
 /**
@@ -110,7 +110,7 @@ export default function DeleteAccount() {
             <Button label="退会する" danger disabled={code.length < 6} busy={busy} onPress={() => void confirmDelete()} />
           </>
         )}
-        {error ? <Text style={{ color: theme.error, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
+        {error ? <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
         <View style={{ height: theme.space(2) }} />
         <Button label="やめる" kind="secondary" onPress={() => router.back()} />
       </ScrollView>

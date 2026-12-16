@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { type Chapter, CHAPTER_KIND_LABEL, chapterLengths, formatBreakdown, formatClock, formatDuration } from "@mimii/domain";
 import { Pressable, Text, View } from "react-native";
-import { theme } from "./theme";
-import { s, Sub } from "./ui";
+import { night, theme } from "./theme";
+import { s } from "./ui";
 
 const lengthText = (ms: number) => (ms < 60_000 ? "1分未満" : formatDuration(ms));
 
@@ -10,35 +10,38 @@ const lengthText = (ms: number) => (ms < 60_000 ? "1分未満" : formatDuration(
  * Breakdown of a long track (SPEC 2: ループ/環境音の内訳, ADR-0015). Text only: the kind is a word,
  * not a colour, so it reads the same with VoiceOver / TalkBack. With `onJump`, rows seek the player.
  */
-export function ChapterList({ chapters, durationMs, current, onJump }: {
+export function ChapterList({ chapters, durationMs, current, onJump, tone = "paper" }: {
   chapters: Chapter[];
   durationMs: number;
   current?: number;
   onJump?: (ms: number) => void;
+  /** "night" on the player */
+  tone?: "paper" | "night";
 }) {
   const lengths = chapterLengths(chapters, durationMs);
+  const c = tone === "night" ? { text: night.text, sub: night.sub, on: night.lime } : { text: theme.text, sub: theme.sub, on: theme.accent };
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[s.body, { marginBottom: 4 }]}>{formatBreakdown(chapters, durationMs)}</Text>
-      {chapters.map((c, i) => {
+      <Text style={[s.body, { marginBottom: 4, color: c.text }]}>{formatBreakdown(chapters, durationMs)}</Text>
+      {chapters.map((ch, i) => {
         const active = i === current;
-        const label = `${formatClock(c.startMs / 1000)}から、${CHAPTER_KIND_LABEL[c.kind]}、${c.label}、${lengthText(lengths[i] ?? 0)}${active ? "、再生中" : ""}`;
+        const label = `${formatClock(ch.startMs / 1000)}から、${CHAPTER_KIND_LABEL[ch.kind]}、${ch.label}、${lengthText(lengths[i] ?? 0)}${active ? "、再生中" : ""}`;
         const row = (
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), minHeight: theme.minTap }}>
-            <Text style={[s.sub, { width: 58, fontVariant: ["tabular-nums"], color: active ? theme.accent : theme.sub }]}>{formatClock(c.startMs / 1000)}</Text>
+            <Text style={[s.sub, { width: 58, fontVariant: ["tabular-nums"], color: active ? c.on : c.sub }]}>{formatClock(ch.startMs / 1000)}</Text>
             <View style={{ flex: 1, gap: 1 }}>
-              <Text style={[s.body, { color: active ? theme.accent : theme.text }]} numberOfLines={2}>{c.label}</Text>
-              <Sub>{`${CHAPTER_KIND_LABEL[c.kind]}・${lengthText(lengths[i] ?? 0)}`}</Sub>
+              <Text style={[s.body, { color: active ? c.on : c.text }]} numberOfLines={2}>{ch.label}</Text>
+              <Text style={[s.sub, { color: c.sub }]}>{`${CHAPTER_KIND_LABEL[ch.kind]}・${lengthText(lengths[i] ?? 0)}`}</Text>
             </View>
-            {active ? <Ionicons name="volume-medium" size={16} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+            {active ? <Ionicons name="volume-medium" size={16} color={c.on} accessibilityElementsHidden importantForAccessibility="no" /> : null}
           </View>
         );
         return onJump ? (
-          <Pressable key={c.startMs} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="この位置から再生します" accessibilityState={{ selected: active }} onPress={() => onJump(c.startMs)}>
+          <Pressable key={ch.startMs} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="この位置から再生します" accessibilityState={{ selected: active }} onPress={() => onJump(ch.startMs)}>
             {row}
           </Pressable>
         ) : (
-          <View key={c.startMs} accessible accessibilityLabel={label}>{row}</View>
+          <View key={ch.startMs} accessible accessibilityLabel={label}>{row}</View>
         );
       })}
     </View>

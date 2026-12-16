@@ -11,7 +11,7 @@ import { Banner } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { previewMode } from "../../src/preview/mode";
-import { theme } from "../../src/theme";
+import { FONT_JP, theme } from "../../src/theme";
 import { Artwork, Body, Button, Card, Chip, H2, s, StateView, Sub } from "../../src/ui";
 import { track } from "../../src/analytics";
 
@@ -156,7 +156,7 @@ export default function PurchaseScreen() {
               {price === undefined ? (
                 <ActivityIndicator color={theme.accent} />
               ) : price ? (
-                <Text style={{ color: theme.text, fontSize: 28 }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
+                <Text style={{ color: theme.text, fontFamily: FONT_JP, fontSize: 28 }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
               ) : (
                 <Sub>取得できません</Sub>
               )}

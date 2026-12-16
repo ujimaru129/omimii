@@ -1,4 +1,5 @@
 import type { CastSummary, CatalogItem, Chapter, ProductDetail } from "@mimii/domain";
+import { previewSetArt, previewSleepArt, previewThemeArt } from "./art";
 import { previewMediaBase } from "./mode";
 
 /**
@@ -39,6 +40,8 @@ export interface PreviewTrack {
   durationMs: number;
   tags: string[];
   chapters?: Chapter[];
+  /** stand-in jacket (preview/art.ts) */
+  art?: string;
 }
 
 export const casts = [1, 2, 3, 4, 5].map((i) => ({
@@ -56,6 +59,7 @@ export const tracks: PreviewTrack[] = casts.flatMap((_, ci) =>
     title: `${t.theme}（テスト0${ci + 1}）`,
     durationMs: 600_000,
     tags: t.tags,
+    art: previewThemeArt(ti),
   })),
 );
 
@@ -67,6 +71,7 @@ tracks.push({
   title: "雨音と添い寝 120分（テスト05）",
   durationMs: 120 * MIN,
   tags: ["睡眠", "環境音", "寝息"],
+  art: previewSleepArt(),
   chapters: [
     { startMs: 0, kind: "voice", label: "おやすみ前のおしゃべり" },
     { startMs: 9 * MIN, kind: "asmr", label: "寝息と布の音" },
@@ -85,6 +90,8 @@ export interface PreviewProduct {
   trackIds: string[];
   priceJpy: number;
   publishedAt: string;
+  /** stand-in jacket (preview/art.ts) */
+  art: string;
 }
 
 const day = 86_400_000;
@@ -101,6 +108,7 @@ export const products: PreviewProduct[] = [
       trackIds: [pid(`track-${ci + 1}-${ti + 1}`)],
       priceJpy: 480,
       publishedAt: new Date(base - (ci * 5 + ti) * day * 0.3).toISOString(),
+      art: previewThemeArt(ti),
     })),
   ),
   ...casts.map((_, ci) => ({
@@ -113,6 +121,7 @@ export const products: PreviewProduct[] = [
     trackIds: THEMES.map((_t, ti) => pid(`track-${ci + 1}-${ti + 1}`)),
     priceJpy: 1650,
     publishedAt: new Date(base + ci * day).toISOString(),
+    art: previewSetArt(ci),
   })),
   {
     id: pid("product-sleep-5"),
@@ -124,6 +133,7 @@ export const products: PreviewProduct[] = [
     trackIds: [pid("track-sleep-5")],
     priceJpy: 1320,
     publishedAt: new Date(base + 6 * day).toISOString(),
+    art: previewSleepArt(),
   },
 ];
 
@@ -148,7 +158,7 @@ export function toCatalogItem(p: PreviewProduct): CatalogItem {
     trackCount: ts.length,
     durationMs: ts.reduce((s, t) => s + t.durationMs, 0),
     tags: [...new Set(ts.flatMap((t) => t.tags))].sort(),
-    artworkUrl: null,
+    artworkUrl: p.art,
     webPriceJpy: p.priceJpy,
     publishedAt: p.publishedAt,
   };
@@ -168,7 +178,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     title: p.title,
     description: p.description,
     kind: p.kind,
-    artworkUrl: null,
+    artworkUrl: p.art,
     cast: item.cast,
     tracks: ts,
     durationMs: item.durationMs,

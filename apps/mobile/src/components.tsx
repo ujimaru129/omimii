@@ -2,7 +2,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { theme } from "./theme";
+import { FONT_JP, theme } from "./theme";
 import { s } from "./ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -31,6 +31,8 @@ export function IconButton(props: {
   color?: string;
   disabled?: boolean;
   selected?: boolean;
+  /** disc colour for primary/light (default ink); e.g. paper on the night player */
+  fill?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const size = props.size ?? theme.minTap;
@@ -47,7 +49,7 @@ export function IconButton(props: {
       style={({ pressed }) => [
         {
           width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
-          backgroundColor: filled ? theme.accent : "transparent",
+          backgroundColor: filled ? (props.fill ?? theme.accent) : "transparent",
           opacity: props.disabled ? 0.35 : pressed ? 0.65 : 1,
           transform: [{ scale: pressed && filled ? 0.96 : 1 }],
         },
@@ -85,7 +87,7 @@ export function Banner({ tone = "info", children }: { tone?: "info" | "warn"; ch
       style={{ backgroundColor: tone === "warn" ? theme.warnBg : theme.elevated, borderLeftWidth: 3, borderLeftColor: tone === "warn" ? theme.error : theme.accent, paddingHorizontal: theme.space(2), paddingVertical: theme.space(1), borderRadius: 6 }}
       accessibilityLiveRegion="polite"
     >
-      <Text style={{ color: tone === "warn" ? theme.error : theme.text, fontSize: theme.font.small, lineHeight: 19 }}>{children}</Text>
+      <Text style={{ color: tone === "warn" ? theme.error : theme.text, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 19 }}>{children}</Text>
     </View>
   );
 }

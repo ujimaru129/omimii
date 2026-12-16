@@ -1,15 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
 import { type ColorValue, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Banner, type IconName } from "../../src/components";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { useConnectivity } from "../../src/prefs";
-import { theme } from "../../src/theme";
+import { FONT_JP, theme } from "../../src/theme";
 
 /**
  * Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ. The floating mini player sits
- * above the bar; the bar is solid paper with a hairline on top (B 誌面: no gradients).
+ * above the bar; the bar is frosted paper (blur + 72% paper) with a hairline, so photos scrolling
+ * under it stay faintly visible (D, ADR-0030).
  */
 const icon = (on: IconName, off: IconName) =>
   function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
@@ -29,7 +31,9 @@ export default function TabsLayout() {
             </View>
           ) : null}
           <MiniPlayer />
-          <View style={{ backgroundColor: theme.bg, borderTopWidth: 1, borderTopColor: theme.border }}>
+          <View style={{ borderTopWidth: 1, borderTopColor: theme.border, overflow: "hidden" }}>
+            <BlurView intensity={40} tint="light" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+            <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(248,246,239,0.74)" }} />
             <BottomTabBar {...props} />
           </View>
         </View>
@@ -43,7 +47,7 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: 60 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) },
         tabBarActiveTintColor: theme.text,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: 10, lineHeight: 13 },
+        tabBarLabelStyle: { fontFamily: FONT_JP, fontSize: 10, lineHeight: 13 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />

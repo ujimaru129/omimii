@@ -6,7 +6,7 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { api } from "../../src/api";
 import { IconButton, TabHeader } from "../../src/components";
 import { useAsync, usePaged } from "../../src/hooks";
-import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -75,7 +75,7 @@ export default function Search() {
               accessibilityLabel="検索"
               returnKeyType="search"
               onSubmitEditing={() => setQ(text.trim())}
-              style={{ flex: 1, color: theme.text, fontSize: 16, minHeight: theme.minTap }}
+              style={{ flex: 1, color: theme.text, fontFamily: FONT_JP, fontSize: 16, minHeight: theme.minTap }}
               maxLength={100}
             />
             {text ? <IconButton icon="close-circle" label="検索語を消す" onPress={() => { setText(""); setQ(""); }} color={theme.muted} iconSize={20} size={36} /> : null}
@@ -132,7 +132,7 @@ function BrowseTile({ label, onPress }: { label: string; onPress: () => void }) 
       onPress={onPress}
       style={({ pressed }) => ({ width: "48.4%", minHeight: 64, borderRadius: theme.radius, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
     >
-      <Text style={{ flex: 1, color: theme.text, fontSize: 15 }} numberOfLines={2}>{label}</Text>
+      <Text style={{ flex: 1, color: theme.text, fontFamily: FONT_JP, fontSize: 15 }} numberOfLines={2}>{label}</Text>
       <Ionicons name="chevron-forward" size={16} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
