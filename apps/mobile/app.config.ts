@@ -5,7 +5,7 @@ import type { ExpoConfig } from "expo/config";
  * placeholders until the operator registers the real ones (docs/operator-setup.md).
  * Expo Go is NOT supported: in-app purchases and background audio need a development build.
  */
-const brand = process.env.BRAND_NAME ?? "omimii";
+const brand = process.env.BRAND_NAME ?? "memimi";
 const bundleId = process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev";
 
 const config: ExpoConfig = {
@@ -80,7 +80,7 @@ const config: ExpoConfig = {
     // Expo push tokens are issued per EAS project (operator-setup §13). Not a secret.
     ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
     brandName: brand,
-    brandNameKana: process.env.BRAND_NAME_KANA ?? "オミミィ",
+    brandNameKana: process.env.BRAND_NAME_KANA ?? "メミミ",
     tagline: process.env.BRAND_TAGLINE ?? "好きな声と、好きな時間を。",
     // 利用規約・特商法の事業者の情報 (ADR-0025). Public facts, not secrets; unset = 運営者確認待ち.
     legal: Object.fromEntries(

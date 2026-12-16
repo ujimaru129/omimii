@@ -4,17 +4,17 @@ export type AppEnv = "dev" | "staging" | "prod";
 export type BillingEnvironment = "sandbox" | "production";
 
 export interface Brand {
-  /** Latin display name, e.g. "omimii" */
+  /** Latin display name, e.g. "memimi" */
   name: string;
-  /** Japanese reading for display, accessibility labels and search snippets, e.g. "オミミィ" */
+  /** Japanese reading for display, accessibility labels and search snippets, e.g. "メミミ" */
   nameKana: string;
   tagline: string;
   skuPrefix: string;
 }
 
 const DEFAULT_BRAND: Brand = {
-  name: "omimii",
-  nameKana: "オミミィ",
+  name: "memimi",
+  nameKana: "メミミ",
   tagline: "好きな声と、好きな時間を。",
   skuPrefix: "jp.example.audio",
 };

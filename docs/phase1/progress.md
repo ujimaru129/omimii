@@ -692,3 +692,7 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 ### 未検証（成功扱いにしていないもの）
 - アプリの部分は型チェックだけで、実機では動かしていない（verification.md C36：Keychain / Keystore、バックアップ、復号の速さ、保存の中断、読み上げ）
 
+## 名称を memimi / メミミ に変更（2026-12-29）
+運営者の選択：「memimi の方向で進める」（目＋耳。写真集とボイスの両方を表す）。候補の比較は open-questions B1 メモ。
+- 既定のブランド名（`packages/domain/src/config.ts`、`apps/mobile/app.config.ts`、`.env.example`）と README・CLAUDE.md・運営者の手順を変更。ブランド名は設定なので DB・SKU・コードの変更はない。内部コードネーム `@mimii/*` とリポジトリ名はそのまま。
+- 未確認：商標（J-PlatPat の称呼検索・出願は弁理士に依頼）、ドメイン、SNS、ストアの同名アプリ（operator-setup §1）

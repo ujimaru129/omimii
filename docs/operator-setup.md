@@ -4,9 +4,10 @@
 秘密値はパスワード管理ツール等で管理し、チャット・Git・アプリバンドルに入れないこと。
 
 ## 1. 名称・法務（Phase0 ゲート）
-- [x] 名称決定：**omimii / オミミィ**（open-questions B1）
-- [ ] J-PlatPat で称呼検索（オミミ／ミミ類似、9類・41類）→ 出願要否を判断
-- [ ] ドメイン取得（omimii.com / omimii.jp、打ち間違い対策で omimi 系も検討）と SNS ハンドル確保
+- [x] 名称決定：**memimi / メミミ**（2026-12-29 に omimii から変更、open-questions B1）
+- [ ] 弁理士に J-PlatPat の称呼検索を依頼（メミミ／ミミ・メミ・メミー類似、第9類・第35類・第41類・第42類）→ 出願
+- [ ] ドメイン取得（memimi.jp / memimi.com）と SNS ハンドル確保
+- [ ] 環境変数 `BRAND_NAME=memimi` `BRAND_NAME_KANA=メミミ`（既に omimii を設定している環境は書き換える）
 - [ ] 国内 App Store / Google Play で同名・類似名の確認
 - [ ] 運営法人名・特商法表示・プライバシーポリシー・利用規約の起案 → 利用規約と特商法の表記は下書きを画面に掲載済み（ADR-0025）。残りは次の 3 つ
   - [ ] 事業者の情報を設定：`LEGAL_SELLER` `LEGAL_MANAGER` `LEGAL_ADDRESS` `LEGAL_PHONE` `LEGAL_PHONE_HOURS` `LEGAL_EMAIL` `LEGAL_CONTACT_URL` `LEGAL_COURT` `LEGAL_EFFECTIVE_DATE`（Web のサーバーとアプリのビルドの両方。`.env.example`）
