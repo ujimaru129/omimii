@@ -1,5 +1,5 @@
 import {
-  BonusLicenseRequest, type BonusLicenseResponse, type BonusItem, formatShipTo, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
+  BonusLicenseRequest, type BonusLicenseResponse, type BonusItem, DeclareBirthMonthRequest, formatShipTo, type ShopBuyerStatus, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
   ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
   ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, shopTracking, signMediaTicket, signPrizeLicense,
 } from "@mimii/domain";
@@ -457,4 +457,34 @@ export function shopPrizeLicense(deps: ApiDeps): (req: Request, itemId: string) 
       );
       return json({ license, expiresAt: row.expires_at.toISOString(), serverTime: new Date().toISOString() } satisfies BonusLicenseResponse);
     }, deps.log)(req);
+}
+
+/**
+ * GET /v1/shop/buyer — the buyer's birth month and this month's lottery cap (B37).
+ * PUT /v1/shop/buyer — declares the birth month once (`{birthMonth: "YYYY-MM"}`); a different month
+ * later is 409 age_locked (support can clear it). Self-declared: it is not verified.
+ */
+export function shopBuyer(deps: ApiDeps): Handler {
+  return handle(async (req) => {
+    if (!deps.shopLotteryEnabled) throw featureOff();
+    const user = await requireUser(req, deps.verifyJwt);
+    if (req.method === "PUT") {
+      const body = await readJson(req, DeclareBirthMonthRequest);
+      await rateLimit(deps.db, "checkout", user.id);
+      await deps.db.query("select public.declare_birth_month($1, $2::date)", [user.id, `${body.birthMonth}-01`]);
+    }
+    const r = (await deps.db.query<{ birth_month: string | null; age: number | null; limit_jpy: number | null; spent_jpy: string }>(
+      "select to_char(birth_month, 'YYYY-MM') as birth_month, age, limit_jpy, spent_jpy from public.shop_minor_status($1,$2)",
+      [user.id, deps.environment],
+    )).rows[0];
+    const spent = Number(r?.spent_jpy ?? 0);
+    const limit = r?.limit_jpy ?? null;
+    return json({
+      birthMonth: r?.birth_month ?? null,
+      minor: limit !== null,
+      monthlyLimitJpy: limit,
+      spentThisMonthJpy: spent,
+      remainingJpy: limit === null ? null : Math.max(0, limit - spent),
+    } satisfies ShopBuyerStatus);
+  }, deps.log);
 }

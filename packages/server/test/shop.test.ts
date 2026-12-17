@@ -1,14 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { evaluatePrizeLicense, publicKeyFromSecret, verifyMediaTicket } from "@mimii/domain";
+import { evaluatePrizeLicense, publicKeyFromSecret, SHOP_MINOR_MONTHLY_LIMITS, verifyMediaTicket } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
   adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, revenueCatWebhook,
-  shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
+  shopBuyer, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
-import { db, makeDeps, newUser, post, rcEvent, tokenFor } from "./helpers";
+import { db, makeDeps, newUser as newAccount, post, rcEvent, tokenFor } from "./helpers";
 
 // Goods and box lotteries (ADR-0031). Synthetic data only; no real people, goods or voices.
+
+/** A buyer who has declared an adult birth month (lotteries need one, B37). */
+async function newUser(): Promise<string> {
+  const u = await newAccount();
+  await db.query("select public.declare_birth_month($1, date '1990-04-01')", [u]);
+  return u;
+}
 
 const ON = { shopGoodsEnabled: true, shopLotteryEnabled: true, shopLotteryInAppEnabled: true, bonusEnabled: true };
 const AUTH_RC = { authorization: "Bearer test-webhook-secret" };
@@ -672,6 +679,126 @@ describe("shop: voice / video prizes kept offline in the app (B43)", () => {
     expect((await prizeLicense(ctx, u, kuji, "device-other-00")).status).toBe(200);
     // A license row is for a product or a lottery, never both or neither.
     await expect(db.query("insert into bonus_licenses(user_id, product_id, item_id, device_id, environment, expires_at) values ($1,$2,$3,'device-x-0001','sandbox', now() + interval '1 day')", [u, product, kuji])).rejects.toThrow(/bonus_licenses_one_scope/);
+  });
+});
+
+describe("shop: lotteries and minors (B37)", () => {
+  const jst = () => { const d = new Date(Date.now() + 9 * 3600_000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 }; };
+  const yearsAgo = (n: number) => { const { y, m } = jst(); return `${y - n}-${String(m).padStart(2, "0")}`; };
+  async function buyer(birth: string | null) {
+    const u = await newAccount();
+    if (birth) await db.query("select public.declare_birth_month($1, $2::date)", [u, `${birth}-01`]);
+    return u;
+  }
+  const status = async (ctx: ReturnType<typeof makeDeps>, u: string) =>
+    (await shopBuyer(ctx.deps)(new Request("https://api.test/v1/shop/buyer", { headers: await bearer(u) }))).json();
+  const declare = async (ctx: ReturnType<typeof makeDeps>, u: string, birthMonth: string) => {
+    const res = await shopBuyer(ctx.deps)(new Request("https://api.test/v1/shop/buyer", {
+      method: "PUT", headers: { ...(await bearer(u)), "content-type": "application/json" }, body: JSON.stringify({ birthMonth }),
+    }));
+    return { status: res.status, body: await res.json() };
+  };
+  async function digitalKuji() {
+    const { product, bonus } = await digitalPrizeProduct();
+    return lottery([{ rank: "A賞", qty: 100, bonus }], "digital", product); // 700 yen a draw, no shipping
+  }
+
+  it("a lottery needs the birth month first; it is declared once; goods do not need it", async () => {
+    const ctx = ctxOn();
+    const kuji = await digitalKuji();
+    const u = await buyer(null);
+    const none = await checkout(ctx, u, kuji, 1);
+    expect(none.status).toBe(409);
+    expect(none.body.error.reason).toBe("age_required");
+    expect((await checkout(ctx, u, await goods(2), 1)).status).toBe(200);
+    expect(await status(ctx, u)).toEqual({ birthMonth: null, minor: false, monthlyLimitJpy: null, spentThisMonthJpy: 0, remainingJpy: null });
+
+    const { y, m } = jst();
+    const future = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    expect((await declare(ctx, u, future)).status).toBe(400);
+    expect((await declare(ctx, u, "1990-13")).status).toBe(400);
+    expect((await declare(ctx, u, "1990-04")).status).toBe(200);
+    expect((await declare(ctx, u, "1990-04")).status).toBe(200); // the same month again is fine
+    const changed = await declare(ctx, u, "2012-04");
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.reason).toBe("age_locked");
+    expect((await status(ctx, u)).birthMonth).toBe("1990-04");
+    expect((await checkout(ctx, u, kuji, 10)).status).toBe(200); // adults: no cap
+    // Flags off: 404.
+    const off = await shopBuyer(makeDeps({ ...ON, shopLotteryEnabled: false }).deps)(new Request("https://api.test/v1/shop/buyer", { headers: await bearer(u) }));
+    expect(off.status).toBe(404);
+  });
+
+  it("under 16: 5,000 yen a month including open checkouts; refunds and lapsed checkouts free it again", async () => {
+    const ctx = ctxOn();
+    const kuji = await digitalKuji();
+    const u = await buyer(yearsAgo(10));
+    expect(await status(ctx, u)).toMatchObject({ minor: true, monthlyLimitJpy: 5000, spentThisMonthJpy: 0, remainingJpy: 5000 });
+    const a = await checkout(ctx, u, kuji, 4); // 2,800 yen, open
+    expect(a.status).toBe(200);
+    const over = await checkout(ctx, u, kuji, 4); // 5,600 > 5,000
+    expect(over.status).toBe(409);
+    expect(over.body.error.reason).toBe("minor_limit");
+    expect((await checkout(ctx, u, kuji, 3)).status).toBe(200); // 4,900
+    expect((await status(ctx, u)).remainingJpy).toBe(100);
+    await pay(ctx, u, a.body.orderId, { shipping: null });
+    expect((await status(ctx, u)).spentThisMonthJpy).toBe(4900);
+    expect((await checkout(ctx, u, kuji, 1)).body.error.reason).toBe("minor_limit");
+
+    // A refund no longer counts.
+    const pi = (await order(a.body.orderId)).external_tx_id;
+    await db.query("select apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi]);
+    expect((await status(ctx, u)).spentThisMonthJpy).toBe(2100);
+    // A checkout that lapsed no longer counts either.
+    await db.query("update shop_orders set reserved_until = now() - interval '1 minute' where user_id = $1 and state in ('created','pending')", [u]);
+    expect((await status(ctx, u)).spentThisMonthJpy).toBe(0);
+    // Paid last month (Japan time) does not count.
+    await db.query("update shop_orders set state = 'paid', paid_at = date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo' - interval '1 second' where user_id = $1", [u]);
+    expect((await status(ctx, u)).spentThisMonthJpy).toBe(0);
+  });
+
+  it("16 and 17: 10,000 yen; concurrent checkouts never pass the cap together", async () => {
+    const ctx = ctxOn();
+    const kuji = await digitalKuji();
+    const u = await buyer(yearsAgo(17));
+    expect(await status(ctx, u)).toMatchObject({ minor: true, monthlyLimitJpy: 10000 });
+    const rs = await Promise.all([1, 2, 3].map(() => checkout(ctx, u, kuji, 6))); // 4,200 each
+    expect(rs.filter((r) => r.status === 200)).toHaveLength(2);
+    expect(rs.filter((r) => r.status === 409 && r.body.error.reason === "minor_limit")).toHaveLength(1);
+  });
+
+  it("age counts from the month after the birth month (conservative); support can clear a wrong declaration", async () => {
+    const age = async (birth: string, at: string) => (await db.query("select public.buyer_age($1::date, $2::timestamptz) a", [birth, at])).rows[0].a;
+    expect(await age("2008-12-01", "2026-12-31T14:00:00Z")).toBe(17); // 23:00 JST on 31 Dec: still in the birth month
+    expect(await age("2008-12-01", "2026-12-31T15:00:00Z")).toBe(18); // 00:00 JST on 1 Jan
+    expect(await age("2026-12-01", "2026-12-17T00:00:00Z")).toBe(0);
+
+    const ctx = ctxOn();
+    const u = await buyer(yearsAgo(10));
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const clear = async (actor: string, body: unknown) => (await api(new Request(`https://api.test/v1/admin/shop/buyers/${u}/clear-birth-month`, {
+      method: "POST", headers: { authorization: `Bearer ${await tokenFor(actor, { aal: "aal2" })}`, "content-type": "application/json" }, body: JSON.stringify(body),
+    }), ["shop", "buyers", u, "clear-birth-month"])).status;
+    expect(await clear(EDITOR, { reason: "生年月の入力ミス" })).toBe(403);
+    expect(await clear(SUPPORT, { reason: "x" })).toBe(400);
+    expect(await clear(SUPPORT, { reason: "生年月の入力ミス" })).toBe(200);
+    expect(await clear(SUPPORT, { reason: "生年月の入力ミス" })).toBe(404);
+    expect((await status(ctx, u)).birthMonth).toBeNull();
+    const logged = (await db.query("select detail from audit_logs where action = 'shop.birth_month_cleared' and entity_id = $1", [u])).rows;
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged[0].detail)).not.toMatch(/\d{4}-\d{2}/); // the month itself is not logged
+    expect((await declare(ctx, u, "1990-04")).status).toBe(200);
+  });
+
+  it("the server's caps are the ones the screens and the terms state", async () => {
+    const rows = (await db.query("select max_age, monthly_jpy from shop_minor_limits order by max_age")).rows;
+    expect(rows.map((r) => ({ maxAge: r.max_age, jpy: r.monthly_jpy }))).toEqual([...SHOP_MINOR_MONTHLY_LIMITS]);
+  });
+
+  it("account deletion removes the birth month with the profile", async () => {
+    const u = await buyer(yearsAgo(30));
+    await db.query("select public.begin_account_deletion($1)", [u]);
+    expect((await db.query("select count(*)::int n from profiles where id = $1 and birth_month is not null", [u])).rows[0].n).toBe(0);
   });
 });
 

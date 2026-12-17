@@ -1,6 +1,6 @@
 "use client";
-import { formatYen, type ShopItemView, shopReturnSummary } from "@mimii/domain";
-import { useMemo, useState } from "react";
+import { birthYears, formatYen, type ShopBuyerStatus, type ShopItemView, shopMinorLimitNote, shopReturnSummary } from "@mimii/domain";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
 
@@ -15,6 +15,9 @@ export function shopErrorText(e: unknown): string {
     if (e.reason === "sold_out") return "残りが足りません。数を減らすか、しばらくしてからもう一度お試しください（購入手続き中の分が戻ることがあります）。";
     if (e.reason === "too_many_open_orders") return "購入手続き中のご注文が3件あります。お支払いを済ませるか、45分ほど待ってからお試しください。";
     if (e.reason === "checkout_closed") return "この購入手続きは終了しました。ページを読み込み直してください。";
+    if (e.reason === "age_required") return "くじを引く前に、生年月を登録してください。";
+    if (e.reason === "minor_limit") return "今月のくじの上限を超えるため、購入できません（18歳未満の方の上限）。回数を減らすか、来月までお待ちください。";
+    if (e.reason === "age_locked") return "生年月はすでに登録されています。誤りがあるときはお問い合わせ窓口にご連絡ください。";
     if (e.reason === "not_for_sale" || e.status === 409) return "この商品は現在販売していません。";
     if (e.status === 429) return "操作が続いたため、少し待ってからお試しください。";
     if (e.status === 503) return "決済サービスにつながりません。少し待ってからお試しください。";
@@ -30,6 +33,8 @@ export function ShopBuyPanel({ item: i }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [buyer, setBuyer] = useState<ShopBuyerStatus | null>(null);
+  const [buyerError, setBuyerError] = useState(false);
   // One key per quantity on this visit: double clicks reuse the same checkout.
   const keys = useMemo(() => new Map<number, string>(), []);
   const keyFor = (q: number) => {
@@ -43,6 +48,12 @@ export function ShopBuyPanel({ item: i }: Props) {
   const physical = i.kind === "goods" || i.lotteryMode === "physical";
   const lottery = i.kind === "lottery";
   const total = i.priceJpy * qty + (physical ? i.shippingJpy : 0);
+  // Lotteries: the birth month first, and the monthly cap for minors (B37). The server checks both.
+  useEffect(() => {
+    if (!lottery || !ready || !signedIn) return;
+    api<ShopBuyerStatus>("GET", "/v1/shop/buyer").then(setBuyer, () => setBuyerError(true));
+  }, [lottery, ready, signedIn]);
+  const overLimit = buyer?.remainingJpy != null && total > buyer.remainingJpy;
 
   if (i.status !== "on_sale") {
     return <div className="panel"><p>{i.status === "upcoming" ? "販売開始前です。" : i.status === "sold_out" ? "完売しました。" : "販売は終了しました。"}</p></div>;
@@ -56,6 +67,13 @@ export function ShopBuyPanel({ item: i }: Props) {
       </div>
     );
   }
+
+  if (lottery && !buyer) {
+    return buyerError
+      ? <div className="panel"><p className="note warn">読み込めませんでした。ページを読み込み直してください。</p></div>
+      : <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
+  }
+  if (lottery && buyer && !buyer.birthMonth) return <BirthMonthForm onDone={setBuyer} />;
 
   async function pay() {
     setBusy(true);
@@ -92,11 +110,60 @@ export function ShopBuyPanel({ item: i }: Props) {
           <span>景品はランダムに決まり、選べないことと、上の返品・キャンセルの条件を確認しました。</span>
         </label>
       ) : null}
-      <button className="btn" type="button" disabled={busy || (lottery && !agreed)} onClick={pay}>
+      {buyer?.minor && buyer.remainingJpy != null ? (
+        <p className={overLimit ? "note warn" : "sub"} role={overLimit ? "alert" : undefined}>
+          {`今月くじに使えるのは、あと${formatYen(buyer.remainingJpy)}です（18歳未満の方の上限 ${formatYen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
+          {overLimit ? "回数を減らしてください。" : ""}
+        </p>
+      ) : null}
+      <button className="btn" type="button" disabled={busy || (lottery && !agreed) || overLimit} onClick={pay}>
         {busy ? "決済画面へ移動しています…" : lottery ? `${qty}回引く（決済へ）` : "購入手続きへ"}
       </button>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <p className="sub">購入手続きを始めると、45分間{lottery ? "くじ" : "在庫"}を確保します。お支払いがなければ自動で戻ります。</p>
+    </div>
+  );
+}
+
+/** Before the first lottery: the buyer's birth year and month, declared once (B37). */
+function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await api<ShopBuyerStatus>("PUT", "/v1/shop/buyer", { birthMonth: `${year}-${month.padStart(2, "0")}` }));
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 400 ? "生年月を確認してください。" : shopErrorText(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="panel" style={{ maxWidth: 560 }}>
+      <h2 style={{ fontSize: 20 }}>生年月の登録</h2>
+      <p>くじを引く前に、生まれた年と月を登録してください。</p>
+      <p className="sub">{shopMinorLimitNote()}登録した生年月は変更できません（誤りはお問い合わせ窓口へ）。くじの上限の確認のためだけに使います。</p>
+      <div className="btn-row">
+        <label className="qty">
+          <span>年</span>
+          <select value={year} onChange={(e) => setYear(e.target.value)} disabled={busy}>
+            <option value="">選択</option>
+            {birthYears().map((y) => <option key={y} value={y}>{`${y}年`}</option>)}
+          </select>
+        </label>
+        <label className="qty">
+          <span>月</span>
+          <select value={month} onChange={(e) => setMonth(e.target.value)} disabled={busy}>
+            <option value="">選択</option>
+            {Array.from({ length: 12 }, (_, n) => n + 1).map((m) => <option key={m} value={m}>{`${m}月`}</option>)}
+          </select>
+        </label>
+      </div>
+      <button className="btn" type="button" disabled={busy || !year || !month} onClick={save}>{busy ? "登録しています…" : "登録して続ける"}</button>
+      {error ? <p className="note warn" role="alert">{error}</p> : null}
     </div>
   );
 }

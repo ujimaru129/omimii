@@ -26,6 +26,7 @@ import {
   ShopListResponse,
   ShopOrderListResponse,
   ShopOrderView,
+  ShopBuyerStatus,
   ShopPrizeListResponse,
   ShopReserveResponse,
 } from "@mimii/domain";
@@ -128,6 +129,9 @@ const realApi = {
   shopOrders: () => call("GET", "/v1/shop/orders", undefined, ShopOrderListResponse),
   shopOrder: (orderId: string) => call("GET", `/v1/shop/orders/${encodeURIComponent(orderId)}`, undefined, ShopOrderView),
   shopPrizes: () => call("GET", "/v1/shop/prizes", undefined, ShopPrizeListResponse),
+  /** Lotteries and minors (B37): the declared birth month and this month's cap. */
+  shopBuyer: () => call("GET", "/v1/shop/buyer", undefined, ShopBuyerStatus),
+  declareBirthMonth: (birthMonth: string) => call("PUT", "/v1/shop/buyer", { birthMonth }, ShopBuyerStatus),
   /** Offline play of the voice / video prizes won in this lottery on this device (ADR-0031 §6): same rules as bonusLicense. */
   prizeLicense: (itemId: string, deviceId: string) =>
     call("POST", `/v1/shop/items/${encodeURIComponent(itemId)}/prizes/license`, { deviceId }, BonusLicenseResponse),

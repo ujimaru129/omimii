@@ -1,7 +1,7 @@
-import { type ShopItemView, shopReturnSummary } from "@mimii/domain";
+import { BIRTH_MONTH, type ShopBuyerStatus, type ShopItemView, shopMinorLimitNote, shopReturnSummary } from "@mimii/domain";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
@@ -18,6 +18,9 @@ function shopError(e: unknown): string {
     if (e.reason === "sold_out" || /sold_out/.test(e.message)) return "残りが足りません。数を減らすか、ほかの商品をご覧ください。";
     if (e.reason === "too_many_open_orders" || /too_many_open_orders/.test(e.message)) return "お支払い待ちのご注文が 3 件あります。お支払いを済ませるか、45 分ほど待ってからお試しください。";
     if (e.reason === "checkout_closed") return "このお支払い画面は終了しました。もう一度お試しください。";
+    if (e.reason === "age_required") return "くじを引く前に、生年月を登録してください。";
+    if (e.reason === "minor_limit") return "今月のくじの上限を超えるため、購入できません（18 歳未満の方の上限）。回数を減らすか、来月までお待ちください。";
+    if (e.reason === "age_locked") return "生年月はすでに登録されています。誤りがあるときはお問い合わせ窓口にご連絡ください。";
     if (e.reason === "not_for_sale" || /not_for_sale/.test(e.message)) return "現在この商品は販売していません。";
   }
   return errorMessage(e);
@@ -86,10 +89,28 @@ export default function ShopItemScreen() {
 function Buy({ item, onChanged }: { item: ShopItemView; onChanged: () => void }) {
   const { signedIn, userId } = useAuth();
   const [agreed, setAgreed] = useState(item.kind !== "lottery");
+  const lottery = item.kind === "lottery";
+  const [buyer, setBuyer] = useState<ShopBuyerStatus | null>(null);
+  const [buyerError, setBuyerError] = useState<string | null>(null);
+  // Lotteries: the birth month first, and the monthly cap for minors (B37). The server checks both.
+  const loadBuyer = () => {
+    setBuyerError(null);
+    api.shopBuyer().then(setBuyer, (e: unknown) => setBuyerError(errorMessage(e)));
+  };
+  useEffect(() => {
+    if (lottery && signedIn && item.status === "on_sale") loadBuyer();
+  }, [lottery, signedIn, item.status]);
   if (item.status !== "on_sale") return <Banner tone="info">{item.status === "upcoming" && item.saleStartsAt ? `${new Date(item.saleStartsAt).toLocaleString("ja-JP")} から販売します。` : `${ITEM_STATUS[item.status]}です。`}</Banner>;
   if (!signedIn || !userId) return <LoginPrompt message="購入するにはログインしてください。" onLogin={() => router.push("/login")} />;
+  if (lottery && !buyer) return buyerError ? <StateView error={buyerError} onRetry={loadBuyer} /> : <StateView loading />;
+  if (lottery && buyer && !buyer.birthMonth) return <BirthMonthForm onDone={setBuyer} />;
   return (
     <View style={{ gap: theme.space(1.5) }}>
+      {buyer?.minor && buyer.remainingJpy != null ? (
+        <Banner tone={buyer.remainingJpy > 0 ? "info" : "warn"}>
+          {`今月くじに使えるのは、あと${yen(buyer.remainingJpy)}です（18 歳未満の方の上限 ${yen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
+        </Banner>
+      ) : null}
       <Sub>{`返品・キャンセル：${shopReturnSummary(item.kind, item.kind === "goods" || item.lotteryMode === "physical")}`}</Sub>
       {item.kind === "lottery" ? (
         <SwitchRow label="くじのルールと注意事項を確認しました" detail="ハズレなし・ボックス式。引いた賞は戻りません。" value={agreed} onChange={setAgreed} />
@@ -204,6 +225,44 @@ function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; use
       })}
       {note ? <Banner tone={note.tone}>{note.text}</Banner> : null}
       <Sub>App Store / Google Play のアプリ内課金で購入します。結果はお支払いの確認後に表示されます（通常は数秒）。</Sub>
+    </View>
+  );
+}
+
+/** Before the first lottery: the buyer's birth year and month, declared once (B37). */
+function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
+  const [year, setYear] = useState("");
+  const [month, setMonth] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const value = `${year}-${month.padStart(2, "0")}`;
+  const valid = BIRTH_MONTH.test(value);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      onDone(await api.declareBirthMonth(value));
+    } catch (e) {
+      setErr(e instanceof ApiError && e.status === 400 ? "生年月を確認してください。" : shopError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: theme.space(1.5) }}>
+      <Text style={s.h2} accessibilityRole="header">生年月の登録</Text>
+      <Body>くじを引く前に、生まれた年と月を登録してください。</Body>
+      <Sub>{`${shopMinorLimitNote()}登録した生年月は変更できません（誤りはお問い合わせ窓口へ）。くじの上限の確認のためだけに使います。`}</Sub>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
+        <TextInput value={year} onChangeText={(t) => setYear(t.replace(/\D/g, "").slice(0, 4))} placeholder="2000" placeholderTextColor={theme.sub}
+          accessibilityLabel="生まれた年（西暦 4 桁）" keyboardType="number-pad" maxLength={4} style={[s.input, { width: 96 }]} />
+        <Body>年</Body>
+        <TextInput value={month} onChangeText={(t) => setMonth(t.replace(/\D/g, "").slice(0, 2))} placeholder="4" placeholderTextColor={theme.sub}
+          accessibilityLabel="生まれた月" keyboardType="number-pad" maxLength={2} style={[s.input, { width: 64 }]} />
+        <Body>月</Body>
+      </View>
+      {err ? <Banner tone="warn">{err}</Banner> : null}
+      <Button label="登録して続ける" busy={busy} disabled={!valid} onPress={() => void save()} />
     </View>
   );
 }

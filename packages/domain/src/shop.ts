@@ -325,3 +325,30 @@ export interface AdminShopOrder {
   purchaseCode: string | null;
   createdAt: string;
 }
+
+/**
+ * Lotteries and minors (B37). The buyer declares their birth year and month once (self-declared);
+ * under 18 a monthly cap on lottery orders applies (Japan time). The caps are the server's.
+ */
+export const BIRTH_MONTH = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
+export const DeclareBirthMonthRequest = z.object({ birthMonth: z.string().regex(BIRTH_MONTH) }).strict();
+export const ShopBuyerStatus = z.object({
+  /** "YYYY-MM", or null while not declared (a lottery cannot be bought until it is). */
+  birthMonth: z.string().nullable(),
+  minor: z.boolean(),
+  /** Monthly cap for lotteries; null when none applies. */
+  monthlyLimitJpy: z.int().nonnegative().nullable(),
+  spentThisMonthJpy: z.int().nonnegative(),
+  remainingJpy: z.int().nonnegative().nullable(),
+});
+export type ShopBuyerStatus = z.infer<typeof ShopBuyerStatus>;
+/** Default monthly caps (the server's table shop_minor_limits holds the same; a test keeps them equal). */
+export const SHOP_MINOR_MONTHLY_LIMITS = [{ maxAge: 15, jpy: 5000 }, { maxAge: 17, jpy: 10000 }] as const;
+export const shopMinorLimitNote = () =>
+  `18歳未満の方は、くじに使える金額に1か月（日本時間の月初めから月末まで）の上限があります：16歳未満は${SHOP_MINOR_MONTHLY_LIMITS[0].jpy.toLocaleString("ja-JP")}円、16〜17歳は${SHOP_MINOR_MONTHLY_LIMITS[1].jpy.toLocaleString("ja-JP")}円まで。`;
+export const AdminClearBirthMonth = z.object({ reason: z.string().min(4).max(200) }).strict();
+/** Years and months offered by the birth-month pickers (newest first). */
+export function birthYears(now = new Date()): number[] {
+  const y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Tokyo", year: "numeric" }).format(now));
+  return Array.from({ length: 100 }, (_, i) => y - i);
+}

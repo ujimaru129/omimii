@@ -1,6 +1,6 @@
 import {
   type AdminShopItem, AdminShopItemSave, type AdminShopOrder, AdminLotteryPrizeSave, AdminShopStock, AdminShopSku,
-  AdminShipment, AdminShipmentHold, AdminShipmentTracking, AdminBonusLotteryOnly, PHOTOBOOK_MARK_CODE, ShopShipping, type StaffRole,
+  AdminClearBirthMonth, AdminShipment, AdminShipmentHold, AdminShipmentTracking, AdminBonusLotteryOnly, PHOTOBOOK_MARK_CODE, ShopShipping, type StaffRole,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { AuthUser } from "./auth";
@@ -202,6 +202,15 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
         const user = await staff(req, S, "shop.ship");
         const b = await readJson(req, AdminShipment);
         await db.query("select public.admin_mark_shipped($1,$2,$3,$4,$5)", [user.id, uuid.parse(p.id), b.note ?? null, b.carrier ?? null, b.trackingNumber ?? null]);
+        return json({ ok: true });
+      },
+    },
+    {
+      // A buyer declared a wrong birth month (B37): support clears it so they can declare again.
+      method: "POST", pattern: ["shop", "buyers", ":id", "clear-birth-month"], run: async (req, p) => {
+        const user = await staff(req, ["support"], "shop.birth_month_clear");
+        const b = await readJson(req, AdminClearBirthMonth);
+        await db.query("select public.admin_clear_birth_month($1,$2,$3)", [user.id, uuid.parse(p.id), b.reason]);
         return json({ ok: true });
       },
     },

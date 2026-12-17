@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_TBD_PATTERN, legalIsFinal, legalOperatorFromEnv, OFFLINE_DEVICE_LIMIT, OFFLINE_LICENSE_DAYS,
-  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, SHOP_ADDRESS_KEEP_DAYS, SHOP_DEFECT_DAYS, shopReturnSummary, splitLegalText,
+  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, SHOP_ADDRESS_KEEP_DAYS, SHOP_DEFECT_DAYS, SHOP_MINOR_MONTHLY_LIMITS, shopReturnSummary, splitLegalText,
   type LegalOperator,
 } from "../src";
 
@@ -196,6 +196,13 @@ describe("legal texts (ADR-0025)", () => {
       expect(all).not.toContain("Web サイト");
       const k = renderTokushoho("app", FULL, SHOP);
       expect(k.rows.map((r) => r.value).join()).not.toContain("Web");
+    });
+    it("minors (B37): the monthly caps in the terms; the birth month in the privacy policy only with the shop", () => {
+      const all = renderTerms("web", "テスト", EMPTY, SHOP).articles.find((a) => a.heading === "グッズとくじ")!.paras.map((p) => p.text).join();
+      for (const l of SHOP_MINOR_MONTHLY_LIMITS) expect(all).toContain(`${l.jpy.toLocaleString("ja-JP")}円`);
+      const privacyText = (f: object) => JSON.stringify(renderPrivacy("web", "テスト", EMPTY, f));
+      expect(privacyText(SHOP)).toContain("生まれた年と月");
+      expect(privacyText({})).not.toContain("生まれた年と月");
     });
     it("特商法: shipping, delivery time, returns and the lottery rule; privacy: address, Stripe, carrier, erasure", () => {
       const off = renderTokushoho("web", FULL);

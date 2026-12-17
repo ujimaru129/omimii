@@ -1,4 +1,4 @@
-import type { BonusItem, BonusLicenseResponse, LotteryPrizeView, ShopDrawView, ShopItemView, ShopOrderView, ShopPrizeListResponse, ShopReserveResponse } from "@mimii/domain";
+import type { BonusItem, BonusLicenseResponse, ShopBuyerStatus, LotteryPrizeView, ShopDrawView, ShopItemView, ShopOrderView, ShopPrizeListResponse, ShopReserveResponse } from "@mimii/domain";
 import { Asset } from "expo-asset";
 import { ApiError } from "../api-error";
 import bokeh from "./art/bokeh.jpg";
@@ -194,6 +194,17 @@ export const previewShopApi = {
       if (n && p.bonus) prizes.push({ item: { id: i.id, slug: i.slug, title: i.title }, rankLabel: p.rankLabel, count: n, bonus: { id: p.id, ...p.bonus } as BonusItem });
     }
     return { prizes, status: "ready", expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() };
+  },
+  /** Preview: an adult who has declared already (the declaration screen is reviewed on the Web). */
+  async shopBuyer(): Promise<ShopBuyerStatus> {
+    await wait();
+    session();
+    return { birthMonth: "1995-04", minor: false, monthlyLimitJpy: null, spentThisMonthJpy: 0, remainingJpy: null };
+  },
+  async declareBirthMonth(_birthMonth: string): Promise<ShopBuyerStatus> {
+    await wait();
+    session();
+    throw new ApiError(409, "conflict", "already declared", undefined, "age_locked");
   },
   /** Preview mode keeps nothing offline (the save button is not shown there). */
   async prizeLicense(_itemId: string, _deviceId: string): Promise<BonusLicenseResponse> {
