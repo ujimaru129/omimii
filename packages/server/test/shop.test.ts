@@ -707,6 +707,52 @@ describe("shop: fulfilment and personal data", () => {
     expect(audit.rows[0].n).toBe(1);
   });
 
+  it("tracking numbers (B40): recorded when shipped, shown to the buyer with the carrier's page, corrected later", async () => {
+    const ctx = ctxOn();
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const call = async (user: string, path: string, body: unknown) => {
+      const res = await api(new Request(`https://api.test/v1/admin/${path}`, {
+        method: "POST", headers: { authorization: `Bearer ${await tokenFor(user, { aal: "aal2" })}`, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), path.split("/"));
+      return { status: res.status, body: await res.json() };
+    };
+    const mine = async (u: string, id: string) => (await getShopOrder(ctx.deps)(new Request(`https://api.test/v1/shop/orders/${id}`, { headers: await bearer(u) }), id)).json();
+    const item = await goods(3);
+    const u = await newUser();
+    const r = await checkout(ctx, u, item);
+    await pay(ctx, u, r.body.orderId);
+    const id = r.body.orderId as string;
+    expect((await mine(u, id)).tracking).toBeNull();
+
+    // Not yet shipped: nothing to correct.
+    expect((await call(SUPPORT, `shop/orders/${id}/tracking`, { carrier: "yamato", trackingNumber: "123456789012" })).status).toBe(409);
+    // A number needs its carrier; only digits, letters and hyphens; editors cannot ship.
+    expect((await call(SUPPORT, `shop/orders/${id}/ship`, { trackingNumber: "123456789012" })).status).toBe(400);
+    expect((await call(SUPPORT, `shop/orders/${id}/ship`, { carrier: "yamato", trackingNumber: "<script>" })).status).toBe(400);
+    expect((await call(SUPPORT, `shop/orders/${id}/ship`, { carrier: "ups", trackingNumber: "123456789012" })).status).toBe(400);
+    expect((await call(EDITOR, `shop/orders/${id}/ship`, { carrier: "yamato", trackingNumber: "123456789012" })).status).toBe(403);
+    expect((await order(id)).fulfilment).toBe("to_ship");
+    await expect(db.query("select public.admin_mark_shipped($1,$2,null,null,'1234567890')", [SUPPORT, id])).rejects.toThrow(/needs its carrier/);
+
+    // Spaces (also full-width) are removed; the internal note never reaches the buyer.
+    expect((await call(SUPPORT, `shop/orders/${id}/ship`, { carrier: "yamato", trackingNumber: "1234 5678\u30009012", note: "倉庫B から" })).status).toBe(200);
+    const shipped = await mine(u, id);
+    expect(shipped).toMatchObject({ fulfilment: "shipped", tracking: { carrier: "yamato", carrierLabel: "ヤマト運輸", number: "123456789012" } });
+    expect(shipped.tracking.trackingPage).toMatch(/^https:\/\//);
+    expect(JSON.stringify(shipped)).not.toContain("倉庫B");
+
+    // Corrected later (audited with the previous number); the carrier can be one without a page.
+    expect((await call(SUPPORT, `shop/orders/${id}/tracking`, { carrier: "other", trackingNumber: "AB-1234" })).status).toBe(200);
+    expect((await mine(u, id)).tracking).toEqual({ carrier: "other", carrierLabel: "その他", number: "AB-1234", trackingPage: null });
+    const audit = (await db.query("select detail from audit_logs where action = 'shop.tracking' and entity_id = $1", [id])).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0].detail).toMatchObject({ previous: "123456789012", tracking: "AB-1234" });
+    // Shipped without a number (e.g. a letter service): the buyer sees no tracking.
+    expect((await call(SUPPORT, `shop/orders/${id}/tracking`, { carrier: null, trackingNumber: null })).status).toBe(200);
+    expect((await mine(u, id)).tracking).toBeNull();
+    expect((await call(EDITOR, `shop/orders/${id}/tracking`, { carrier: null, trackingNumber: null })).status).toBe(403);
+  });
+
   it("account deletion erases addresses of sent orders, keeps those still to ship", async () => {
     const ctx = ctxOn();
     const item = await goods(3);

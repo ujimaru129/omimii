@@ -110,7 +110,7 @@ function pay(i: ItemState, quantity: number, provider: ShopOrderView["provider"]
   const v: ShopOrderView = {
     orderId, status: "paid", item: { id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, imageUrl: i.imageUrl },
     quantity, amount: i.priceJpy * quantity + i.shippingJpy, shippingJpy: i.shippingJpy, provider, fulfilment: physical ? "to_ship" : "none",
-    shipsNote: i.shipsNote, shippedAt: null, shipTo: physical ? { name: "テスト 花子", postalCode: "100-0001", address: "東京都千代田区（テスト住所）" } : null,
+    shipsNote: i.shipsNote, shippedAt: null, tracking: null, shipTo: physical ? { name: "テスト 花子", postalCode: "100-0001", address: "東京都千代田区（テスト住所）" } : null,
     draws, createdAt: new Date().toISOString(), paidAt: new Date().toISOString(),
   };
   orders.set(orderId, { view: v, prizeIds: draws.map((d) => d.prizeId) });
@@ -165,7 +165,7 @@ export const previewShopApi = {
     reservations.set(orderId, { itemId, draws: s.draws });
     const v: ShopOrderView = {
       orderId, status: "pending", item: { id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, imageUrl: i.imageUrl },
-      quantity: s.draws, amount: i.priceJpy * s.draws, shippingJpy: 0, provider: "apple", fulfilment: "none", shipsNote: "", shippedAt: null, shipTo: null,
+      quantity: s.draws, amount: i.priceJpy * s.draws, shippingJpy: 0, provider: "apple", fulfilment: "none", shipsNote: "", shippedAt: null, tracking: null, shipTo: null,
       draws: [], createdAt: new Date().toISOString(), paidAt: null,
     };
     orders.set(orderId, { view: v, prizeIds: [] });

@@ -102,6 +102,37 @@ export const ShopOrderStatus = z.enum(["pending", "paid", "closed", "refunded", 
 export type ShopOrderStatus = z.infer<typeof ShopOrderStatus>;
 export const ShopFulfilment = z.enum(["none", "to_ship", "hold", "shipped", "canceled"]);
 
+/**
+ * Carriers a shipment can be recorded with (B40). The buyer sees the carrier, the tracking number and
+ * a link to the carrier's own tracking page (fixed here, never a URL typed by staff). The number is
+ * not put into the link: the carriers' query parameters are not documented for linking.
+ * UNVERIFIED (verification.md C44): that these pages are the current official tracking pages.
+ */
+export const ShopCarrier = z.enum(["yamato", "sagawa", "japanpost", "other"]);
+export type ShopCarrier = z.infer<typeof ShopCarrier>;
+export const SHOP_CARRIERS: Record<ShopCarrier, { label: string; trackingPage: string | null }> = {
+  yamato: { label: "ヤマト運輸", trackingPage: "https://toi.kuronekoyamato.co.jp/cgi-bin/tneko" },
+  sagawa: { label: "佐川急便", trackingPage: "https://k2k.sagawa-exp.co.jp/p/sagawa/web/okurijoinput.jsp" },
+  japanpost: { label: "日本郵便", trackingPage: "https://trackings.post.japanpost.jp/services/srv/search/" },
+  other: { label: "その他", trackingPage: null },
+};
+/** Digits, letters and hyphens; spaces are removed before checking. */
+export const SHOP_TRACKING_NUMBER = /^[0-9A-Za-z-]{4,40}$/;
+export const normalizeTrackingNumber = (s: string) => s.replace(/[\s\u3000]/g, "");
+export const ShopTracking = z.object({
+  carrier: ShopCarrier,
+  carrierLabel: z.string(),
+  number: z.string().nullable(),
+  trackingPage: z.url().nullable(),
+});
+export type ShopTracking = z.infer<typeof ShopTracking>;
+export function shopTracking(carrier: string | null, number: string | null): ShopTracking | null {
+  const c = ShopCarrier.safeParse(carrier);
+  if (!c.success) return null;
+  const meta = SHOP_CARRIERS[c.data];
+  return { carrier: c.data, carrierLabel: meta.label, number, trackingPage: meta.trackingPage };
+}
+
 export const ShopOrderView = z.object({
   orderId: z.uuid(),
   status: ShopOrderStatus,
@@ -113,6 +144,8 @@ export const ShopOrderView = z.object({
   fulfilment: ShopFulfilment,
   shipsNote: z.string(),
   shippedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Carrier and tracking number once shipped (B40); null when none was recorded. */
+  tracking: ShopTracking.nullable(),
   /** The buyer's own address as Stripe collected it (shown on their order only). */
   shipTo: z.object({ name: z.string(), postalCode: z.string(), address: z.string() }).nullable(),
   draws: z.array(ShopDrawView),
@@ -208,7 +241,16 @@ export const AdminShopSku = z.object({
   draws: z.int().min(1).max(10),
   active: z.boolean(),
 }).strict();
-export const AdminShipment = z.object({ note: z.string().max(200).optional() }).strict();
+const TrackingNumber = z.string().transform(normalizeTrackingNumber).pipe(z.string().regex(SHOP_TRACKING_NUMBER));
+export const AdminShipment = z.object({
+  note: z.string().max(200).optional(),
+  carrier: ShopCarrier.optional(),
+  trackingNumber: TrackingNumber.optional(),
+}).strict().refine((b) => !b.trackingNumber || b.carrier, { message: "a tracking number needs its carrier", path: ["carrier"] });
+export const AdminShipmentTracking = z.object({
+  carrier: ShopCarrier.nullable(),
+  trackingNumber: TrackingNumber.nullable(),
+}).strict().refine((b) => !b.trackingNumber || b.carrier, { message: "a tracking number needs its carrier", path: ["carrier"] });
 export const AdminShipmentHold = z.object({ hold: z.boolean(), note: z.string().max(200).optional() }).strict();
 export const AdminBonusLotteryOnly = z.object({ lotteryOnly: z.boolean() }).strict();
 
@@ -277,6 +319,8 @@ export interface AdminShopOrder {
   paidAt: string | null;
   shippedAt: string | null;
   trackingNote: string | null;
+  carrier: ShopCarrier | null;
+  trackingNumber: string | null;
   /** Purchase code marked into its wallpaper prizes (B39), shown as XXXX-XXXX; null when none. */
   purchaseCode: string | null;
   createdAt: string;

@@ -81,11 +81,28 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
         <dt>{lottery ? "回数" : "数量"}</dt><dd>{order.quantity}</dd>
         <dt>お支払い金額</dt><dd>{formatYen(order.amount)}</dd>
         {order.fulfilment !== "none" ? <><dt>発送</dt><dd>{`${FULFILMENT_LABEL[order.fulfilment]}${order.fulfilment === "to_ship" && order.shipsNote ? `（${order.shipsNote}）` : ""}`}</dd></> : null}
+        {order.tracking ? <><dt>配送</dt><dd><Tracking t={order.tracking} /></dd></> : null}
         {order.shipTo ? <><dt>お届け先</dt><dd>{`〒${order.shipTo.postalCode} ${order.shipTo.address} ${order.shipTo.name} 様`}</dd></> : null}
         <dt>注文番号</dt><dd className="sub">{order.orderId}</dd>
       </dl>
       <a className="btn ghost" href="/shop/orders">ご注文の一覧</a>
     </div>
+  );
+}
+
+/** Carrier, tracking number (copy) and the carrier's own tracking page (B40). */
+function Tracking({ t }: { t: NonNullable<ShopOrderView["tracking"]> }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    if (!t.number) return;
+    void navigator.clipboard.writeText(t.number).then(() => setCopied(true), () => setCopied(false));
+  };
+  return (
+    <span>
+      {t.carrierLabel}
+      {t.number ? <>{" "}<span style={{ fontVariantNumeric: "tabular-nums", letterSpacing: "0.04em" }}>{t.number}</span>{" "}<button type="button" className="btn ghost small" onClick={copy}>{copied ? "コピーしました" : "番号をコピー"}</button></> : null}
+      {t.trackingPage ? <>{" "}<a href={t.trackingPage} target="_blank" rel="noopener noreferrer">{`${t.carrierLabel}の追跡ページ`}</a></> : null}
+    </span>
   );
 }
 

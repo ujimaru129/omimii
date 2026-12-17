@@ -1,7 +1,7 @@
 import {
   BonusLicenseRequest, type BonusLicenseResponse, type BonusItem, formatShipTo, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
   ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
-  ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, signMediaTicket, signPrizeLicense,
+  ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, shopTracking, signMediaTicket, signPrizeLicense,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
@@ -237,12 +237,12 @@ export function shopReserve(deps: ApiDeps): Handler {
 // ------------------------------------------------------------------------------------- orders
 type OrderRow = {
   id: string; state: string; quantity: number; amount_minor: string; shipping_jpy: number; provider: "stripe" | "apple" | "google";
-  fulfilment: ShopOrderView["fulfilment"]; shipped_at: Date | null; shipping: unknown; created_at: Date; paid_at: Date | null;
+  fulfilment: ShopOrderView["fulfilment"]; shipped_at: Date | null; carrier: string | null; tracking_number: string | null; shipping: unknown; created_at: Date; paid_at: Date | null;
   needs_review: boolean; stock_state: string; provider_session_id: string | null; item_id: string; slug: string; title: string;
   kind: "goods" | "lottery"; lottery_mode: "physical" | "digital" | null; image_url: string | null; ships_note: string;
   draws: ShopOrderView["draws"];
 };
-const ORDER_SELECT = `select o.id, o.state, o.quantity, o.amount_minor, o.shipping_jpy, o.provider, o.fulfilment, o.shipped_at, o.shipping,
+const ORDER_SELECT = `select o.id, o.state, o.quantity, o.amount_minor, o.shipping_jpy, o.provider, o.fulfilment, o.shipped_at, o.carrier, o.tracking_number, o.shipping,
        o.created_at, o.paid_at, o.needs_review, o.stock_state, o.provider_session_id,
        i.id as item_id, i.slug, i.title, i.kind, i.lottery_mode, case when i.image_approved then i.image_url end as image_url, i.ships_note,
        coalesce((select json_agg(json_build_object('seq', d.seq, 'prizeId', lp.id, 'rankLabel', lp.rank_label, 'title', lp.title,
@@ -272,6 +272,7 @@ function orderView(o: OrderRow): ShopOrderView {
     fulfilment: o.fulfilment,
     shipsNote: o.ships_note,
     shippedAt: iso(o.shipped_at),
+    tracking: o.fulfilment === "shipped" ? shopTracking(o.carrier, o.tracking_number) : null,
     shipTo: ship.success ? formatShipTo(ship.data) : null,
     draws: o.draws,
     createdAt: new Date(o.created_at).toISOString(),

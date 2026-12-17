@@ -1,7 +1,7 @@
 import type { ShopOrderView } from "@mimii/domain";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../src/api";
 import { Banner } from "../../../src/components";
@@ -108,6 +108,25 @@ export default function ShopOrderScreen() {
           <Text style={s.h2} accessibilityRole="header">お届け</Text>
           <Body>{FULFILMENT[order.fulfilment]}{order.shippedAt ? `（${new Date(order.shippedAt).toLocaleDateString("ja-JP")}）` : ""}</Body>
           {order.shipsNote && order.fulfilment !== "shipped" ? <Sub>{order.shipsNote}</Sub> : null}
+          {order.tracking ? (
+            <View style={{ gap: 4 }}>
+              <Body>{order.tracking.carrierLabel}</Body>
+              {order.tracking.number ? (
+                // Long-press to copy, then paste it into the carrier's tracking page.
+                <Text selectable style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLabel={`追跡番号 ${order.tracking.number.split("").join(" ")}`}>
+                  {`追跡番号 ${order.tracking.number}`}
+                </Text>
+              ) : null}
+              {order.tracking.trackingPage ? (
+                <Button
+                  label={`${order.tracking.carrierLabel}の追跡ページを開く`}
+                  kind="secondary"
+                  onPress={() => void Linking.openURL(order.tracking?.trackingPage ?? "")}
+                  accessibilityHint="追跡番号を長押しでコピーし、開いたページに貼り付けてください"
+                />
+              ) : null}
+            </View>
+          ) : null}
           {order.shipTo ? <Sub>{`〒${order.shipTo.postalCode} ${order.shipTo.address} ${order.shipTo.name} 様`}</Sub> : null}
         </View>
       ) : null}

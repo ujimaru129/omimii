@@ -1,7 +1,7 @@
 "use client";
 import {
   type AdminBonuses, type AdminCast, type AdminLotteryPrize, type AdminProductSummary, type AdminShopItem, type AdminShopOrder,
-  formatShipTo, formatOdds, lotteryOdds, type ShopShipping,
+  formatShipTo, formatOdds, lotteryOdds, normalizeTrackingNumber, SHOP_CARRIERS, SHOP_TRACKING_NUMBER, type ShopCarrier, type ShopShipping,
 } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -594,7 +594,24 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const [note, setNote] = useState("");
+  const [carrier, setCarrier] = useState<ShopCarrier | "">(o.carrier ?? "");
+  const [tracking, setTracking] = useState(o.trackingNumber ?? "");
   const post = (path: string, body: unknown, ok: string) => run(path, async () => { await adm("POST", `shop/orders/${o.id}/${path}`, body); setNote(""); await refresh(); }, ok);
+  const num = normalizeTrackingNumber(tracking);
+  // A number needs its carrier; the server checks the same.
+  const trackingError = num && !SHOP_TRACKING_NUMBER.test(num) ? "追跡番号は英数字とハイフン（4〜40 文字）です" : num && !carrier ? "配送事業者を選んでください" : null;
+  const trackingFields = (
+    <>
+      <label className="visually-hidden" htmlFor={`c-${o.id}`}>配送事業者</label>
+      <select id={`c-${o.id}`} className="input sm" value={carrier} onChange={(e) => setCarrier(e.target.value as ShopCarrier | "")}>
+        <option value="">配送事業者（任意）</option>
+        {(Object.keys(SHOP_CARRIERS) as ShopCarrier[]).map((c) => <option key={c} value={c}>{SHOP_CARRIERS[c].label}</option>)}
+      </select>
+      <label className="visually-hidden" htmlFor={`t-${o.id}`}>追跡番号</label>
+      <input id={`t-${o.id}`} className="input sm mono" style={{ width: 180 }} maxLength={60} placeholder="追跡番号（任意）" value={tracking}
+        onChange={(e) => setTracking(e.target.value)} aria-invalid={trackingError ? true : undefined} />
+    </>
+  );
   const prizes = o.draws.filter((d) => !d.revoked);
   return (
     <li>
@@ -609,14 +626,34 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
       {o.reviewNote ? <p className="sub">確認事項：{o.reviewNote}</p> : null}
       <p>{o.kind === "lottery" ? `${o.quantity} 回：` : `${o.quantity} 個`}{prizes.length ? prizes.map((d) => `${d.rankLabel} ${d.title}`).join("、") : ""}</p>
       {o.shipping ? <ShipTo s={o.shipping} /> : o.shippingPurged ? <p className="sub">住所は消去済みです。</p> : null}
-      {o.shippedAt ? <p className="sub">発送 {fmtDate(o.shippedAt)}{o.trackingNote ? `・${o.trackingNote}` : ""}</p> : null}
+      {o.shippedAt ? (
+        <p className="sub">
+          発送 {fmtDate(o.shippedAt)}
+          {o.carrier ? `・${SHOP_CARRIERS[o.carrier].label}` : ""}
+          {o.trackingNumber ? <>・<span className="mono">{o.trackingNumber}</span></> : o.fulfilment === "shipped" ? "・追跡番号なし" : ""}
+          {o.trackingNote ? `・${o.trackingNote}` : ""}
+        </p>
+      ) : null}
+      {o.fulfilment === "shipped" ? (
+        <details>
+          <summary className="sub">追跡番号を直す</summary>
+          <form className="btn-row" onSubmit={(e) => e.preventDefault()}>
+            {trackingFields}
+            <button type="button" className="btn ghost small" disabled={busy != null || trackingError != null}
+              onClick={() => void post("tracking", { carrier: carrier || null, trackingNumber: num || null }, "追跡番号を直しました")}>保存</button>
+          </form>
+          {trackingError ? <p className="sub" role="alert">{trackingError}</p> : null}
+        </details>
+      ) : null}
       {o.fulfilment === "to_ship" || o.fulfilment === "hold" ? (
         <form className="btn-row" onSubmit={(e) => e.preventDefault()}>
+          {o.fulfilment === "to_ship" ? trackingFields : null}
           <label className="visually-hidden" htmlFor={`n-${o.id}`}>メモ</label>
-          <input id={`n-${o.id}`} className="input sm" style={{ flex: "1 1 220px" }} maxLength={200} placeholder="追跡番号・保留理由など（任意）" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input id={`n-${o.id}`} className="input sm" style={{ flex: "1 1 220px" }} maxLength={200} placeholder="社内メモ・保留理由（購入者には見えません）" value={note} onChange={(e) => setNote(e.target.value)} />
           {o.fulfilment === "to_ship" ? (
             <>
-              <button type="button" className="btn small" disabled={busy != null} onClick={() => void post("ship", note ? { note } : {}, "発送済みにしました")}>発送済みにする</button>
+              <button type="button" className="btn small" disabled={busy != null || trackingError != null}
+                onClick={() => void post("ship", { ...(note ? { note } : {}), ...(carrier ? { carrier } : {}), ...(num ? { trackingNumber: num } : {}) }, "発送済みにしました")}>発送済みにする</button>
               <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => void post("hold", { hold: true, ...(note ? { note } : {}) }, "保留にしました")}>保留</button>
             </>
           ) : (
@@ -624,6 +661,7 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
           )}
         </form>
       ) : null}
+      {o.fulfilment === "to_ship" && trackingError ? <p className="sub" role="alert">{trackingError}</p> : null}
       {toast.node}
     </li>
   );

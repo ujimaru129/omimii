@@ -1,6 +1,6 @@
 import {
   type AdminShopItem, AdminShopItemSave, type AdminShopOrder, AdminLotteryPrizeSave, AdminShopStock, AdminShopSku,
-  AdminShipment, AdminShipmentHold, AdminBonusLotteryOnly, PHOTOBOOK_MARK_CODE, ShopShipping, type StaffRole,
+  AdminShipment, AdminShipmentHold, AdminShipmentTracking, AdminBonusLotteryOnly, PHOTOBOOK_MARK_CODE, ShopShipping, type StaffRole,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { AuthUser } from "./auth";
@@ -78,6 +78,7 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
       amount: Number(o.amount_minor), fulfilment: o.fulfilment, stockState: o.stock_state, needsReview: o.needs_review,
       reviewNote: o.review_note, shipping: ship.success ? ship.data : null, shippingPurged: o.shipping_purged_at !== null,
       draws: o.draws, paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), trackingNote: o.tracking_note,
+      carrier: o.carrier, trackingNumber: o.tracking_number,
       purchaseCode: o.mark_code ? `${o.mark_code.slice(0, 4)}-${o.mark_code.slice(4)}` : null, createdAt: iso(o.created_at) ?? "",
     };
   });
@@ -200,7 +201,16 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
       method: "POST", pattern: ["shop", "orders", ":id", "ship"], run: async (req, p) => {
         const user = await staff(req, S, "shop.ship");
         const b = await readJson(req, AdminShipment);
-        await db.query("select public.admin_mark_shipped($1,$2,$3)", [user.id, uuid.parse(p.id), b.note ?? null]);
+        await db.query("select public.admin_mark_shipped($1,$2,$3,$4,$5)", [user.id, uuid.parse(p.id), b.note ?? null, b.carrier ?? null, b.trackingNumber ?? null]);
+        return json({ ok: true });
+      },
+    },
+    {
+      // Corrects the carrier / tracking number of a shipped order (B40).
+      method: "POST", pattern: ["shop", "orders", ":id", "tracking"], run: async (req, p) => {
+        const user = await staff(req, S, "shop.tracking");
+        const b = await readJson(req, AdminShipmentTracking);
+        await db.query("select public.admin_set_tracking($1,$2,$3,$4)", [user.id, uuid.parse(p.id), b.carrier, b.trackingNumber]);
         return json({ ok: true });
       },
     },
