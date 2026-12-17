@@ -15,6 +15,7 @@ import {
 } from "../src/notifications";
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
+import { useShopAvailable } from "../src/shop";
 import { FONT_JP, theme } from "../src/theme";
 import { Card, Chip, LoginPrompt, s, StateView, Sub } from "../src/ui";
 
@@ -22,7 +23,8 @@ import { Card, Chip, LoginPrompt, s, StateView, Sub } from "../src/ui";
  * お知らせ設定 (Phase2 P2-3, ADR-0019). Notifications are off until the user turns them on here; the OS
  * permission is asked at that moment, not before. おやすみ時間 always exists (SPEC「就寝時間の強制通知
  * なし」): a release that comes out inside it is announced when it ends. Which casts notify is chosen per
- * cast on 推し.
+ * cast on 推し. With the shop on, the same switch also covers "your order has shipped" (its own switch
+ * below, on by default; ADR-0031 §7).
  */
 const STARTS = ["20:00", "21:00", "22:00", "23:00", "00:00", "01:00"];
 const ENDS = ["05:00", "06:00", "07:00", "08:00", "09:00", "10:00"];
@@ -31,6 +33,7 @@ const withValue = (list: string[], v: string) => (list.includes(v) ? list : [...
 export default function NotificationSettingsScreen() {
   const { signedIn, ready } = useAuth();
   const { available, settings, setSettings, error, reload } = useNotificationSettings();
+  const shop = useShopAvailable();
   const [permission, setPermission] = useState<PushPermission | null>(null);
   const [registered, setRegistered] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,7 @@ export default function NotificationSettingsScreen() {
       quietStart: current.quietStart,
       quietEnd: current.quietEnd,
       showDetails: current.showDetails,
+      shopUpdates: current.shopUpdates,
       timeZone: deviceTimeZone(),
       ...next,
     };
@@ -125,8 +129,8 @@ export default function NotificationSettingsScreen() {
       <Stack.Screen options={{ title: "お知らせ設定" }} />
       <Card>
         <SwitchRow
-          label="推しの新作のお知らせ"
-          detail="オンにすると端末の通知の許可を求めます"
+          label={shop ? "お知らせを受け取る" : "推しの新作のお知らせ"}
+          detail={shop ? "推しの新作とグッズの発送をお知らせします。オンにすると端末の通知の許可を求めます" : "オンにすると端末の通知の許可を求めます"}
           value={s0.enabled && registered}
           onChange={(v) => {
             if (!busy) void toggle(v, s0);
@@ -161,11 +165,26 @@ export default function NotificationSettingsScreen() {
       <Card>
         <SwitchRow
           label="通知に作品名を表示"
-          detail="オフのときは「フォロー中のキャストの新作が出ました」とだけ表示します（ロック画面にも出ます）"
+          detail={
+            shop
+              ? "オフのときは「フォロー中のキャストの新作が出ました」「ご注文の商品を発送しました」とだけ表示します（ロック画面にも出ます）"
+              : "オフのときは「フォロー中のキャストの新作が出ました」とだけ表示します（ロック画面にも出ます）"
+          }
           value={s0.showDetails}
           onChange={(v) => void save({ showDetails: v }, s0)}
         />
       </Card>
+
+      {shop ? (
+        <Card>
+          <SwitchRow
+            label="グッズの発送のお知らせ"
+            detail="ショップのご注文を発送したときにお知らせします（おやすみ時間は避けます）"
+            value={s0.shopUpdates}
+            onChange={(v) => void save({ shopUpdates: v }, s0)}
+          />
+        </Card>
+      ) : null}
 
       <Row
         label="お知らせするキャスト"

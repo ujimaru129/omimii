@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { isNotificationRoute, NOTIFY_ANDROID_CHANNEL, type NotificationSettings } from "@mimii/domain";
+import { isNotificationRoute, NOTIFY_ANDROID_CHANNEL, NOTIFY_SHOP_ANDROID_CHANNEL, type NotificationSettings } from "@mimii/domain";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
@@ -39,6 +39,12 @@ async function ensureChannel() {
   if (Platform.OS !== "android") return;
   await Notifications.setNotificationChannelAsync(NOTIFY_ANDROID_CHANNEL, {
     name: "新作のお知らせ",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: null,
+    enableVibrate: false,
+  });
+  await Notifications.setNotificationChannelAsync(NOTIFY_SHOP_ANDROID_CHANNEL, {
+    name: "グッズの発送のお知らせ",
     importance: Notifications.AndroidImportance.DEFAULT,
     sound: null,
     enableVibrate: false,
@@ -117,6 +123,8 @@ async function refreshRegistration() {
   if (!old) return;
   if ((await pushPermission()) !== "granted") return;
   try {
+    // Channels added in later versions (shop updates) exist before the first push on that channel.
+    await ensureChannel();
     const token = await expoToken();
     if (token !== old) await api.unregisterPushDevice(old).catch(() => undefined);
     await api.registerPushDevice(token, Platform.OS === "ios" ? "ios" : "android");

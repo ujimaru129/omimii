@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNotificationRoute, newReleaseContent, NotificationSettingsUpdate, PushDeviceRegister } from "../src/index";
+import { isNotificationRoute, newReleaseContent, NotificationSettingsUpdate, PushDeviceRegister, shopShippedContent } from "../src/index";
 
 const P1 = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const P2 = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -25,7 +25,9 @@ describe("new-release notification content (ADR-0019)", () => {
   it("the app opens only routes the server produces", () => {
     expect(isNotificationRoute(`/product/${P1}`)).toBe(true);
     expect(isNotificationRoute("/follows")).toBe(true);
-    for (const bad of ["/account/delete", `/product/${P1}/../x`, "https://evil.test", `//product/${P1}`, null, 3, "/product/not-a-uuid"]) {
+    expect(isNotificationRoute(`/shop/order/${P1}`)).toBe(true);
+    expect(isNotificationRoute("/shop/orders")).toBe(true);
+    for (const bad of [`/shop/order/${P1}/x`, "/shop/order/1", "/shop", "/account/delete", `/product/${P1}/../x`, "https://evil.test", `//product/${P1}`, null, 3, "/product/not-a-uuid"]) {
       expect(isNotificationRoute(bad)).toBe(false);
     }
   });
@@ -39,5 +41,22 @@ describe("new-release notification content (ADR-0019)", () => {
     expect(NotificationSettingsUpdate.safeParse({ ...ok, quietEnd: "22:00" }).success).toBe(false);
     expect(NotificationSettingsUpdate.safeParse({ ...ok, quietStart: "22:05" }).success).toBe(false);
     expect(NotificationSettingsUpdate.safeParse({ ...ok, timeZone: "../../etc/passwd" }).success).toBe(false);
+    expect(NotificationSettingsUpdate.safeParse({ ...ok, shopUpdates: false }).success).toBe(true);
+    expect(NotificationSettingsUpdate.safeParse({ ...ok, shopUpdates: "no" }).success).toBe(false);
+  });
+});
+
+describe("shop shipped notice content (ADR-0031 §7)", () => {
+  it("names the item only with details, never the address or tracking", () => {
+    const one = shopShippedContent([{ orderId: P1, title: "アクスタ" }], false);
+    expect(one).toEqual({ title: "発送のお知らせ", body: "ご注文の商品を発送しました", url: `/shop/order/${P1}` });
+    const two = shopShippedContent([{ orderId: P1, title: "アクスタ" }, { orderId: P2, title: "缶バッジ" }], false);
+    expect(two).toEqual({ title: "発送のお知らせ", body: "ご注文の商品を2件発送しました", url: "/shop/orders" });
+    expect(JSON.stringify([one, two])).not.toMatch(/アクスタ|缶バッジ/);
+    expect(shopShippedContent([{ orderId: P1, title: "アクスタ" }], true).body).toBe("「アクスタ」を発送しました");
+    const many = shopShippedContent([{ orderId: P1, title: "あ".repeat(200) }, { orderId: P2, title: "缶バッジ" }], true);
+    expect(many.body.length).toBeLessThanOrEqual(120);
+    expect(many.url).toBe("/shop/orders");
+    expect(() => shopShippedContent([], true)).toThrow();
   });
 });

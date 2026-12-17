@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { evaluatePrizeLicense, publicKeyFromSecret, SHOP_MINOR_MONTHLY_LIMITS, verifyMediaTicket } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
-  adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, revenueCatWebhook,
-  shopBuyer, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
+  adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, putNotificationSettings,
+  registerPushDevice, revenueCatWebhook, runNotifications, shopBuyer, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve,
+  stripeWebhook, syncRevenueCat, type PushMessage, type PushSender,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
 import { db, makeDeps, newUser as newAccount, post, rcEvent, tokenFor } from "./helpers";
@@ -909,5 +910,169 @@ describe("shop: fulfilment and personal data", () => {
     expect(mine.orders.map((o: { orderId: string }) => o.orderId)).toEqual([r.body.orderId]);
     const other = await (await listShopOrders(ctx.deps)(new Request("https://api.test/v1/shop/orders", { headers: await bearer(await newUser()) }))).json();
     expect(other.orders).toEqual([]);
+  });
+});
+
+describe("shop: shipped notices (ADR-0031 §7)", () => {
+  class Sender implements PushSender {
+    readonly name = "log" as const;
+    sent: PushMessage[] = [];
+    async send(messages: PushMessage[]) {
+      this.sent.push(...messages);
+      return messages.map(() => ({ status: "ok" as const, id: `t-${randomUUID()}` }));
+    }
+    async receipts() {
+      return {};
+    }
+  }
+  const pad = (n: number) => String(((n % 24) + 24) % 24).padStart(2, "0");
+  const awake = () => {
+    const h = new Date().getUTCHours();
+    return { quietStart: `${pad(h + 3)}:00`, quietEnd: `${pad(h + 6)}:00`, timeZone: "UTC" };
+  };
+  const asleep = () => {
+    const h = new Date().getUTCHours();
+    return { quietStart: `${pad(h - 1)}:00`, quietEnd: `${pad(h + 2)}:00`, timeZone: "UTC" };
+  };
+  const nctx = makeDeps({ ...ON, notificationsEnabled: true });
+  async function settings(u: string, body: Record<string, unknown>) {
+    const r = await putNotificationSettings(nctx.deps)(new Request("https://api.test/v1/notifications/settings", {
+      method: "PUT", headers: { ...(await bearer(u)), "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true, showDetails: false, ...awake(), ...body }),
+    }));
+    expect(r.status).toBe(200);
+    return r.json();
+  }
+  async function device(u: string) {
+    const t = `ExponentPushToken[${randomUUID().replace(/-/g, "").slice(0, 22)}]`;
+    const r = await registerPushDevice(nctx.deps)(new Request("https://api.test/v1/push/devices", {
+      method: "PUT", headers: { ...(await bearer(u)), "content-type": "application/json" }, body: JSON.stringify({ token: t, platform: "android" }),
+    }));
+    expect(r.status).toBe(200);
+    return t;
+  }
+  /** A buyer with a paid goods order waiting for shipment. */
+  async function buyer(opts: { notify?: Record<string, unknown> | null; device?: boolean } = {}) {
+    const u = await newUser();
+    if (opts.notify !== null) await settings(u, opts.notify ?? {});
+    const token = opts.device === false ? null : await device(u);
+    const ctx = ctxOn();
+    const item = await goods(5);
+    const c = await checkout(ctx, u, item);
+    await pay(ctx, u, c.body.orderId);
+    return { u, token, orderId: c.body.orderId as string };
+  }
+  const ship = (orderId: string) => db.query("select public.admin_mark_shipped($1,$2,null,'yamato','123456789012')", [SUPPORT, orderId]);
+  const notices = async (orderId: string) =>
+    (await db.query<{ state: string; reason: string | null; scheduled_at: Date; attempts: number }>(
+      "select state, reason, scheduled_at, attempts from shop_notifications where order_id = $1", [orderId])).rows;
+  const run = (sender: PushSender, over: { now?: Date; shopEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, shopEnabled: over.shopEnabled ?? true, pushSender: sender }, over.now ? { now: over.now } : {});
+
+  it("sends one generic push per shipment to the buyer's devices, never again (tracking edits included)", async () => {
+    const b = await buyer();
+    expect(await notices(b.orderId)).toEqual([]);
+    await ship(b.orderId);
+    expect(await notices(b.orderId)).toMatchObject([{ state: "queued" }]);
+    const sender = new Sender();
+    await run(sender);
+    const mine = sender.sent.filter((m) => m.to === b.token);
+    expect(mine).toEqual([{ to: b.token, title: "発送のお知らせ", body: "ご注文の商品を発送しました", data: { url: `/shop/order/${b.orderId}` }, channelId: "shop-updates" }]);
+    // Nothing personal in the payload: no item name, address or tracking number.
+    expect(JSON.stringify(mine)).not.toMatch(/アクリル|千代田|123456789012|yamato/);
+    expect(await notices(b.orderId)).toMatchObject([{ state: "sent", attempts: 1 }]);
+    // Correcting the tracking number later queues nothing; a second run sends nothing.
+    await db.query("select public.admin_set_tracking($1,$2,'sagawa','999988887777')", [SUPPORT, b.orderId]);
+    const again = new Sender();
+    await run(again);
+    expect(again.sent.filter((m) => m.to === b.token)).toEqual([]);
+    expect(await notices(b.orderId)).toHaveLength(1);
+  });
+
+  it("names the item only when details are on; groups two shipments into one push", async () => {
+    const b = await buyer({ notify: { showDetails: true } });
+    const ctx = ctxOn();
+    const second = await checkout(ctx, b.u, await goods(5));
+    await pay(ctx, b.u, second.body.orderId);
+    await ship(b.orderId);
+    await ship(second.body.orderId);
+    const sender = new Sender();
+    const r = await run(sender);
+    const mine = sender.sent.filter((m) => m.to === b.token);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ body: "「テスト用アクリルスタンド」ほか1件を発送しました", data: { url: "/shop/orders" } });
+    expect(r.shopUsers).toBeGreaterThanOrEqual(1);
+  });
+
+  it("needs notifications on, shop updates on and a device; turning off later cancels", async () => {
+    const off = await buyer({ notify: null });
+    const noShop = await buyer({ notify: { shopUpdates: false } });
+    const noDevice = await buyer({ device: false });
+    for (const b of [off, noShop, noDevice]) {
+      await ship(b.orderId);
+      expect(await notices(b.orderId)).toEqual([]);
+    }
+    // Saved settings without shopUpdates (older app) keep the saved value.
+    expect((await settings(noShop.u, {})).shopUpdates).toBe(false);
+
+    const later = await buyer();
+    await ship(later.orderId);
+    expect(await notices(later.orderId)).toMatchObject([{ state: "queued" }]);
+    await settings(later.u, { shopUpdates: false });
+    expect(await notices(later.orderId)).toMatchObject([{ state: "cancelled", reason: "disabled" }]);
+
+    // Refunded after shipping (e.g. lost parcel) but before the run: not sent.
+    const refunded = await buyer();
+    await ship(refunded.orderId);
+    const pi = (await order(refunded.orderId)).external_tx_id;
+    await db.query("select apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi]);
+    const sender = new Sender();
+    await run(sender);
+    expect(await notices(refunded.orderId)).toMatchObject([{ state: "cancelled", reason: "not_wanted" }]);
+    expect(sender.sent.filter((m) => m.to === refunded.token)).toEqual([]);
+  });
+
+  it("waits for quiet hours to end, drops stale notices, never resends after a lost worker", async () => {
+    const night = await buyer({ notify: asleep() });
+    await ship(night.orderId);
+    const sender = new Sender();
+    await run(sender);
+    expect(sender.sent.filter((m) => m.to === night.token)).toEqual([]);
+    const [n] = await notices(night.orderId);
+    expect(n).toMatchObject({ state: "queued" });
+    expect(n!.scheduled_at.getTime()).toBeGreaterThan(Date.now());
+
+    const stale = await buyer();
+    await ship(stale.orderId);
+    await db.query("update shop_notifications set created_at = now() - interval '73 hours' where order_id = $1", [stale.orderId]);
+    await run(new Sender());
+    expect(await notices(stale.orderId)).toMatchObject([{ state: "cancelled", reason: "expired" }]);
+
+    const lost = await buyer();
+    await ship(lost.orderId);
+    await db.query("update shop_notifications set state = 'sending', updated_at = now() - interval '31 minutes' where order_id = $1", [lost.orderId]);
+    const s2 = new Sender();
+    await run(s2);
+    expect(await notices(lost.orderId)).toMatchObject([{ state: "unknown", reason: "worker_lost" }]);
+    expect(s2.sent.filter((m) => m.to === lost.token)).toEqual([]);
+  });
+
+  it("is not sent while the shop or notifications are off", async () => {
+    const a = await buyer();
+    await ship(a.orderId);
+    await run(new Sender(), { shopEnabled: false });
+    expect(await notices(a.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+    const b = await buyer();
+    await ship(b.orderId);
+    await run(new Sender(), { notificationsEnabled: false });
+    expect(await notices(b.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+  });
+
+  it("account deletion removes the notices", async () => {
+    const b = await buyer();
+    await ship(b.orderId);
+    expect(await notices(b.orderId)).toHaveLength(1);
+    await db.query("insert into account_deletions(user_id) values ($1)", [b.u]);
+    expect(await notices(b.orderId)).toEqual([]);
   });
 });

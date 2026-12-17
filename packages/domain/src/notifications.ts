@@ -18,6 +18,10 @@ export const NOTIFY_DEFAULT_QUIET = { start: "22:00", end: "08:00" } as const;
 export const NOTIFY_DEFAULT_TIME_ZONE = "Asia/Tokyo";
 /** Android notification channel the app creates; the server sets it on every message. */
 export const NOTIFY_ANDROID_CHANNEL = "new-releases";
+/** Android channel for shop order updates (shipped), so users can mute it separately in the OS. */
+export const NOTIFY_SHOP_ANDROID_CHANNEL = "shop-updates";
+/** A shipped notice that could not go out within this many hours is dropped (it is old news). */
+export const SHOP_NOTICE_WINDOW_HOURS = 72;
 
 /** Expo push token as returned by `getExpoPushTokenAsync` (the DB has the same check). */
 export const PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
@@ -41,6 +45,8 @@ export const NotificationSettingsUpdate = z
     timeZone: TimeZoneName,
     /** Off: the lock screen says only that a followed cast released something (no cast name, no title). */
     showDetails: z.boolean(),
+    /** Shop: "your order has shipped" (ADR-0031 §7). Omitted by older apps: the saved value is kept. */
+    shopUpdates: z.boolean().optional(),
   })
   .strict()
   .refine((s) => s.quietStart !== s.quietEnd, { message: "quiet hours cannot be empty", path: ["quietEnd"] });
@@ -52,6 +58,8 @@ export const NotificationSettings = z.object({
   quietEnd: QuietTime,
   timeZone: z.string(),
   showDetails: z.boolean(),
+  /** Shop shipped notices (on by default; they also need `enabled`). */
+  shopUpdates: z.boolean(),
   /** Active push devices of this account. 0 while enabled means nothing can be delivered. */
   devices: z.int().nonnegative(),
   /** Casts followed with notify on. */
@@ -90,8 +98,28 @@ export function newReleaseContent(items: NewReleaseItem[], showDetails: boolean)
   return { title: "新作のお知らせ", body: clip(`${first.castName}「${first.title}」ほか${items.length - 1}件`, 120), url };
 }
 
+export interface ShopShippedItem {
+  orderId: string;
+  title: string;
+}
+
+/**
+ * "Shipped" push for a user's orders shipped in one run. Without `showDetails` the item is not named
+ * (lock screen and payload). Never contains the address, the carrier or the tracking number.
+ */
+export function shopShippedContent(items: ShopShippedItem[], showDetails: boolean): NotificationContent {
+  const first = items[0];
+  if (!first) throw new Error("no items");
+  const one = items.length === 1;
+  const url = one ? `/shop/order/${first.orderId}` : "/shop/orders";
+  const title = "発送のお知らせ";
+  if (!showDetails) return { title, body: one ? "ご注文の商品を発送しました" : `ご注文の商品を${items.length}件発送しました`, url };
+  if (one) return { title, body: clip(`「${first.title}」を発送しました`, 120), url };
+  return { title, body: clip(`「${first.title}」ほか${items.length - 1}件を発送しました`, 120), url };
+}
+
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const ROUTE = new RegExp(`^(/product/${UUID}|/follows)$`);
+const ROUTE = new RegExp(`^(/product/${UUID}|/follows|/shop/order/${UUID}|/shop/orders)$`);
 /** Only routes the server produces; anything else in a notification payload is ignored. */
 export function isNotificationRoute(url: unknown): url is string {
   return typeof url === "string" && ROUTE.test(url);

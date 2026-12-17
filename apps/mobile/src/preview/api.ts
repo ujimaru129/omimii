@@ -212,7 +212,7 @@ export const previewApi = {
     requireSession();
     const body = NotificationSettingsUpdate.safeParse(input);
     if (!body.success) bad(body.error);
-    previewState.notifications = { ...body.data };
+    previewState.notifications = { ...body.data, shopUpdates: body.data.shopUpdates ?? previewState.notifications.shopUpdates };
     return notificationSettingsView();
   },
   async registerPushDevice(token: string, platform: "ios" | "android") {
