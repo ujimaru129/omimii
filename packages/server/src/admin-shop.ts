@@ -1,6 +1,6 @@
 import {
   type AdminShopItem, AdminShopItemSave, type AdminShopOrder, AdminLotteryPrizeSave, AdminShopStock, AdminShopSku,
-  AdminShipment, AdminShipmentHold, AdminBonusLotteryOnly, ShopShipping, type StaffRole,
+  AdminShipment, AdminShipmentHold, AdminBonusLotteryOnly, PHOTOBOOK_MARK_CODE, ShopShipping, type StaffRole,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { AuthUser } from "./auth";
@@ -50,7 +50,7 @@ async function loadItems(db: Db, id: string | null): Promise<AdminShopItem[]> {
   }));
 }
 
-async function loadOrders(db: Db, environment: string, filter: z.infer<typeof FulfilmentFilter>, itemId: string | null): Promise<AdminShopOrder[]> {
+async function loadOrders(db: Db, environment: string, filter: z.infer<typeof FulfilmentFilter>, itemId: string | null, code: string | null = null): Promise<AdminShopOrder[]> {
   const where = {
     to_ship: "o.fulfilment = 'to_ship'",
     hold: "o.fulfilment = 'hold'",
@@ -58,15 +58,18 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
     review: "o.needs_review",
     all: "o.state not in ('created')",
   }[filter];
+  // A purchase code read from a leaked wallpaper prize (B39) finds its order whatever the filter.
   const r = await db.query(
-    `select o.*, i.title as item_title, i.kind,
+    `select o.*, i.title as item_title, i.kind, (select m.code from public.shop_marks m where m.order_id = o.id) as mark_code,
             coalesce((select json_agg(json_build_object('seq', d.seq, 'rankLabel', lp.rank_label, 'title', lp.title, 'revoked', d.revoked_at is not null) order by d.seq)
                        from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws
        from public.shop_orders o join public.shop_items i on i.id = o.item_id
-      where o.environment = $1 and ${where} and ($2::uuid is null or o.item_id = $2)
+      where o.environment = $1 and ($2::uuid is null or o.item_id = $2)
+        and (case when $3::text is null then ${where}
+                  else exists (select 1 from public.shop_marks m where m.order_id = o.id and m.code = $3) end)
       order by o.paid_at nulls last, o.created_at
       limit 500`,
-    [environment, itemId],
+    [environment, itemId, code],
   );
   return r.rows.map((o) => {
     const ship = ShopShipping.safeParse(o.shipping);
@@ -74,7 +77,8 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
       id: o.id, itemId: o.item_id, itemTitle: o.item_title, kind: o.kind, provider: o.provider, state: o.state, quantity: o.quantity,
       amount: Number(o.amount_minor), fulfilment: o.fulfilment, stockState: o.stock_state, needsReview: o.needs_review,
       reviewNote: o.review_note, shipping: ship.success ? ship.data : null, shippingPurged: o.shipping_purged_at !== null,
-      draws: o.draws, paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), trackingNote: o.tracking_note, createdAt: iso(o.created_at) ?? "",
+      draws: o.draws, paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), trackingNote: o.tracking_note,
+      purchaseCode: o.mark_code ? `${o.mark_code.slice(0, 4)}-${o.mark_code.slice(4)}` : null, createdAt: iso(o.created_at) ?? "",
     };
   });
 }
@@ -187,7 +191,9 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
         const q = new URL(req.url).searchParams;
         const filter = FulfilmentFilter.parse(q.get("filter") ?? "to_ship");
         const item = q.get("item");
-        return json({ orders: await loadOrders(db, deps.environment, filter, item ? uuid.parse(item) : null) });
+        const code = q.get("code");
+        if (code !== null && !PHOTOBOOK_MARK_CODE.test(code)) throw new AppError("invalid_input", "purchase code must look like XXXX-XXXX");
+        return json({ orders: await loadOrders(db, deps.environment, filter, item ? uuid.parse(item) : null, code ? code.replace("-", "").toUpperCase() : null) });
       },
     },
     {

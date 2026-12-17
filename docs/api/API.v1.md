@@ -55,7 +55,8 @@
 | POST /v1/shop/checkout | 認証必須。`{itemId, quantity, idempotencyKey}`（金額は受け取らない）→ `{url, orderId}`（Stripe Checkout、31 分で期限切れ、在庫は 45 分確保）。アプリからのデジタルくじは 409 `not_for_sale`。売り切れ 409 `sold_out`、未払いの確保が 3 件 409 `too_many_open_orders`、同じキーで終了済み 409 `checkout_closed` |
 | POST /v1/shop/reserve | 認証必須。アプリのデジタルくじだけ。`{itemId, platform, sku, idempotencyKey}` → `{orderId, sku, draws, reservedUntil}`。この後ストアで消耗型を購入し、RevenueCat の照合で支払い済みになる |
 | GET /v1/shop/orders・GET /v1/shop/orders/:id | 認証必須。本人の注文だけ。1 件の取得は未払いのとき受信箱の処理と Stripe / RevenueCat の確認を行う（レート制限あり）。`{orderId, status: pending\|paid\|closed\|refunded\|needs_support, item, quantity, amount, shippingJpy, provider, fulfilment, shipsNote, shippedAt, shipTo, draws: [{seq, prizeId, rankLabel, title, imageUrl, digital, revoked}], createdAt, paidAt}` |
-| GET /v1/shop/prizes | 認証必須。くじで当たったデジタル特典（返金された回を除く）。`{prizes: [{item, rankLabel, count, bonus: BonusItem}], expiresAt}` |
+| GET /v1/shop/prizes | 認証必須。くじで当たったデジタル特典（返金された回を除く）。`{prizes: [{item, rankLabel, count, bonus: BonusItem}], status, expiresAt}`。壁紙は当選した注文の購入コード入りのコピー（B39）。作り終わるまで `media: null`・`status: "preparing"`、失敗は `"failed"` |
+| POST /v1/shop/items/:id/prizes/license | 認証必須。アプリでくじで当たったボイス・動画を端末に保存してオフラインで再生するためのライセンス（ADR-0031 §6、B43）。`{deviceId}` → `{license, expiresAt, serverTime}`。ライセンスは `K1.` で始まる Ed25519 署名（利用者・端末・くじの商品 ID・課金環境、7 日）。そのくじの賞を持っていない（当たっていない・返金済み・存在しない ID）は 403、不正な ID は 404、持っている賞にボイス・動画が無い（配信停止を含む）は 409 `reason: not_ready`、端末が 5 台を超えると 409 `reason: device_limit`、`FEATURE_SHOP_LOTTERY` か `FEATURE_BONUS_CONTENT` が OFF は 404。未ログインは 401 |
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
 全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。

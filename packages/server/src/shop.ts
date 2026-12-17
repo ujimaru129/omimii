@@ -1,7 +1,7 @@
 import {
-  type BonusItem, formatShipTo, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
+  BonusLicenseRequest, type BonusLicenseResponse, type BonusItem, formatShipTo, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
   ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
-  ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, signMediaTicket,
+  ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, signMediaTicket, signPrizeLicense,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
@@ -334,7 +334,8 @@ const PRIZE_PLAY_TTL_SECONDS = 900;
 
 /**
  * GET /v1/shop/prizes — digital prizes the user won and still holds (refunds close them). Files stay
- * private; tickets only. Wallpapers are the original reviewed file (no purchase-code copy yet, ADR-0031).
+ * private; tickets only. Wallpapers are the winner's own copy with the order's purchase code (B39);
+ * until it is made the wallpaper has no media and the list says "preparing".
  */
 export function listShopPrizes(deps: ApiDeps): Handler {
   return handle(async (req) => {
@@ -359,6 +360,36 @@ export function listShopPrizes(deps: ApiDeps): Handler {
         order by i.published_at desc, lp.position`,
       [user.id, deps.environment],
     )).rows;
+    // Wallpapers: the copy of an order that won it (any of them), made by the media worker.
+    const copies = new Map<string, string>();
+    let status: ShopPrizeListResponse["status"] = "ready";
+    const walls = rows.filter((b) => b.kind === "wallpaper" && !b.blocked);
+    if (walls.length > 0) {
+      const orders = (await deps.db.query<{ id: string }>(
+        `select distinct o.id, o.paid_at from public.shop_orders o join public.lottery_draws d on d.order_id = o.id
+           join public.lottery_prizes lp on lp.id = d.prize_id join public.bonus_items b on b.id = lp.bonus_id
+          where d.user_id = $1 and d.revoked_at is null and o.environment = $2 and o.state in ('paid','partially_refunded')
+            and b.kind = 'wallpaper'
+          order by o.paid_at`,
+        [user.id, deps.environment],
+      )).rows;
+      const states: (string | null)[] = [];
+      for (const o of orders) states.push((await deps.db.query<{ s: string | null }>("select public.queue_shop_mark($1) as s", [o.id])).rows[0]?.s ?? null);
+      const c = await deps.db.query<{ order_id: string; bonus_id: string; view_key: string }>(
+        `select c.order_id, c.bonus_id, c.view_key from public.shop_mark_copies c join public.shop_marks m on m.order_id = c.order_id
+          where c.order_id = any($1::uuid[]) and m.state = 'ready'`,
+        [orders.map((o) => o.id)],
+      );
+      for (const r of c.rows) if (!copies.has(r.bonus_id)) copies.set(r.bonus_id, r.view_key);
+      if (walls.some((w) => !copies.has(w.id))) {
+        // A copy is missing from a ready order (e.g. the wallpaper was unblocked): make it again.
+        for (const [i, o] of orders.entries()) {
+          if (states[i] === "ready") states[i] = (await deps.db.query<{ s: string | null }>("select public.queue_shop_mark($1, true) as s", [o.id])).rows[0]?.s ?? null;
+        }
+        status = states.includes("failed") && !states.some((s) => s === "queued") ? "failed" : "preparing";
+        if (status === "failed") deps.log?.("prize wallpaper copies failed", { userId: user.id });
+      }
+    }
     let expiresAt = new Date(Date.now() + PRIZE_PLAY_TTL_SECONDS * 1000);
     const source = async (bonusId: string, itemId: string, key: string, ttlSeconds: number) => {
       const t = await signMediaTicket({ sub: user.id, trk: bonusId, ast: itemId, ver: 1, key, pur: "bonus" }, deps.mediaTicketSecret, { ttlSeconds });
@@ -369,6 +400,7 @@ export function listShopPrizes(deps: ApiDeps): Handler {
     for (const b of rows) {
       const available = !b.blocked;
       const ttl = b.kind === "wallpaper" ? deps.mediaTicketTtlSeconds : Math.max(deps.mediaTicketTtlSeconds, PRIZE_PLAY_TTL_SECONDS);
+      const mediaKey = b.kind === "wallpaper" ? copies.get(b.id) : b.media_key;
       prizes.push({
         item: { id: b.item_id, slug: b.slug, title: b.item_title },
         rankLabel: b.rank_label,
@@ -382,13 +414,46 @@ export function listShopPrizes(deps: ApiDeps): Handler {
           width: available ? b.width : null,
           height: available ? b.height : null,
           durationMs: available ? b.duration_ms : null,
-          media: available ? await source(b.id, b.item_id, b.media_key, ttl) : null,
+          media: available && mediaKey ? await source(b.id, b.item_id, mediaKey, ttl) : null,
           thumb: available && b.thumb_key ? await source(b.id, b.item_id, b.thumb_key, deps.mediaTicketTtlSeconds) : null,
           saveable: available && b.kind === "wallpaper",
-          bytes: available ? Number(b.media_bytes) : null,
+          // The wallpaper copy differs from media_bytes, so none is given.
+          bytes: available && b.kind !== "wallpaper" ? Number(b.media_bytes) : null,
         },
       });
     }
-    return json({ prizes, expiresAt: expiresAt.toISOString() } satisfies ShopPrizeListResponse);
+    return json({ prizes, status, expiresAt: expiresAt.toISOString() } satisfies ShopPrizeListResponse);
   }, deps.log);
+}
+
+/**
+ * POST /v1/shop/items/:id/prizes/license — offline voice / video prizes in the app (ADR-0031 §6, B43).
+ * Same rules as offline purchase bonuses (ADR-0027): a signed 7-day license for this device, for the
+ * prizes of this lottery the user won and still holds; 5 devices per account across all licenses.
+ * 403 when the user holds no prize of the lottery (never won, refunded); 409 not_ready when none of
+ * them is voice / video; the app then deletes the files it kept.
+ */
+export function shopPrizeLicense(deps: ApiDeps): (req: Request, itemId: string) => Promise<Response> {
+  return (req, itemId) =>
+    handle(async () => {
+      if (!deps.shopLotteryEnabled || !deps.bonusEnabled) throw featureOff();
+      const user = await requireUser(req, deps.verifyJwt);
+      if (!uuid.safeParse(itemId).success) throw new AppError("not_found", "no such lottery");
+      const body = await readJson(req, BonusLicenseRequest);
+      await rateLimit(deps.db, "bonusOpen", user.id);
+      const r = await deps.db.query<{ license_id: string; expires_at: Date; issued_at: Date }>(
+        "select * from public.issue_prize_license($1,$2,$3,$4, make_interval(days => $5))",
+        [user.id, itemId, body.deviceId, deps.environment, deps.licenseTtlDays],
+      );
+      const row = r.rows[0];
+      if (!row) throw new AppError("internal", "license not issued");
+      const license = signPrizeLicense(
+        {
+          v: 1, lid: row.license_id, sub: user.id, lot: itemId, dev: body.deviceId, env: deps.environment,
+          iat: Math.floor(row.issued_at.getTime() / 1000), exp: Math.floor(row.expires_at.getTime() / 1000),
+        },
+        deps.licenseSigningKey,
+      );
+      return json({ license, expiresAt: row.expires_at.toISOString(), serverTime: new Date().toISOString() } satisfies BonusLicenseResponse);
+    }, deps.log)(req);
 }

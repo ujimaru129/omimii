@@ -1,4 +1,4 @@
-import type { BonusItem, LotteryPrizeView, ShopDrawView, ShopItemView, ShopOrderView, ShopPrizeListResponse, ShopReserveResponse } from "@mimii/domain";
+import type { BonusItem, BonusLicenseResponse, LotteryPrizeView, ShopDrawView, ShopItemView, ShopOrderView, ShopPrizeListResponse, ShopReserveResponse } from "@mimii/domain";
 import { Asset } from "expo-asset";
 import { ApiError } from "../api-error";
 import bokeh from "./art/bokeh.jpg";
@@ -193,6 +193,12 @@ export const previewShopApi = {
       const n = won.get(p.id);
       if (n && p.bonus) prizes.push({ item: { id: i.id, slug: i.slug, title: i.title }, rankLabel: p.rankLabel, count: n, bonus: { id: p.id, ...p.bonus } as BonusItem });
     }
-    return { prizes, expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() };
+    return { prizes, status: "ready", expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() };
+  },
+  /** Preview mode keeps nothing offline (the save button is not shown there). */
+  async prizeLicense(_itemId: string, _deviceId: string): Promise<BonusLicenseResponse> {
+    await wait();
+    session();
+    throw new ApiError(404, "not_found", "offline prizes are not available in preview", undefined, "feature_disabled");
   },
 };

@@ -128,6 +128,9 @@ const realApi = {
   shopOrders: () => call("GET", "/v1/shop/orders", undefined, ShopOrderListResponse),
   shopOrder: (orderId: string) => call("GET", `/v1/shop/orders/${encodeURIComponent(orderId)}`, undefined, ShopOrderView),
   shopPrizes: () => call("GET", "/v1/shop/prizes", undefined, ShopPrizeListResponse),
+  /** Offline play of the voice / video prizes won in this lottery on this device (ADR-0031 §6): same rules as bonusLicense. */
+  prizeLicense: (itemId: string, deviceId: string) =>
+    call("POST", `/v1/shop/items/${encodeURIComponent(itemId)}/prizes/license`, { deviceId }, BonusLicenseResponse),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
   /** Phase2 new-release notifications (ADR-0019). 404 + reason feature_disabled while the server flag is off. */
   notificationSettings: () => call("GET", "/v1/notifications/settings", undefined, NotificationSettings),

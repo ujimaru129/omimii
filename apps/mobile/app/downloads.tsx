@@ -2,7 +2,7 @@ import { formatDuration } from "@mimii/domain";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { type SavedBonus, useBonusOffline } from "../src/bonus-offline";
+import { type BonusSource, type SavedBonus, sourceOf, useBonusOffline } from "../src/bonus-offline";
 import { Banner, confirmDestructive, Divider, formatBytes, formatRemaining, IconButton, ProgressBar, SwitchRow } from "../src/components";
 import { type DownloadEntry, type LicenseState, useDownloads } from "../src/downloads";
 import { type SavedBook, usePhotobookOffline } from "../src/photobook-offline";
@@ -190,24 +190,28 @@ function SavedPhotobookRow({ book }: { book: SavedBook }) {
   );
 }
 
-/** Voice / video bonuses kept for offline play (ADR-0027), grouped by product. */
+/** Voice / video bonuses (ADR-0027) and lottery prizes (ADR-0031 §6) kept for offline play, grouped by product / lottery. */
 function SavedBonuses() {
   const bonuses = useBonusOffline();
   if (!bonuses.supported || !bonuses.entries.length) return null;
-  const byProduct = new Map<string, SavedBonus[]>();
-  for (const e of [...bonuses.entries].sort((a, b) => b.savedAt - a.savedAt)) byProduct.set(e.productId, [...(byProduct.get(e.productId) ?? []), e]);
+  const byProduct = new Map<string, { productId: string; source: BonusSource; list: SavedBonus[] }>();
+  for (const e of [...bonuses.entries].sort((a, b) => b.savedAt - a.savedAt)) {
+    const k = `${sourceOf(e)}/${e.productId}`;
+    const g = byProduct.get(k) ?? { productId: e.productId, source: sourceOf(e), list: [] };
+    byProduct.set(k, { ...g, list: [...g.list, e] });
+  }
   return (
     <View style={{ gap: theme.space(1) }}>
-      <Text style={s.h2} accessibilityRole="header">購入特典</Text>
+      <Text style={s.h2} accessibilityRole="header">{bonuses.entries.some((e) => sourceOf(e) === "lottery") ? "特典" : "購入特典"}</Text>
       {bonuses.lastError ? (
         <Pressable onPress={bonuses.clearError} accessibilityRole="button" accessibilityHint="タップで閉じます">
           <Banner tone="warn">{bonuses.lastError}</Banner>
         </Pressable>
       ) : null}
-      {[...byProduct.entries()].map(([productId, list], i) => (
-        <View key={productId}>
+      {[...byProduct.entries()].map(([k, g], i) => (
+        <View key={k}>
           {i ? <Divider /> : null}
-          <SavedBonusRow productId={productId} list={list} />
+          <SavedBonusRow productId={g.productId} source={g.source} list={g.list} />
         </View>
       ))}
       <Sub>保存した特典は、アプリの中でだけ、この端末のこのアカウントで再生できます（7日ごとにオンラインで自動更新）。</Sub>
@@ -215,7 +219,7 @@ function SavedBonuses() {
   );
 }
 
-function SavedBonusRow({ productId, list }: { productId: string; list: SavedBonus[] }) {
+function SavedBonusRow({ productId, source, list }: { productId: string; source: BonusSource; list: SavedBonus[] }) {
   const bonuses = useBonusOffline();
   const { licenseState } = bonuses;
   const [license, setLicense] = useState<LicenseState | null>(null);
@@ -226,9 +230,10 @@ function SavedBonusRow({ productId, list }: { productId: string; list: SavedBonu
   useEffect(() => {
     if (!done.length) return;
     let live = true;
-    void licenseState(productId).then((l) => live && setLicense(l));
+    void licenseState(productId, source).then((l) => live && setLicense(l));
     return () => { live = false; };
-  }, [done.length, productId, expires, licenseState]);
+  }, [done.length, productId, source, expires, licenseState]);
+  const what = source === "lottery" ? "くじの特典" : "購入特典";
   const bytes = done.reduce((n, e) => n + e.bytes, 0);
   const names = list.map((e) => e.title).join("・");
   const detail = saving
@@ -237,7 +242,7 @@ function SavedBonusRow({ productId, list }: { productId: string; list: SavedBonu
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
       <Artwork uri={null} size={48} label="" seed={title} />
-      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${title}の購入特典、${names}、${detail}`}>
+      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${title}の${what}、${names}、${detail}`}>
         <Text style={s.body} numberOfLines={1}>{title}</Text>
         <Sub numberOfLines={1}>{names}</Sub>
         {saving ? <ProgressBar value={saving.progress} /> : null}
@@ -247,11 +252,15 @@ function SavedBonusRow({ productId, list }: { productId: string; list: SavedBonu
         <IconButton icon="close" label={`${saving.title}の保存を中止`} onPress={() => bonuses.cancel(saving.bonusId)} />
       ) : (
         <>
-          <IconButton icon="gift-outline" label={`${title}の購入特典を開く`} onPress={() => router.push({ pathname: "/bonuses/[id]", params: { id: productId } })} />
+          <IconButton
+            icon="gift-outline"
+            label={`${title}の${what}を開く`}
+            onPress={() => (source === "lottery" ? router.push("/shop/prizes") : router.push({ pathname: "/bonuses/[id]", params: { id: productId } }))}
+          />
           <IconButton
             icon="trash-outline"
-            label={`${title}の購入特典を削除`}
-            onPress={() => confirmDestructive("削除しますか？", `「${title}」の購入特典の保存データを端末から削除します。特典はオンラインで引き続き再生できます。`, "削除", () => void bonuses.removeProduct(productId))}
+            label={`${title}の${what}を削除`}
+            onPress={() => confirmDestructive("削除しますか？", `「${title}」の${what}の保存データを端末から削除します。特典はオンラインで引き続き再生できます。`, "削除", () => void bonuses.removeProduct(productId, source))}
           />
         </>
       )}

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { evaluatePrizeLicense, publicKeyFromSecret, verifyMediaTicket } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
   adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, revenueCatWebhook,
-  shopCheckout, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
+  shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve, stripeWebhook, syncRevenueCat,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
 import { db, makeDeps, newUser, post, rcEvent, tokenFor } from "./helpers";
@@ -495,6 +496,182 @@ describe("shop: digital lotteries in the app (store consumables)", () => {
     const { product } = await digitalPrizeProduct();
     expect((await db.query("select public.bonus_wallpapers_visible($1) v", [product])).rows[0].v).toBe(false);
     await expect(db.query("select * from public.issue_bonus_license($1,$2,'dev-1','sandbox', interval '7 days')", [await newUser(), product])).rejects.toThrow(/forbidden|not_ready/);
+  });
+});
+
+describe("shop: wallpaper prizes carry the winner's purchase code (B39)", () => {
+  /** A reviewed, ready lottery-only wallpaper of a fresh product. */
+  async function wallpaperPrize() {
+    const product = randomUUID();
+    await db.query("insert into products(id, slug, title, cast_id, kind, price_jpy, status) values ($1,$2,'くじ壁紙テスト',$3,'story',1200,'draft')", [product, slug("kw"), CAST]);
+    const bonus = randomUUID();
+    await db.query(
+      `insert into bonus_items(id, product_id, kind, position, title, description, rights_ref, master_key, master_bytes, master_sha256, state,
+                               media_key, thumb_key, media_bytes, width, height, uploaded_by, approved, reviewed_by, reviewed_at, lottery_only)
+       values ($1,$2,'wallpaper',1,'景品壁紙','テスト用の合成画像','TEST-ONLY',$3,1000,$4,'ready',$5,$6,500,1080,1920,$7,true,$8,now(),true)`,
+      [bonus, product, `bonus-masters/${product}/${bonus}.png`, "b".repeat(64), `bonuses/${product}/${bonus}/wallpaper.jpg`, `bonuses/${product}/${bonus}/thumb.jpg`, EDITOR, ADMIN],
+    );
+    const kuji = await lottery([{ rank: "A賞", qty: 5, bonus }], "digital", product);
+    return { product, bonus, kuji };
+  }
+  /** What the media worker reports after writing the copy (the file itself is the worker's test). */
+  async function workerMakes(orderId: string) {
+    const job = (await db.query("select id from media_jobs where shop_order_id = $1 and kind = 'shop_mark' and state = 'queued'", [orderId])).rows[0];
+    if (!job) return 0;
+    await db.query("update media_jobs set state = 'processing', attempts = attempts + 1 where id = $1", [job.id]);
+    const { code } = (await db.query("select code from shop_marks where order_id = $1", [orderId])).rows[0];
+    const ws = (await db.query("select bonus_id, product_id from shop_order_wallpapers($1)", [orderId])).rows;
+    await db.query("select finish_media_job($1, (select attempts from media_jobs where id = $1), true, null, $2)", [
+      job.id, JSON.stringify({ code, copies: ws.map((w) => ({ bonusId: w.bonus_id, viewKey: `bonuses/${w.product_id}/${w.bonus_id}/s/${orderId}.jpg` })) }),
+    ]);
+    return ws.length;
+  }
+  const prizesOf = async (ctx: ReturnType<typeof makeDeps>, u: string) =>
+    (await listShopPrizes(ctx.deps)(new Request("https://api.test/v1/shop/prizes", { headers: await bearer(u) }))).json();
+
+  it("preparing until the copy is made; each winner gets only their own copy; a refund removes it", async () => {
+    const ctx = ctxOn();
+    const { product, bonus, kuji } = await wallpaperPrize();
+    const [u1, u2] = [await newUser(), await newUser()];
+    const orders: string[] = [];
+    for (const u of [u1, u2]) {
+      const r = await checkout(ctx, u, kuji, 2);
+      expect(r.status).toBe(200);
+      await pay(ctx, u, r.body.orderId, { shipping: null });
+      expect((await order(r.body.orderId)).state).toBe("paid");
+      orders.push(r.body.orderId);
+    }
+    // Paid with a wallpaper won → the code and the copy job exist at once.
+    const marks = (await db.query("select order_id, code, state from shop_marks where order_id = any($1)", [orders])).rows;
+    expect(marks.map((m) => m.state)).toEqual(["queued", "queued"]);
+
+    const before = await prizesOf(ctx, u1);
+    expect(before.status).toBe("preparing");
+    expect(before.prizes[0]).toMatchObject({ count: 2, bonus: { id: bonus, kind: "wallpaper", saveable: true, media: null, bytes: null } });
+
+    for (const o of orders) expect(await workerMakes(o)).toBe(1);
+    for (const [i, u] of [u1, u2].entries()) {
+      const r = await prizesOf(ctx, u);
+      expect(r.status).toBe("ready");
+      const t = await verifyMediaTicket(r.prizes[0].bonus.media.stream.headers.authorization.replace("Bearer ", ""), ctx.deps.mediaTicketSecret);
+      expect(t.ok && t.payload).toMatchObject({ sub: u, trk: bonus, ast: kuji, pur: "bonus", key: `bonuses/${product}/${bonus}/s/${orders[i]}.jpg` });
+    }
+
+    // The worker cannot slip in a copy of another order or a wallpaper the order did not win.
+    await db.query("insert into media_jobs(shop_order_id, kind, state, attempts) values ($1,'shop_mark','processing',1) on conflict (shop_order_id, kind) where shop_order_id is not null do update set state = 'processing', attempts = 1", [orders[0]]);
+    const job = (await db.query("select id from media_jobs where shop_order_id = $1 and kind = 'shop_mark'", [orders[0]])).rows[0].id;
+    const code0 = marks.find((m) => m.order_id === orders[0]).code;
+    await expect(db.query("select finish_media_job($1,1,true,null,$2)", [job, JSON.stringify({ code: code0, copies: [{ bonusId: bonus, viewKey: `bonuses/${product}/${bonus}/s/${orders[1]}.jpg` }] })])).rejects.toThrow(/unexpected copy/);
+    await expect(db.query("select finish_media_job($1,1,true,null,$2)", [job, JSON.stringify({ code: code0, copies: [{ bonusId: randomUUID(), viewKey: "bonuses/x/y/s/z.jpg" }] })])).rejects.toThrow(/unexpected copy/);
+    await db.query("update media_jobs set state = 'ready' where id = $1", [job]);
+
+    // Full refund of u1's order: draws revoked, the purge is queued, the prize list is empty.
+    const pi = (await order(orders[0]!)).external_tx_id;
+    expect((await db.query("select outcome from apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi])).rows[0].outcome).toBe("refunded");
+    expect((await db.query("select state from media_jobs where shop_order_id = $1 and kind = 'shop_mark_purge'", [orders[0]])).rows[0].state).toBe("queued");
+    expect((await prizesOf(ctx, u1)).prizes).toEqual([]);
+    expect((await prizesOf(ctx, u2)).status).toBe("ready");
+
+    // Support finds the order from a code read off a leaked wallpaper, whatever its fulfilment state.
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const find = async (user: string, code: string) => {
+      const res = await api(new Request(`https://api.test/v1/admin/shop/orders?code=${encodeURIComponent(code)}`, {
+        headers: { authorization: `Bearer ${await tokenFor(user, { aal: "aal2" })}` },
+      }), ["shop", "orders"]);
+      return { status: res.status, body: await res.json() };
+    };
+    const code1 = marks.find((m) => m.order_id === orders[1]).code as string;
+    const shown = `${code1.slice(0, 4)}-${code1.slice(4)}`;
+    const hit = await find(SUPPORT, shown.toLowerCase());
+    expect(hit.status).toBe(200);
+    expect(hit.body.orders.map((o: { id: string }) => o.id)).toEqual([orders[1]]);
+    expect(hit.body.orders[0].purchaseCode).toBe(shown);
+    expect((await find(SUPPORT, "ZZZZ-ZZZZ")).body.orders).toEqual([]);
+    expect((await find(SUPPORT, "not-a-code")).status).toBe(400);
+    expect((await find(EDITOR, shown)).status).toBe(403);
+  });
+});
+
+describe("shop: voice / video prizes kept offline in the app (B43)", () => {
+  async function prizeLicense(ctx: ReturnType<typeof makeDeps>, u: string | null, item: string, deviceId = "device-kj-0001") {
+    const headers = u ? await bearer(u) : {};
+    const res = await shopPrizeLicense(ctx.deps)(post(`/v1/shop/items/${item}/prizes/license`, { deviceId }, headers), item);
+    return { status: res.status, body: await res.json() };
+  }
+  const live = async (u: string, item: string) =>
+    Number((await db.query("select count(*) from bonus_licenses where user_id = $1 and item_id = $2 and revoked_at is null", [u, item])).rows[0].count);
+  async function won(ctx: ReturnType<typeof makeDeps>, u: string, kuji: string) {
+    const r = await checkout(ctx, u, kuji, 1);
+    expect(r.status).toBe(200);
+    await pay(ctx, u, r.body.orderId, { shipping: null });
+    expect((await order(r.body.orderId)).state).toBe("paid");
+    return r.body.orderId as string;
+  }
+
+  it("only winners who still hold a voice / video prize; bound to user, device and lottery; refunds revoke", async () => {
+    const ctx = ctxOn();
+    const { bonus } = await digitalPrizeProduct();
+    const kuji = await lottery([{ rank: "A賞", qty: 5, bonus }], "digital", (await db.query("select product_id from bonus_items where id = $1", [bonus])).rows[0].product_id);
+    const u = await newUser();
+
+    const off = await shopPrizeLicense(makeDeps({ ...ON, bonusEnabled: false }).deps)(post(`/v1/shop/items/${kuji}/prizes/license`, { deviceId: "device-kj-0001" }, await bearer(u)), kuji);
+    expect(off.status).toBe(404);
+    expect((await prizeLicense(ctx, null, kuji)).status).toBe(401);
+    expect((await prizeLicense(ctx, u, kuji)).status).toBe(403); // not won
+    expect((await prizeLicense(ctx, u, randomUUID())).status).toBe(403);
+    expect((await prizeLicense(ctx, u, "not-a-uuid")).status).toBe(404);
+    expect((await prizeLicense(ctx, u, kuji, "short")).status).toBe(400);
+
+    const o1 = await won(ctx, u, kuji);
+    const o2 = await won(ctx, u, kuji);
+    const ok = await prizeLicense(ctx, u, kuji);
+    expect(ok.status).toBe(200);
+    const pub = publicKeyFromSecret(ctx.deps.licenseSigningKey);
+    const lctx = { userId: u, deviceId: "device-kj-0001", nowMs: Date.now(), highWaterMs: 0, itemId: kuji };
+    expect(evaluatePrizeLicense(ok.body.license, pub, lctx)).toMatchObject({ ok: true, payload: { sub: u, lot: kuji, env: "sandbox" } });
+    expect(evaluatePrizeLicense(ok.body.license, pub, { ...lctx, itemId: randomUUID() })).toEqual({ ok: false, reason: "wrong_lottery" });
+    // Renewal on the same device replaces the license; another user's draw gives nothing.
+    expect((await prizeLicense(ctx, u, kuji)).status).toBe(200);
+    expect(await live(u, kuji)).toBe(1);
+    expect((await prizeLicense(ctx, await newUser(), kuji)).status).toBe(403);
+
+    // Refunding one of two winning orders keeps the license (the other still holds the prize).
+    const pi1 = (await order(o1)).external_tx_id;
+    expect((await db.query("select outcome from apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi1])).rows[0].outcome).toBe("refunded");
+    expect(await live(u, kuji)).toBe(1);
+    // The last one closes it; renewal is refused and a replayed refund never re-opens anything.
+    const pi2 = (await order(o2)).external_tx_id;
+    await db.query("select apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi2]);
+    expect(await live(u, kuji)).toBe(0);
+    expect((await prizeLicense(ctx, u, kuji)).status).toBe(403);
+    await db.query("select apply_shop_refund('stripe','sandbox',$1,'full','test')", [pi2]);
+    expect((await order(o2)).state).toBe("refunded");
+    expect(await live(u, kuji)).toBe(0);
+  });
+
+  it("a blocked voice prize has nothing to keep offline; devices count with every other license", async () => {
+    const ctx = ctxOn();
+    const { bonus, product } = await digitalPrizeProduct();
+    const kuji = await lottery([{ rank: "A賞", qty: 5, bonus }], "digital", product);
+    const u = await newUser();
+    await won(ctx, u, kuji);
+    await db.query("update bonus_items set blocked = true, blocked_reason = 'テスト' where id = $1", [bonus]);
+    const blocked = await prizeLicense(ctx, u, kuji);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.reason).toBe("not_ready");
+    await db.query("update bonus_items set blocked = false, blocked_reason = null where id = $1", [bonus]);
+
+    // Five other devices already hold a license (any kind): the sixth is refused.
+    for (let i = 0; i < 5; i++) {
+      await db.query("insert into bonus_licenses(user_id, item_id, device_id, environment, expires_at) values ($1,$2,$3,'sandbox', now() + interval '7 days')", [u, kuji, `device-other-${i}0`]);
+    }
+    const sixth = await prizeLicense(ctx, u, kuji, "device-kj-0006");
+    expect(sixth.status).toBe(409);
+    expect(sixth.body.error.reason).toBe("device_limit");
+    // One of the five renews fine.
+    expect((await prizeLicense(ctx, u, kuji, "device-other-00")).status).toBe(200);
+    // A license row is for a product or a lottery, never both or neither.
+    await expect(db.query("insert into bonus_licenses(user_id, product_id, item_id, device_id, environment, expires_at) values ($1,$2,$3,'device-x-0001','sandbox', now() + interval '1 day')", [u, product, kuji])).rejects.toThrow(/bonus_licenses_one_scope/);
   });
 });
 

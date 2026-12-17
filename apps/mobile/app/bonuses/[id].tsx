@@ -11,7 +11,7 @@ import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { type SavedBonus, useBonusOffline } from "../../src/bonus-offline";
+import { type BonusGroup, type SavedBonus, useBonusOffline } from "../../src/bonus-offline";
 import { Banner, confirmDestructive, formatBytes, formatRemaining, IconButton, ProgressBar } from "../../src/components";
 import type { LicenseState } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
@@ -42,7 +42,7 @@ export default function BonusScreen() {
   const reconcile = offline.reconcile;
   const [data, setData] = useState<BonusListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const saved = offline.entries.filter((e) => e.productId === String(id) && e.status === "done");
+  const saved = offline.entries.filter((e) => e.productId === String(id) && (e.source ?? "product") === "product" && e.status === "done");
 
   const load = useCallback(async () => {
     try {
@@ -145,8 +145,11 @@ function useLocalSource(b: BonusItem): { uri: string } | { error: string } | nul
   return local;
 }
 
-/** Also used by the lottery prizes screen (ADR-0031) with `keep` off: prizes have no offline license. */
-export function BonusCard({ b, product, keep = true }: { b: BonusItem; product: { productId: string; title: string }; keep?: boolean }) {
+/**
+ * Also used by the lottery prizes screen (ADR-0031) with a lottery group: voice / video prizes are kept
+ * offline under the lottery's own license (B43).
+ */
+export function BonusCard({ b, product, keep = true }: { b: BonusItem; product: BonusGroup; keep?: boolean }) {
   const local = useLocalSource(b);
   const file = local && "uri" in local ? local.uri : null;
   const playable = b.kind === "audio" || b.kind === "video";
@@ -290,8 +293,8 @@ function Video({ b, file }: { b: BonusItem; file: string | null }) {
   );
 }
 
-/** Keep one voice / video bonus on this device for offline play (ADR-0027), or show / delete the kept copy. */
-function KeepRow({ b, product }: { b: BonusItem; product: { productId: string; title: string } }) {
+/** Keep one voice / video bonus or prize on this device for offline play (ADR-0027), or show / delete the kept copy. */
+function KeepRow({ b, product }: { b: BonusItem; product: BonusGroup }) {
   const offline = useBonusOffline();
   const net = useConnectivity();
   const saved = offline.get(b.id);
@@ -300,9 +303,9 @@ function KeepRow({ b, product }: { b: BonusItem; product: { productId: string; t
   useEffect(() => {
     if (saved?.status !== "done") return;
     let live = true;
-    void licenseState(product.productId).then((l) => live && setLicense(l));
+    void licenseState(product.productId, product.source).then((l) => live && setLicense(l));
     return () => { live = false; };
-  }, [saved?.status, saved?.licenseExpiresAt, product.productId, licenseState]);
+  }, [saved?.status, saved?.licenseExpiresAt, product.productId, product.source, licenseState]);
   if (!offline.supported) return null;
   if (saved?.status === "saving") {
     return (
@@ -323,7 +326,7 @@ function KeepRow({ b, product }: { b: BonusItem; product: { productId: string; t
         <IconButton
           icon="trash-outline"
           label={`${b.title}を端末から削除`}
-          onPress={() => confirmDestructive("端末から削除しますか？", `「${b.title}」の保存データを削除します。特典はオンラインで引き続き再生できます。`, "削除", () => void offline.remove(b.id))}
+          onPress={() => confirmDestructive("端末から削除しますか？", `「${b.title}」の保存データを削除します。${product.source === "lottery" ? "景品" : "特典"}はオンラインで引き続き再生できます。`, "削除", () => void offline.remove(b.id))}
         />
       </View>
     );

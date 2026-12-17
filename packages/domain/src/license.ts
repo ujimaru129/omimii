@@ -137,6 +137,44 @@ export function evaluateBonusLicense(
   return d;
 }
 
+/**
+ * Offline lottery-prize license (ADR-0031 §6, B43). Same key and checks, its own prefix and payload:
+ * one license covers the voice / video prizes the user won in one lottery (shop item) on one device.
+ * Format: "K1.<base64url(json)>.<base64url(signature)>"
+ */
+export const PrizeLicensePayload = z.object({
+  v: z.literal(1),
+  lid: z.uuid(),
+  sub: z.uuid(),
+  lot: z.uuid(),
+  dev: z.string().min(8).max(128),
+  env: z.enum(["sandbox", "production"]),
+  iat: z.int(),
+  exp: z.int(),
+}).strict();
+export type PrizeLicensePayload = z.infer<typeof PrizeLicensePayload>;
+const PZ_PREFIX = "K1";
+
+export function signPrizeLicense(payload: PrizeLicensePayload, secretKey32: Uint8Array): string {
+  const parsed = PrizeLicensePayload.parse(payload);
+  if (parsed.exp <= parsed.iat) throw new Error("license exp must be after iat");
+  const body = base64UrlEncode(utf8.encode(JSON.stringify(parsed)));
+  const sig = ed.sign(utf8.encode(`${PZ_PREFIX}.${body}`), secretKey32);
+  return `${PZ_PREFIX}.${body}.${base64UrlEncode(sig)}`;
+}
+
+export type PrizeLicenseDecision =
+  | { ok: true; payload: PrizeLicensePayload; remainingMs: number }
+  | { ok: false; reason: Exclude<LicenseDecision, { ok: true }>["reason"] | "wrong_lottery" };
+
+export function evaluatePrizeLicense(
+  license: string, publicKey: Uint8Array, ctx: LicenseContext & { itemId: string },
+): PrizeLicenseDecision {
+  const d = evaluateSigned(PZ_PREFIX, PrizeLicensePayload, license, publicKey, ctx);
+  if (d.ok && d.payload.lot !== ctx.itemId) return { ok: false, reason: "wrong_lottery" };
+  return d;
+}
+
 type Signed = { sub: string; dev: string; iat: number; exp: number };
 type Decision<T> = { ok: true; payload: T; remainingMs: number } | Exclude<LicenseDecision, { ok: true }>;
 

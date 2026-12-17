@@ -131,6 +131,8 @@ export const ShopPrizeListResponse = z.object({
     count: z.int().positive(),
     bonus: BonusItem,
   })),
+  /** Wallpapers are the winner's own purchase-code copies (B39): "preparing" until they are made. */
+  status: z.enum(["ready", "preparing", "failed"]),
   expiresAt: z.iso.datetime({ offset: true }),
 });
 export type ShopPrizeListResponse = z.infer<typeof ShopPrizeListResponse>;
@@ -275,5 +277,7 @@ export interface AdminShopOrder {
   paidAt: string | null;
   shippedAt: string | null;
   trackingNote: string | null;
+  /** Purchase code marked into its wallpaper prizes (B39), shown as XXXX-XXXX; null when none. */
+  purchaseCode: string | null;
   createdAt: string;
 }

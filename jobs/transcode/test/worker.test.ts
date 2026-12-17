@@ -423,4 +423,100 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     await expect(finish({ mediaKey: `photos/${product}/${broken}/view.jpg`, thumbKey: `bonuses/${product}/${broken}/thumb.jpg`, mediaBytes: 10, width: 1, height: 1 })).rejects.toThrow(/unexpected object key/);
     expect((await db.query("select state from bonus_items where id = $1", [broken])).rows[0].state).toBe("processing");
   });
+
+  it("lottery wallpaper prizes (ADR-0031, B39): each winning order gets its own marked copy; refund and block remove them", async () => {
+    const { editor } = await editorAndTrack();
+    const reviewer = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [reviewer, `${reviewer}@test.invalid`]);
+    await db.query("insert into staff_roles(user_id, role) values ($1, 'editor')", [reviewer]);
+    const admin = randomUUID();
+    await db.query("insert into auth.users(id, email) values ($1, $2)", [admin, `${admin}@test.invalid`]);
+    await db.query("insert into staff_roles(user_id, role) values ($1, 'admin')", [admin]);
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const product = (await db.query(
+      "insert into products(slug, title, cast_id, kind, price_jpy) values ($1, 'worker kuji', $2, 'story', 1200) returning id",
+      [`wk-${randomUUID().slice(0, 8)}`, cast],
+    )).rows[0].id as string;
+    const w = 1200;
+    const h = 2000;
+    const raw = Buffer.alloc(w * h * 3);
+    let seed = 7;
+    for (let i = 0; i < raw.length; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      raw[i] = Math.min(255, Math.max(0, 90 + Math.floor((i / 3 / w) / h * 100) + (seed % 9) - 4));
+    }
+    const src = join(dir, "kuji-wall.png");
+    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toFile(src);
+    const { size } = await stat(src);
+    const up = (await db.query("select * from admin_begin_bonus_upload($1,$2,'wallpaper',$3,$4,'png')", [editor, product, size, await sha256File(src)])).rows[0];
+    await store.upload("private", up.bonus_key, src, "image/png");
+    await db.query("select admin_complete_bonus_upload($1,$2,$3)", [editor, up.bonus_id, size]);
+    expect(await drain()).toBe(1);
+    const wall = up.bonus_id as string;
+    await db.query("select admin_set_bonus_text($1,$2,'くじ壁紙','くじ専用の壁紙','CONTRACT-TEST-2')", [editor, wall]);
+    await db.query("select admin_review_bonus($1,$2,true,null)", [reviewer, wall]);
+    await db.query("select admin_set_bonus_lottery_only($1,$2,true)", [editor, wall]);
+
+    const item = (await db.query(
+      `insert into shop_items(slug, kind, lottery_mode, title, product_id, price_jpy, stock_total, stock_left, created_by)
+       values ($1,'lottery','digital','worker kuji',$2,500,10,10,$3) returning id`,
+      [`wk-${randomUUID().slice(0, 8)}`, product, editor],
+    )).rows[0].id as string;
+    const prize = (await db.query(
+      "insert into lottery_prizes(item_id, position, rank_label, title, quantity_total, quantity_left, bonus_id) values ($1,1,'A賞','くじ壁紙',10,10,$2) returning id",
+      [item, wall],
+    )).rows[0].id as string;
+    const win = async () => {
+      const buyer = randomUUID();
+      await db.query("insert into auth.users(id, email) values ($1, $2)", [buyer, `${buyer}@test.invalid`]);
+      const order = (await db.query(
+        `insert into shop_orders(user_id, item_id, provider, environment, state, quantity, unit_price_jpy, amount_minor, external_tx_id, paid_at)
+         values ($1,$2,'stripe','sandbox','paid',2,500,1000,$3,now()) returning id`,
+        [buyer, item, `tx-${randomUUID()}`],
+      )).rows[0].id as string;
+      // Two draws of the same wallpaper: one copy.
+      await db.query("insert into lottery_draws(order_id, seq, prize_id, user_id) values ($1,1,$2,$3),($1,2,$2,$3)", [order, prize, buyer]);
+      return order;
+    };
+    const a = await win();
+    const b = await win();
+    expect(await drain()).toBe(2);
+    const marks = (await db.query("select order_id, code, state from shop_marks where order_id = any($1)", [[a, b]])).rows;
+    expect(marks.map((m) => m.state)).toEqual(["ready", "ready"]);
+    expect(new Set(marks.map((m) => m.code)).size).toBe(2);
+    const copyOf = async (order: string) => (await db.query("select bonus_id, view_key from shop_mark_copies where order_id = $1", [order])).rows;
+    expect(await copyOf(a)).toEqual([{ bonus_id: wall, view_key: `bonuses/${product}/${wall}/s/${a}.jpg` }]);
+    const local = join(dir, "kuji-copy.jpg");
+    await store.download("private", `bonuses/${product}/${wall}/s/${a}.jpg`, local);
+    expect((await readMark(local))?.code).toBe(marks.find((m) => m.order_id === a)!.code);
+    // A shop code never names a content order (one code space).
+    expect((await db.query("select count(*)::int as n from photobook_marks where code = any($1)", [marks.map((m) => m.code)])).rows[0].n).toBe(0);
+
+    // Refund of order a: draws revoked, its copy is deleted; b keeps its copy.
+    await db.query("update lottery_draws set revoked_at = now() where order_id = $1", [a]);
+    await db.query("update shop_orders set state = 'refunded', refunded_at = now() where id = $1", [a]);
+    expect(await drain()).toBe(1);
+    expect((await db.query("select state from shop_marks where order_id = $1", [a])).rows[0].state).toBe("purged");
+    expect(await store.head("private", `bonuses/${product}/${wall}/s/${a}.jpg`)).toBeNull();
+    expect(await store.head("private", `bonuses/${product}/${wall}/s/${b}.jpg`)).not.toBeNull();
+
+    // An admin blocks the wallpaper: b's copy goes too.
+    await db.query("select admin_block_bonus($1,$2,'権利の確認のため（テスト）')", [admin, wall]);
+    expect(await drain()).toBe(1);
+    expect(await copyOf(b)).toEqual([]);
+    expect(await store.head("private", `bonuses/${product}/${wall}/s/${b}.jpg`)).toBeNull();
+
+    // The worker cannot report a copy outside the order's own wallpapers.
+    await db.query("select admin_unblock_bonus($1,$2,'確認済み（テスト）')", [admin, wall]);
+    expect((await db.query("select public.queue_shop_mark($1) as s", [b])).rows[0].s).toBe("queued");
+    const job = (await db.query("select id from media_jobs where shop_order_id = $1 and kind = 'shop_mark'", [b])).rows[0].id;
+    await db.query("update media_jobs set state = 'processing', attempts = 9 where id = $1", [job]);
+    const code = (await db.query("select code from shop_marks where order_id = $1", [b])).rows[0].code;
+    const finish = (r: Record<string, unknown>) => db.query("select finish_media_job($1, 9, true, null, $2)", [job, JSON.stringify(r)]);
+    await expect(finish({ code, copies: [{ bonusId: wall, viewKey: `bonuses/${product}/${wall}/s/${a}.jpg` }] })).rejects.toThrow(/unexpected copy/);
+    await expect(finish({ code: "00000000", copies: [] })).rejects.toThrow(/code mismatch/);
+    await db.query("update media_jobs set state = 'queued' where id = $1", [job]);
+    expect(await drain()).toBe(1);
+    expect(await copyOf(b)).toEqual([{ bonus_id: wall, view_key: `bonuses/${product}/${wall}/s/${b}.jpg` }]);
+  });
 });

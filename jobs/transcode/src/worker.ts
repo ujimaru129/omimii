@@ -20,6 +20,9 @@ import { watermarkPhoto } from "./watermark";
  *   photo_mark_purge   deletes those copies (refund, revocation, account deletion)
  *   bonus_process      purchase bonus (ADR-0022): wallpaper JPEG + thumb, voice AAC, or video MP4 + poster
  *                      → private bonuses/<product>/<bonus>/
+ *   shop_mark          a lottery order's code marked into each wallpaper prize it won (ADR-0031)
+ *                      → private bonuses/<product>/<bonus>/s/<shop order>.jpg
+ *   shop_mark_purge    deletes those copies (refund, revocation, account deletion, blocked prize)
  * The worker reports through finish_media_job(); it never writes catalog tables itself.
  */
 export interface WorkerDeps {
@@ -31,13 +34,15 @@ export interface WorkerDeps {
 
 interface ClaimedJob {
   id: string;
-  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process" | "photo_mark" | "photo_mark_purge" | "bonus_process";
+  kind: "probe" | "transcode_delivery" | "make_preview" | "photo_process" | "photo_mark" | "photo_mark_purge" | "bonus_process"
+    | "shop_mark" | "shop_mark_purge";
   params: Record<string, unknown>;
   attempts: number;
   source_asset_id: string | null;
   photo_id: string | null;
   order_id: string | null;
   bonus_id: string | null;
+  shop_order_id: string | null;
 }
 
 interface MasterRow {
@@ -50,7 +55,7 @@ interface MasterRow {
 
 /** Claims and processes one job. Returns false when the queue is empty. */
 export async function runOnce(deps: WorkerDeps): Promise<boolean> {
-  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id, order_id, bonus_id from public.claim_media_job()");
+  const claimed = await deps.db.query<ClaimedJob>("select id, kind, params, attempts, source_asset_id, photo_id, order_id, bonus_id, shop_order_id from public.claim_media_job()");
   const job = claimed.rows[0];
   if (!job) return false;
   const dir = join(deps.workDir, job.id);
@@ -92,6 +97,8 @@ async function processJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promi
   if (job.kind === "photo_mark") return markJob(deps, job, dir);
   if (job.kind === "photo_mark_purge") return purgeMarkJob(deps, job);
   if (job.kind === "bonus_process") return processBonusJob(deps, job, dir);
+  if (job.kind === "shop_mark") return shopMarkJob(deps, job, dir);
+  if (job.kind === "shop_mark_purge") return shopPurgeJob(deps, job);
   const m = (await deps.db.query<MasterRow>(
     "select track_id, version, object_key, sha256, duration_ms from public.assets where id = $1 and kind = 'master'",
     [job.source_asset_id],
@@ -246,6 +253,54 @@ async function processBonusJob(deps: WorkerDeps, job: ClaimedJob, dir: string): 
 async function purgeMarkJob(deps: WorkerDeps, job: ClaimedJob): Promise<Record<string, unknown>> {
   const keys = (await deps.db.query<{ view_key: string }>(
     "select view_key from public.photobook_mark_copies where order_id = $1", [job.order_id],
+  )).rows.map((r) => r.view_key);
+  const deleted: string[] = [];
+  for (const k of keys) {
+    await deps.store.delete("private", k);
+    deleted.push(k);
+  }
+  return { deleted };
+}
+
+/**
+ * shop_mark (ADR-0031, B39): the shop order's purchase code marked into each wallpaper prize it won →
+ * bonuses/<product>/<bonus>/s/<shop order>.jpg. Only missing copies are made.
+ */
+async function shopMarkJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
+  const m = (await deps.db.query<{ code: string; markable: boolean }>(
+    "select code, public.shop_order_markable(order_id) as markable from public.shop_marks where order_id = $1",
+    [job.shop_order_id],
+  )).rows[0];
+  if (!m) fail("purchase code not found");
+  if (!m.markable) return { code: m.code, copies: [] };
+  const sources = (await deps.db.query<{ bonus_id: string; product_id: string; media_key: string }>(
+    `select w.bonus_id, w.product_id, w.media_key from public.shop_order_wallpapers($1) w
+      where not exists (select 1 from public.shop_mark_copies c where c.order_id = $1 and c.bonus_id = w.bonus_id)`,
+    [job.shop_order_id],
+  )).rows;
+  const copies: Array<{ bonusId: string; viewKey: string }> = [];
+  for (const s of sources) {
+    const src = join(dir, `${s.bonus_id}.jpg`);
+    const out = join(dir, `${s.bonus_id}-m.jpg`);
+    await deps.store.download("private", s.media_key, src);
+    await watermarkPhoto(src, out, m.code);
+    const viewKey = `bonuses/${s.product_id}/${s.bonus_id}/s/${job.shop_order_id}.jpg`;
+    await deps.store.upload("private", viewKey, out, "image/jpeg");
+    await rm(src, { force: true });
+    await rm(out, { force: true });
+    copies.push({ bonusId: s.bonus_id, viewKey });
+  }
+  return { code: m.code, copies };
+}
+
+/** shop_mark_purge: deletes the copies the order no longer holds (all of them after a refund). */
+async function shopPurgeJob(deps: WorkerDeps, job: ClaimedJob): Promise<Record<string, unknown>> {
+  const keys = (await deps.db.query<{ view_key: string }>(
+    `select c.view_key from public.shop_mark_copies c
+      where c.order_id = $1
+        and (not public.shop_order_markable($1)
+             or c.bonus_id not in (select w.bonus_id from public.shop_order_wallpapers($1) w))`,
+    [job.shop_order_id],
   )).rows.map((r) => r.view_key);
   const deleted: string[] = [];
   for (const k of keys) {

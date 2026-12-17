@@ -1,5 +1,5 @@
 "use client";
-import type { ShopPrizeListResponse } from "@mimii/domain";
+import { PHOTOBOOK_PREPARING_POLL_MS, type ShopPrizeListResponse } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
@@ -25,6 +25,12 @@ export function ShopPrizes() {
     }
   }, []);
   useEffect(() => { if (ready && signedIn) void refresh(); }, [ready, signedIn, refresh]);
+  // Wallpapers are the winner's own copies (purchase code), made right after the draw: look again soon.
+  useEffect(() => {
+    if (data?.status !== "preparing") return;
+    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
+    return () => clearTimeout(t);
+  }, [data, refresh]);
   useEffect(() => {
     if (!data) return;
     const t = setTimeout(() => void refresh(), Math.max(5_000, Date.parse(data.expiresAt) - Date.now() - RENEW_BEFORE_MS));
@@ -38,6 +44,8 @@ export function ShopPrizes() {
   return (
     <section className="section">
       <h1 style={{ fontSize: 32 }}>当たったデジタル景品</h1>
+      {data.status === "preparing" ? <p className="note" aria-live="polite">あなた専用の壁紙を用意しています。数秒で表示されます。</p> : null}
+      {data.status === "failed" ? <p className="note warn" role="alert">壁紙の準備に失敗しました。時間をおいて開き直してください。続く場合はお問い合わせください。</p> : null}
       {data.prizes.length === 0 ? <p className="sub">デジタル景品はまだありません。</p> : (
         <ul className="bonus-list">
           {data.prizes.map((p) => (

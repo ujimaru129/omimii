@@ -551,8 +551,9 @@ const FILTERS = [
 
 export function ShopOrdersView() {
   const params = useSearchParams();
-  const filter = params.get("filter") ?? "to_ship";
-  const { data, error, reload } = useAdmin<{ orders: AdminShopOrder[] }>(`shop/orders?filter=${encodeURIComponent(filter)}`);
+  const code = params.get("code");
+  const filter = code ? "all" : params.get("filter") ?? "to_ship";
+  const { data, error, reload } = useAdmin<{ orders: AdminShopOrder[] }>(`shop/orders?filter=${encodeURIComponent(filter)}${code ? `&code=${encodeURIComponent(code)}` : ""}`);
   const copyAll = () => {
     if (!data) return;
     const rows = data.orders.filter((o) => o.shipping).map((o) => [o.id, o.itemTitle, o.quantity, ...(o.shipping ? shipCells(o.shipping) : [])].join("\t"));
@@ -568,9 +569,16 @@ export function ShopOrdersView() {
       </p>
       <nav className="chips" aria-label="状態で絞り込み">
         {FILTERS.map((t) => (
-          <a key={t.v} className="chip" aria-current={filter === t.v ? "page" : undefined} href={`/admin/shop/orders?filter=${t.v}`}>{t.label}</a>
+          <a key={t.v} className="chip" aria-current={!code && filter === t.v ? "page" : undefined} href={`/admin/shop/orders?filter=${t.v}`}>{t.label}</a>
         ))}
       </nav>
+      <form className="btn-row" method="get" action="/admin/shop/orders" role="search" aria-label="購入コードで探す">
+        <label htmlFor="shop-code">購入コード</label>
+        <input id="shop-code" name="code" className="input sm mono" style={{ width: 140 }} placeholder="XXXX-XXXX" pattern="[0-9A-Za-z]{4}-[0-9A-Za-z]{4}"
+          defaultValue={code ?? ""} title="くじの壁紙から読み取った購入コード（XXXX-XXXX）" />
+        <button type="submit" className="btn ghost small">探す</button>
+        {code ? <a className="sub" href="/admin/shop/orders">解除</a> : null}
+      </form>
       {!data ? <Loading error={error} /> : data.orders.length === 0 ? <p className="empty">該当する注文はありません。</p> : (
         <section className="panel">
           <ul className="contracts">
@@ -595,6 +603,7 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
         <Status s={o.fulfilment === "shipped" ? "ok" : o.fulfilment === "hold" ? "review" : "draft"} label={FULFIL[o.fulfilment]} />
         {o.needsReview ? <Status s="ng" label="要確認" /> : null}
         <span className="sub mono">{o.id.slice(0, 8)}</span>
+        {o.purchaseCode ? <span className="sub mono" title="くじの壁紙に入れた購入コード">{o.purchaseCode}</span> : null}
         <span className="sub">{o.provider}・{yen(o.amount)}・支払 {fmtDate(o.paidAt)}</span>
       </div>
       {o.reviewNote ? <p className="sub">確認事項：{o.reviewNote}</p> : null}
