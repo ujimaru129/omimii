@@ -1,6 +1,6 @@
 # ADR-0031 グッズの販売とオンラインくじ（ボックス式）
 
-- 状態：採用（2026-12-31、運営者「1から3までまとめて」）。機能フラグ `FEATURE_SHOP_GOODS`・`FEATURE_SHOP_LOTTERY`・`FEATURE_SHOP_LOTTERY_IN_APP`（すべて既定 OFF）
+- 状態：採用（2026-12-17、運営者「1から3までまとめて」）。機能フラグ `FEATURE_SHOP_GOODS`・`FEATURE_SHOP_LOTTERY`・`FEATURE_SHOP_LOTTERY_IN_APP`（すべて既定 OFF）
 - 関連：ADR-0022（購入特典。くじのデジタル賞は「くじ専用」の特典）、ADR-0024（返金の決まり）、ADR-0025（規約・特商法・プライバシーポリシー）、PAYMENT.md（付与と返金の原則）、verification.md C40〜C42、open-questions B36〜B43
 
 ## 背景
@@ -37,6 +37,7 @@
 | グッズ | Stripe Checkout | Stripe Checkout をブラウザで開く（物品は外部の決済。3.1.5(a)） |
 | グッズが当たるくじ | Stripe Checkout | 同上。`FEATURE_SHOP_LOTTERY_IN_APP` が ON のときだけ表示 |
 | デジタル特典が当たるくじ | Stripe Checkout | アプリ内課金（消耗型）だけ。先に回数を確保（`POST /v1/shop/reserve`）→ ストアで購入 → RevenueCat で確かめてから支払い済み。アプリから Web の決済へは案内しない |
+- 申し込みの最終確認（特商法 12 条の 6）：Web の購入パネルとアプリの購入欄に数量・金額・支払方法・お届け・返品の条件（`shopReturnSummary()`）を出し、Stripe の決済画面の支払いボタンの上にも同じ返品の条件を出す（`custom_text.submit`）。Stripe の画面での表示は C40 で確かめる。
 - Stripe：日本の住所の入力・電話番号の入力・固定の送料（物品のとき）。お届け先は確かめた Checkout Session（`collected_information.shipping_details`、`customer_details.phone`）からだけ保存する。
 - アプリでデジタルくじの Stripe は使えない（サーバーが拒否）。ストアの確保は物品には使えない（サーバーが拒否）。
 - ストアで確保なしに届いた購入（別端末・復元など）は、その場で在庫を取る。無ければ `oversold`。

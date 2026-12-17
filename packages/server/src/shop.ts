@@ -1,7 +1,7 @@
 import {
   type BonusItem, formatShipTo, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
   ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
-  ShopReserveRequest, type ShopReserveResponse, ShopShipping, signMediaTicket,
+  ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, signMediaTicket,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
@@ -185,6 +185,7 @@ export function shopCheckout(deps: ApiDeps): Handler {
         quantity: o.quantity,
         shippingJpy: o.shipping_jpy,
         collectShipping: o.kind === "goods" || o.lottery_mode === "physical",
+        submitNote: shopReturnSummary(o.kind === "lottery" ? "lottery" : "goods", o.kind === "goods" || o.lottery_mode === "physical"),
         successUrl: `${deps.webBaseUrl}/shop/orders/${o.order_id}`,
         cancelUrl: `${deps.webBaseUrl}/shop/${it.slug}`,
         idempotencyKey: body.idempotencyKey,

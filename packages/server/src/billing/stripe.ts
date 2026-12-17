@@ -12,6 +12,8 @@ export interface ShopCheckoutInput {
   shippingJpy: number;
   /** Goods and physical lotteries: Stripe collects a Japanese address and a phone number. */
   collectShipping: boolean;
+  /** Return terms shown above Stripe's pay button (特商法 12 条の 6). */
+  submitNote: string;
   successUrl: string;
   cancelUrl: string;
   idempotencyKey: string;
@@ -116,6 +118,7 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
                 }],
               }
             : {}),
+          custom_text: { submit: { message: input.submitNote } },
           client_reference_id: input.userId,
           metadata: { shop_order_id: input.shopOrderId },
           payment_intent_data: { metadata: { shop_order_id: input.shopOrderId } },

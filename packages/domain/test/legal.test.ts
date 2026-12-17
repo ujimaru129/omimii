@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_TBD_PATTERN, legalIsFinal, legalOperatorFromEnv, OFFLINE_DEVICE_LIMIT, OFFLINE_LICENSE_DAYS,
-  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, SHOP_ADDRESS_KEEP_DAYS, SHOP_DEFECT_DAYS, splitLegalText,
+  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, SHOP_ADDRESS_KEEP_DAYS, SHOP_DEFECT_DAYS, shopReturnSummary, splitLegalText,
   type LegalOperator,
 } from "../src";
 
@@ -163,6 +163,12 @@ describe("legal texts (ADR-0025)", () => {
   });
 
   describe("shop clauses (ADR-0031)", () => {
+  it("states the return terms for each kind of shop order", () => {
+    expect(shopReturnSummary("goods", true)).toContain(`${SHOP_DEFECT_DAYS} 日以内`);
+    expect(shopReturnSummary("goods", true)).not.toContain("くじ");
+    expect(shopReturnSummary("lottery", true)).toContain("引き直し");
+    expect(shopReturnSummary("lottery", false)).toContain("返品・返金はできません");
+  });
     const SHOP = { shop: true };
     it("are absent while the shop is off, and added without breaking the numbering when it is on", () => {
       for (const v of ["web", "app"] as const) {

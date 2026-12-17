@@ -1,4 +1,4 @@
-import { formatOdds, formatYen, lotteryOdds } from "@mimii/domain";
+import { formatOdds, formatYen, lotteryOdds, shopReturnSummary } from "@mimii/domain";
 import { loadShopItems, shopEnabled, WEB_CLIENT } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -89,9 +89,7 @@ export default async function ShopItemPage({ params }: Props) {
               {physical ? <><dt>発送</dt><dd>{i.shipsNote || "ご注文から2週間以内に発送します"}</dd></> : null}
               {physical ? <><dt>お届け先</dt><dd>日本国内のみ。住所は Stripe の決済画面で入力します。</dd></> : null}
               {!physical ? <><dt>お渡し</dt><dd>お支払いの確認後すぐ。ショップの「当たった景品」で、アプリとこのサイトで開けます。</dd></> : null}
-              <dt>返品・キャンセル</dt><dd>{physical
-                ? "お客様のご都合による返品・交換はお受けしていません。届いた商品に破損・不良・誤配送があった場合は、到着から7日以内にお問い合わせください。交換または返金します。"
-                : "デジタル景品のため、お支払い後の返品・キャンセルはお受けしていません。表示と異なる場合や不具合はお問い合わせください。"}</dd>
+              <dt>返品・キャンセル</dt><dd>{shopReturnSummary(i.kind, physical)}</dd>
             </dl>
             <p className="sub"><a href="/legal/tokushoho" style={{ textDecoration: "underline" }}>特定商取引法に基づく表記</a></p>
           </section>

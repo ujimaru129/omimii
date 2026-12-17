@@ -92,6 +92,17 @@ export const SHOP_DEFECT_DAYS = 7;
 /** Shipping addresses are erased this long after shipment or cancellation (ADR-0031). */
 export const SHOP_ADDRESS_KEEP_DAYS = 180;
 
+/**
+ * Return / cancellation terms shown where a shop order is confirmed: the buy panel and
+ * Stripe Checkout's submit text (特商法 12 条の 6, ADR-0031). Same wording as the terms.
+ */
+export function shopReturnSummary(kind: "goods" | "lottery", physical: boolean): string {
+  const fixed = kind === "lottery" ? "くじの結果が決まった後の取り消し・引き直し・賞の交換はできません。" : "";
+  return physical
+    ? `${fixed}お客様のご都合による返品・交換はできません。初期不良・破損・誤配送は、到着から ${SHOP_DEFECT_DAYS} 日以内にご連絡いただければ交換または返金します。`
+    : `${fixed}デジタル特典のため、お支払い後の返品・返金はできません。`;
+}
+
 const pct = Math.round(REFUND_MAX_PLAYED_RATIO * 100);
 
 const TERMS: ArticleSrc[] = [

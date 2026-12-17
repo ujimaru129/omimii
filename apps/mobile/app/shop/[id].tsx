@@ -1,4 +1,4 @@
-import type { ShopItemView } from "@mimii/domain";
+import { type ShopItemView, shopReturnSummary } from "@mimii/domain";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -90,6 +90,7 @@ function Buy({ item, onChanged }: { item: ShopItemView; onChanged: () => void })
   if (!signedIn || !userId) return <LoginPrompt message="購入するにはログインしてください。" onLogin={() => router.push("/login")} />;
   return (
     <View style={{ gap: theme.space(1.5) }}>
+      <Sub>{`返品・キャンセル：${shopReturnSummary(item.kind, item.kind === "goods" || item.lotteryMode === "physical")}`}</Sub>
       {item.kind === "lottery" ? (
         <SwitchRow label="くじのルールと注意事項を確認しました" detail="ハズレなし・ボックス式。引いた賞は戻りません。" value={agreed} onChange={setAgreed} />
       ) : null}

@@ -1,5 +1,5 @@
 "use client";
-import { formatYen, type ShopItemView } from "@mimii/domain";
+import { formatYen, type ShopItemView, shopReturnSummary } from "@mimii/domain";
 import { useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
@@ -84,11 +84,12 @@ export function ShopBuyPanel({ item: i }: Props) {
         <dt>お支払い金額</dt><dd><span className="price">{formatYen(total)}</span> <span className="sub">税込</span></dd>
         <dt>支払方法</dt><dd>クレジットカード等（Stripe の決済画面で選択）</dd>
         {physical ? <><dt>お届け</dt><dd>{`${i.shipsNote || "ご注文から2週間以内に発送"}・住所は決済画面で入力`}</dd></> : <><dt>お渡し</dt><dd>お支払いの確認後すぐ</dd></>}
+        <dt>返品・キャンセル</dt><dd>{shopReturnSummary(i.kind, physical)}</dd>
       </dl>
       {lottery ? (
         <label className="agree">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-          <span>景品はランダムに決まり、選べないことを確認しました。{physical ? "お客様のご都合による返品・交換はできません。" : "お支払い後のキャンセルはできません。"}</span>
+          <span>景品はランダムに決まり、選べないことと、上の返品・キャンセルの条件を確認しました。</span>
         </label>
       ) : null}
       <button className="btn" type="button" disabled={busy || (lottery && !agreed)} onClick={pay}>

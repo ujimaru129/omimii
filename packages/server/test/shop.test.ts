@@ -146,6 +146,7 @@ describe("shop: goods with Stripe", () => {
     const input = ctx.stripe.shopCreated.at(-1)!;
     expect(input).toMatchObject({ unitAmountJpy: 2000, quantity: 2, shippingJpy: 800, collectShipping: true });
     expect(input.expiresAt.getTime() - Date.now()).toBeGreaterThan(30 * 60_000);
+    expect(input.submitNote).toContain("返品"); // 特商法 12 条の 6: shown above Stripe's pay button
     expect((await order(r.body.orderId)).amount_minor).toBe("4800");
 
     await pay(ctx, u, r.body.orderId);
@@ -345,6 +346,7 @@ describe("shop: box lotteries", () => {
       const r = await checkout(ctx, u, kuji, q);
       expect(r.status).toBe(200);
       expect(ctx.stripe.shopCreated.at(-1)!.collectShipping).toBe(true);
+      expect(ctx.stripe.shopCreated.at(-1)!.submitNote).toContain("引き直し");
       await pay(ctx, u, r.body.orderId);
       const view = await (await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(u) }), r.body.orderId)).json();
       expect(view.draws).toHaveLength(q);
