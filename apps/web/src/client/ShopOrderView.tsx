@@ -67,19 +67,19 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
       {lottery && order.status === "paid" && order.draws.length > 0 ? (
         revealed ? (
           <section aria-live="polite">
-            <h2 style={{ fontSize: 20 }}>{`結果（${order.draws.length}回）`}</h2>
+            <h2 style={{ fontSize: 20 }}>{`結果（${order.quantity}回${order.draws.some((d) => d.lastOne) ? "＋ラストワン賞" : ""}）`}</h2>
             <ul className="draws">
               {order.draws.map((d) => (
                 <li key={d.seq} className={d.revoked ? "revoked" : undefined}>
                   {d.imageUrl ? <img src={d.imageUrl} alt="" width={64} height={64} /> : <span className="draw-ph" aria-hidden="true" />}
-                  <span><b className="rank">{d.rankLabel}</b><span>{d.title}</span>{d.revoked ? <span className="sub">（返金済み）</span> : null}</span>
+                  <span>{d.lastOne ? <span className="sub">ラストワン賞（箱の最後の1回）</span> : null}<b className="rank">{d.rankLabel}</b><span>{d.title}</span>{d.revoked ? <span className="sub">（返金済み）</span> : null}</span>
                 </li>
               ))}
             </ul>
             {order.draws.some((d) => d.digital && !d.revoked) ? <a className="btn" href="/shop/prizes">当たった景品を開く</a> : null}
           </section>
         ) : (
-          <button className="btn" type="button" onClick={() => setRevealed(true)}>{`結果を見る（${order.draws.length}回）`}</button>
+          <button className="btn" type="button" onClick={() => setRevealed(true)}>{`結果を見る（${order.quantity}回）`}</button>
         )
       ) : null}
       {order.status === "needs_support" ? <p className="note warn">お支払いを確認しましたが、在庫の確保が間に合わなかったなどの理由で、担当者が確認しています。返金を含めてメールでご連絡します。</p> : null}

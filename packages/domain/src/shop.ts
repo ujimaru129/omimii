@@ -30,6 +30,8 @@ export const LotteryPrizeView = z.object({
   /** Digital prize (voice / wallpaper / video); physical prizes are shipped. */
   digital: z.boolean(),
   digitalKind: z.enum(["wallpaper", "audio", "video"]).nullable(),
+  /** Last-one prize (B38): not in the box; whoever draws the box's last prize also gets it. */
+  lastOne: z.boolean(),
 });
 export type LotteryPrizeView = z.infer<typeof LotteryPrizeView>;
 
@@ -145,6 +147,8 @@ export const ShopDrawView = z.object({
   title: z.string(),
   imageUrl: z.url().nullable(),
   digital: z.boolean(),
+  /** The last-one prize (B38), given on top of the order's draws. */
+  lastOne: z.boolean(),
   /** Refunded / charged back: a digital prize no longer opens. */
   revoked: z.boolean(),
 });
@@ -245,10 +249,18 @@ export function formatShipTo(s: ShopShipping): { name: string; postalCode: strin
   return { name: s.name, postalCode: s.postalCode, address: [s.state, s.city, s.line1, s.line2].filter(Boolean).join(" ") };
 }
 
-/** Odds shown on a lottery page: what is left of each prize over what is left in the box. */
-export function lotteryOdds(prizes: Pick<LotteryPrizeView, "id" | "quantityLeft">[]): Map<string, number> {
-  const total = prizes.reduce((s, p) => s + p.quantityLeft, 0);
-  return new Map(prizes.map((p) => [p.id, total === 0 ? 0 : p.quantityLeft / total]));
+/** Prizes left in the box: the last-one prize (B38) is not in the box. */
+export function lotteryBoxLeft(prizes: Pick<LotteryPrizeView, "quantityLeft" | "lastOne">[]): number {
+  return prizes.reduce((s, p) => s + (p.lastOne ? 0 : p.quantityLeft), 0);
+}
+
+/**
+ * Odds shown on a lottery page: what is left of each prize over what is left in the box. The
+ * last-one prize is never drawn from the box, so its odds are 0 (pages show it apart).
+ */
+export function lotteryOdds(prizes: Pick<LotteryPrizeView, "id" | "quantityLeft" | "lastOne">[]): Map<string, number> {
+  const total = lotteryBoxLeft(prizes);
+  return new Map(prizes.map((p) => [p.id, total === 0 || p.lastOne ? 0 : p.quantityLeft / total]));
 }
 
 /** "12.5%" style, at most one decimal; never rounds a non-zero chance to 0%. */
@@ -293,7 +305,9 @@ export const AdminLotteryPrizeSave = z.object({
   description: z.string().max(500),
   quantity: z.int().min(1).max(100_000),
   bonusId: z.uuid().nullable(),
-}).strict();
+  /** Last-one prize (B38): exactly one, at most one per lottery. */
+  lastOne: z.boolean().default(false),
+}).strict().refine((b) => !b.lastOne || b.quantity === 1, { message: "the last-one prize is a single prize", path: ["quantity"] });
 
 export const AdminShopStock = z.object({ delta: z.int().min(-100_000).max(100_000).refine((n) => n !== 0), reason: z.string().trim().min(2).max(200) }).strict();
 export const AdminShopSku = z.object({
@@ -329,6 +343,7 @@ export interface AdminLotteryPrize {
   imageApproved: boolean;
   bonusId: string | null;
   bonusTitle: string | null;
+  lastOne: boolean;
 }
 
 export interface AdminShopItem {
@@ -377,7 +392,7 @@ export interface AdminShopOrder {
   /** Shipping label data (support / finance only); null once erased. */
   shipping: ShopShipping | null;
   shippingPurged: boolean;
-  draws: { seq: number; rankLabel: string; title: string; revoked: boolean }[];
+  draws: { seq: number; rankLabel: string; title: string; lastOne: boolean; revoked: boolean }[];
   paidAt: string | null;
   shippedAt: string | null;
   trackingNote: string | null;

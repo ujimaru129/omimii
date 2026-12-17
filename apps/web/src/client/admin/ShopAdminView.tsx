@@ -1,7 +1,7 @@
 "use client";
 import {
   type AdminBonuses, type AdminCast, type AdminLotteryPrize, type AdminProductSummary, type AdminShopItem, type AdminShopOrder,
-  formatShipTo, formatOdds, lotteryOdds, normalizeTrackingNumber, SHOP_CARRIERS, SHOP_TRACKING_NUMBER, type ShopCarrier, type ShopShipping,
+  formatShipTo, formatOdds, lotteryBoxLeft, lotteryOdds, normalizeTrackingNumber, SHOP_CARRIERS, SHOP_TRACKING_NUMBER, type ShopCarrier, type ShopShipping,
 } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -322,7 +322,7 @@ function Stock({ item, refresh }: { item: AdminShopItem; refresh: () => Promise<
 }
 
 // ------------------------------------------------------------------------------- prizes
-type PrizeForm = { position: number; rankLabel: string; title: string; description: string; quantity: number; bonusId: string };
+type PrizeForm = { position: number; rankLabel: string; title: string; description: string; quantity: number; bonusId: string; lastOne: boolean };
 
 function Prizes({ item, refresh }: { item: AdminShopItem; refresh: () => Promise<void> }) {
   const me = useMe();
@@ -330,8 +330,9 @@ function Prizes({ item, refresh }: { item: AdminShopItem; refresh: () => Promise
   const digital = item.lotteryMode === "digital";
   const bonuses = useAdmin<AdminBonuses>(digital && item.productId ? `products/${item.productId}/bonuses` : null);
   const choices = (bonuses.data?.items ?? []).filter((b) => b.lotteryOnly);
-  const total = item.prizes.reduce((n, p) => n + p.quantityLeft, 0);
+  const total = lotteryBoxLeft(item.prizes);
   const odds = lotteryOdds(item.prizes);
+  const lastOne = item.prizes.find((p) => p.lastOne);
   return (
     <section className="panel" aria-labelledby="prizes">
       <div className="panel-head">
@@ -343,6 +344,13 @@ function Prizes({ item, refresh }: { item: AdminShopItem; refresh: () => Promise
         特定の賞をそろえると別の景品がもらえる仕組み（コンプリートガチャ）は景品表示法で禁止のため作れません。
         {digital ? "デジタル賞は、関連作品の購入特典のうち「くじ専用」にしたもの（審査済み）から選びます。" : ""}
       </p>
+      <p className="hint">
+        ラストワン賞（任意・1 つだけ）は箱に入らず、箱の最後の 1 回を引いた人に、その回の賞とは別に渡します。確率と回数には入りません。
+        販売が終わるまでに箱が空にならなければ、誰にも渡りません。景品表示法の上限（懸賞の景品）に当たるかの確認が済んでから使ってください。
+      </p>
+      {lastOne && item.status !== "draft" ? (
+        <p className="note">{lastOne.quantityLeft ? `ラストワン賞（${lastOne.title}）はまだ渡っていません。` : `ラストワン賞（${lastOne.title}）は渡りました。`}</p>
+      ) : null}
       {item.prizes.length ? (
         <table className="t">
           <thead><tr><th>順</th><th>賞</th><th>内容</th><th>残り / 総数</th><th>現在の確率</th>{digital ? <th>特典</th> : <th>画像</th>}</tr></thead>
@@ -376,7 +384,8 @@ function PrizeFields({ id, f, set, choices, digital }: {
       <div className="field"><label htmlFor={`pd-${id}`}>説明（任意）</label>
         <input id={`pd-${id}`} className="input" maxLength={500} value={f.description} onChange={(e) => set({ description: e.target.value })} /></div>
       <div className="field"><label htmlFor={`pq-${id}`}>数</label>
-        <input id={`pq-${id}`} className="input sm" type="number" min={1} max={100000} value={f.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} /></div>
+        <input id={`pq-${id}`} className="input sm" type="number" min={1} max={f.lastOne ? 1 : 100000} disabled={f.lastOne} value={f.quantity} onChange={(e) => set({ quantity: Number(e.target.value) })} /></div>
+      <label className="toggle"><input type="checkbox" checked={f.lastOne} onChange={(e) => set(e.target.checked ? { lastOne: true, quantity: 1 } : { lastOne: false })} />ラストワン賞にする（数は 1、箱に入らない）</label>
       {digital ? (
         <div className="field"><label htmlFor={`pb-${id}`}>くじ専用特典</label>
           <select id={`pb-${id}`} className="input sm" required value={f.bonusId} onChange={(e) => set({ bonusId: e.target.value })}>
@@ -390,14 +399,14 @@ function PrizeFields({ id, f, set, choices, digital }: {
 
 const prizeBody = (f: PrizeForm, digital: boolean) => ({
   position: Number(f.position), rankLabel: f.rankLabel, title: f.title, description: f.description, quantity: Number(f.quantity),
-  bonusId: digital ? f.bonusId || null : null,
+  bonusId: digital ? f.bonusId || null : null, lastOne: f.lastOne,
 });
 
 function NewPrize({ item, choices, refresh }: { item: AdminShopItem; choices: AdminBonuses["items"]; refresh: () => Promise<void> }) {
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const digital = item.lotteryMode === "digital";
-  const blank = (): PrizeForm => ({ position: item.prizes.length + 1, rankLabel: "", title: "", description: "", quantity: 1, bonusId: "" });
+  const blank = (): PrizeForm => ({ position: item.prizes.length + 1, rankLabel: "", title: "", description: "", quantity: 1, bonusId: "", lastOne: false });
   const [f, setF] = useState<PrizeForm>(blank);
   return (
     <form className="form" onSubmit={(e) => {
@@ -420,15 +429,15 @@ function PrizeRow({ item, p, odds, canEdit, choices, refresh }: {
   const { busy, run } = useAction(toast);
   const digital = item.lotteryMode === "digital";
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState<PrizeForm>({ position: p.position, rankLabel: p.rankLabel, title: p.title, description: p.description, quantity: p.quantityTotal, bonusId: p.bonusId ?? "" });
+  const [f, setF] = useState<PrizeForm>({ position: p.position, rankLabel: p.rankLabel, title: p.title, description: p.description, quantity: p.quantityTotal, bonusId: p.bonusId ?? "", lastOne: p.lastOne });
   return (
     <>
       <tr>
         <td className="num">{p.position}</td>
-        <td><b>{p.rankLabel}</b></td>
+        <td><b>{p.rankLabel}</b>{p.lastOne ? <div className="sub">ラストワン賞</div> : null}</td>
         <td>{p.title}{p.description ? <div className="sub">{p.description}</div> : null}</td>
         <td className="num">{p.quantityLeft} / {p.quantityTotal}</td>
-        <td className="num">{item.stockLeft ? formatOdds(odds) : "—"}</td>
+        <td className="num">{p.lastOne ? "最後の 1 回" : item.stockLeft ? formatOdds(odds) : "—"}</td>
         <td>
           {digital ? (p.bonusTitle ?? <span className="sub">未選択</span>) : (
             hasRole(me, "editor")
@@ -625,7 +634,7 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
         <span className="sub">{o.provider}・{yen(o.amount)}・支払 {fmtDate(o.paidAt)}</span>
       </div>
       {o.reviewNote ? <p className="sub">確認事項：{o.reviewNote}</p> : null}
-      <p>{o.kind === "lottery" ? `${o.quantity} 回：` : `${o.quantity} 個`}{prizes.length ? prizes.map((d) => `${d.rankLabel} ${d.title}`).join("、") : ""}</p>
+      <p>{o.kind === "lottery" ? `${o.quantity} 回：` : `${o.quantity} 個`}{prizes.length ? prizes.map((d) => `${d.lastOne ? "ラストワン賞 " : ""}${d.rankLabel} ${d.title}`).join("、") : ""}</p>
       {o.shipping ? <ShipTo s={o.shipping} /> : o.shippingPurged ? <p className="sub">住所は消去済みです。</p> : null}
       {o.shippedAt ? (
         <p className="sub">

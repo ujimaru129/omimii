@@ -204,6 +204,14 @@ describe("legal texts (ADR-0025)", () => {
       expect(privacyText(SHOP)).toContain("生まれた年と月");
       expect(privacyText({})).not.toContain("生まれた年と月");
     });
+    it("last-one prize (B38) and the cart's one shipping fee (B41) are in the terms and 特商法", () => {
+      const all = renderTerms("web", "テスト", EMPTY, SHOP).articles.find((a) => a.heading === "グッズとくじ")!.paras.map((p) => p.text).join();
+      expect(all).toContain("ラストワン賞");
+      expect(all).toContain("どなたにも差し上げません");
+      const rows = renderTokushoho("web", FULL, SHOP).rows;
+      expect(rows.find((r) => r.label === "くじの内容")?.value).toContain("ラストワン賞");
+      expect(rows.find((r) => r.label === "グッズ・くじの販売価格と送料")?.value).toContain("最も高い送料を 1 回だけ");
+    });
     it("特商法: shipping, delivery time, returns and the lottery rule; privacy: address, Stripe, carrier, erasure", () => {
       const off = renderTokushoho("web", FULL);
       const on = renderTokushoho("web", FULL, SHOP);

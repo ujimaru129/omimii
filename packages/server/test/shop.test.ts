@@ -48,7 +48,7 @@ async function goods(stock: number, price = 2000, shipping = 800): Promise<strin
   return id;
 }
 
-async function lottery(prizes: { rank: string; qty: number; bonus?: string }[], mode: "physical" | "digital" = "physical", product: string | null = null): Promise<string> {
+async function lottery(prizes: { rank: string; qty: number; bonus?: string; lastOne?: boolean }[], mode: "physical" | "digital" = "physical", product: string | null = null): Promise<string> {
   const id = (await db.query<{ id: string }>(
     "select public.admin_save_shop_item($1,null,$2,'lottery',$3,'テストくじ','説明','ハズレなし。残りの数がそのまま確率です。',$4,$5,700,$6,10,'',null,null) as id",
     [EDITOR, slug("kuji"), mode, CAST, product, mode === "digital" ? 0 : 600],
@@ -56,7 +56,7 @@ async function lottery(prizes: { rank: string; qty: number; bonus?: string }[], 
   await db.query("update shop_items set image_url = $2, image_approved = true where id = $1", [id, IMG]);
   let pos = 1;
   for (const p of prizes) {
-    await db.query("select public.admin_save_lottery_prize($1,null,$2,$3,$4,$5,'',$6,$7)", [EDITOR, id, pos, p.rank, `${p.rank}のテスト景品`, p.qty, p.bonus ?? null]);
+    await db.query("select public.admin_save_lottery_prize($1,null,$2,$3,$4,$5,'',$6,$7,$8)", [EDITOR, id, pos, p.rank, `${p.rank}のテスト景品`, p.qty, p.bonus ?? null, p.lastOne ?? false]);
     pos++;
   }
   await db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, id]);
@@ -415,6 +415,120 @@ describe("shop: box lotteries", () => {
     }
     expect(counts.A).toBeGreaterThan(0);
     expect(counts.B).toBeGreaterThan(0);
+  });
+});
+
+describe("shop: last-one prize (B38)", () => {
+  const view = async (ctx: ReturnType<typeof makeDeps>, u: string, orderId: string) =>
+    (await getShopOrder(ctx.deps)(new Request("https://api.test/x", { headers: await bearer(u) }), orderId)).json();
+  const lastOneLeft = async (kuji: string) =>
+    (await db.query<{ n: number }>("select quantity_left as n from lottery_prizes where item_id = $1 and last_one", [kuji])).rows[0]!.n;
+
+  it("is not in the box; the payment that empties the box gets it, once, on top of its draws", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 2 }, { rank: "B賞", qty: 1 }, { rank: "ラストワン", qty: 1, lastOne: true }]);
+    expect((await db.query("select stock_total from shop_items where id = $1", [kuji])).rows[0].stock_total).toBe(3);
+    const item = (await (await listShopItems(ctx.deps)(new Request("https://api.test/v1/shop/items"))).json()).items.find((i: { id: string }) => i.id === kuji);
+    expect(item.stockLeft).toBe(3);
+    expect(item.prizes.find((p: { lastOne: boolean }) => p.lastOne)).toMatchObject({ rankLabel: "ラストワン", quantityLeft: 1 });
+
+    const [u1, u2] = [await newUser(), await newUser()];
+    const c1 = await checkout(ctx, u1, kuji, 2);
+    const c2 = await checkout(ctx, u2, kuji, 1);
+    // The box is fully reserved, but the last-one prize goes with the draw, not the checkout.
+    await pay(ctx, u2, c2.body.orderId);
+    expect((await view(ctx, u2, c2.body.orderId)).draws).toHaveLength(1);
+    expect(await lastOneLeft(kuji)).toBe(1);
+    await pay(ctx, u1, c1.body.orderId);
+    const v1 = await view(ctx, u1, c1.body.orderId);
+    expect(v1.draws).toHaveLength(3);
+    expect(v1.draws.map((d: { lastOne: boolean }) => d.lastOne)).toEqual([false, false, true]);
+    expect(v1.draws[2]).toMatchObject({ seq: 3, rankLabel: "ラストワン" });
+    expect(v1.draws.slice(0, 2).every((d: { rankLabel: string }) => d.rankLabel !== "ラストワン")).toBe(true);
+    expect(await lastOneLeft(kuji)).toBe(0);
+
+    // A repeated webhook draws nothing more.
+    await pay(ctx, u1, c1.body.orderId, { eventId: `evt_${randomUUID()}` });
+    const n = await db.query("select count(*)::int n from lottery_draws d join lottery_prizes lp on lp.id = d.prize_id where lp.item_id = $1 and lp.last_one", [kuji]);
+    expect(n.rows[0].n).toBe(1);
+    expect((await view(ctx, u1, c1.body.orderId)).draws).toHaveLength(3);
+    expect((await view(ctx, u2, c2.body.orderId)).draws.some((d: { lastOne: boolean }) => d.lastOne)).toBe(false);
+  });
+
+  it("one order of the whole box gets it too, even at the 50-draw maximum", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 50 }, { rank: "ラストワン", qty: 1, lastOne: true }]);
+    await db.query("update shop_items set max_per_order = 50 where id = $1", [kuji]);
+    const u = await newUser();
+    const c = await checkout(ctx, u, kuji, 50);
+    expect(c.status).toBe(200);
+    await pay(ctx, u, c.body.orderId);
+    const v = await view(ctx, u, c.body.orderId);
+    expect(v.draws).toHaveLength(51);
+    expect(v.draws.at(-1)).toMatchObject({ seq: 51, lastOne: true });
+    expect(v.amount).toBe(700 * 50 + 600);
+  });
+
+  it("a refund revokes it with the order's draws; it never goes back to anyone", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 1 }, { rank: "ラストワン", qty: 1, lastOne: true }]);
+    const u = await newUser();
+    const c = await checkout(ctx, u, kuji, 1);
+    const { pi } = await pay(ctx, u, c.body.orderId);
+    await stripeEvent(ctx, "charge.refunded", { id: "ch", payment_intent: pi, amount: 1300, amount_refunded: 1300, refunded: true });
+    const d = await db.query("select count(*) filter (where revoked_at is not null)::int revoked, count(*)::int n from lottery_draws where order_id = $1", [c.body.orderId]);
+    expect(d.rows[0]).toEqual({ revoked: 2, n: 2 });
+    expect(await lastOneLeft(kuji)).toBe(0);
+    expect((await checkout(ctx, await newUser(), kuji, 1)).body.error.reason).toBe("sold_out");
+  });
+
+  it("a box that never empties gives nobody the last-one prize", async () => {
+    const ctx = ctxOn();
+    const kuji = await lottery([{ rank: "A賞", qty: 3 }, { rank: "ラストワン", qty: 1, lastOne: true }]);
+    const u = await newUser();
+    const c = await checkout(ctx, u, kuji, 2);
+    await pay(ctx, u, c.body.orderId);
+    await db.query("select public.admin_close_shop_item($1,$2)", [EDITOR, kuji]);
+    expect((await view(ctx, u, c.body.orderId)).draws).toHaveLength(2);
+    expect(await lastOneLeft(kuji)).toBe(1);
+  });
+
+  it("CMS: a single prize, one per lottery, never a lottery of its own; audited", async () => {
+    const draft = (await db.query<{ id: string }>(
+      "select public.admin_save_shop_item($1,null,$2,'lottery','physical','ラストワンのくじ','','ルール',null,null,700,600,10,'',null,null) as id", [EDITOR, slug("lo")],
+    )).rows[0]!.id;
+    await db.query("update shop_items set image_url = $2, image_approved = true where id = $1", [draft, IMG]);
+    const save = (pos: number, qty: number, lastOne: boolean) =>
+      db.query("select public.admin_save_lottery_prize($1,null,$2,$3,'L','t','',$4,null,$5)", [EDITOR, draft, pos, qty, lastOne]);
+    await expect(save(1, 2, true)).rejects.toThrow(/invalid_input/);
+    await save(1, 1, true);
+    await expect(save(2, 1, true)).rejects.toThrow(/already has a last-one/);
+    await expect(db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, draft])).rejects.toThrow(/not_ready: a lottery needs prizes/);
+    await save(2, 4, false);
+    await db.query("select public.admin_publish_shop_item($1,$2)", [ADMIN, draft]);
+    expect((await db.query("select stock_total from shop_items where id = $1", [draft])).rows[0].stock_total).toBe(4);
+    const audit = await db.query("select detail from audit_logs where action = 'shop.prize_save' and detail->>'item' = $1 and (detail->>'lastOne')::boolean", [draft]);
+    expect(audit.rows).toHaveLength(1);
+
+    // Through the CMS API.
+    const ctx = ctxOn();
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const call = async (method: string, path: string, body?: unknown) => {
+      const res = await api(new Request(`https://api.test/v1/admin/${path}`, {
+        method, headers: { authorization: `Bearer ${await tokenFor(EDITOR, { aal: "aal2" })}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+      }), path.split("/"));
+      return { status: res.status, body: await res.json() };
+    };
+    const created = await call("POST", "shop/items", {
+      slug: slug("cmslo"), kind: "lottery", lotteryMode: "physical", title: "CMSくじ", description: "", notes: "ルール", castId: null, productId: null,
+      priceJpy: 700, shippingJpy: 600, maxPerOrder: 10, shipsNote: "", saleStartsAt: null, saleEndsAt: null,
+    });
+    const prize = { position: 1, rankLabel: "ラストワン", title: "t", description: "", bonusId: null };
+    expect((await call("POST", `shop/items/${created.body.id}/prizes`, { ...prize, quantity: 2, lastOne: true })).status).toBe(400);
+    expect((await call("POST", `shop/items/${created.body.id}/prizes`, { ...prize, quantity: 1, lastOne: true })).status).toBe(201);
+    expect((await call("POST", `shop/items/${created.body.id}/prizes`, { ...prize, position: 2, quantity: 1, lastOne: true })).status).toBe(409);
+    const got = await call("GET", `shop/items/${created.body.id}`);
+    expect(got.body.prizes).toEqual([expect.objectContaining({ lastOne: true, quantityTotal: 1 })]);
   });
 });
 

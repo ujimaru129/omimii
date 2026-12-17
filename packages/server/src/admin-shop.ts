@@ -25,7 +25,8 @@ async function loadItems(db: Db, id: string | null): Promise<AdminShopItem[]> {
     `select i.*,
             coalesce((select json_agg(json_build_object('id', lp.id, 'position', lp.position, 'rankLabel', lp.rank_label, 'title', lp.title,
                         'description', lp.description, 'quantityTotal', lp.quantity_total, 'quantityLeft', lp.quantity_left,
-                        'imageUrl', lp.image_url, 'imageApproved', lp.image_approved, 'bonusId', lp.bonus_id, 'bonusTitle', b.title) order by lp.position)
+                        'imageUrl', lp.image_url, 'imageApproved', lp.image_approved, 'bonusId', lp.bonus_id, 'bonusTitle', b.title,
+                        'lastOne', lp.last_one) order by lp.position)
                        from public.lottery_prizes lp left join public.bonus_items b on b.id = lp.bonus_id where lp.item_id = i.id), '[]') as prizes,
             coalesce((select json_agg(json_build_object('provider', s.provider, 'externalId', s.external_id, 'environment', s.environment,
                         'draws', s.draws, 'active', s.active) order by s.created_at)
@@ -63,7 +64,7 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
     `select o.*, i.title as item_title, i.kind, (select m.code from public.shop_marks m where m.order_id = o.id) as mark_code,
             (select count(*)::int from public.shop_orders co where co.cart_id = o.cart_id) as cart_lines,
             (select c.shipping_jpy from public.shop_carts c where c.id = o.cart_id) as cart_shipping,
-            coalesce((select json_agg(json_build_object('seq', d.seq, 'rankLabel', lp.rank_label, 'title', lp.title, 'revoked', d.revoked_at is not null) order by d.seq)
+            coalesce((select json_agg(json_build_object('seq', d.seq, 'rankLabel', lp.rank_label, 'title', lp.title, 'lastOne', lp.last_one, 'revoked', d.revoked_at is not null) order by d.seq)
                        from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws
        from public.shop_orders o join public.shop_items i on i.id = o.item_id
       where o.environment = $1 and ($2::uuid is null or o.item_id = $2)
@@ -101,8 +102,8 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
     );
   const savePrize = (actor: string, id: string | null, item: string, b: z.infer<typeof AdminLotteryPrizeSave>) =>
     db.query<{ id: string }>(
-      "select public.admin_save_lottery_prize($1,$2,$3,$4,$5,$6,$7,$8,$9) as id",
-      [actor, id, item, b.position, b.rankLabel, b.title, b.description, b.quantity, b.bonusId],
+      "select public.admin_save_lottery_prize($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id",
+      [actor, id, item, b.position, b.rankLabel, b.title, b.description, b.quantity, b.bonusId, b.lastOne],
     );
 
   return [

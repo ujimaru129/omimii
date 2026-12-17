@@ -14,8 +14,9 @@ import { Body, Button, EnLabel, PrimaryCta, s, StateView, Sub } from "../../../s
 /** "A賞×1、C賞×6" in prize order of first appearance. */
 function summary(draws: ShopOrderView["draws"]): string {
   const n = new Map<string, number>();
-  for (const d of draws) if (!d.revoked) n.set(d.rankLabel, (n.get(d.rankLabel) ?? 0) + 1);
-  return [...n].sort(([a], [b]) => a.localeCompare(b, "ja")).map(([k, v]) => `${k}×${v}`).join("、");
+  for (const d of draws) if (!d.revoked && !d.lastOne) n.set(d.rankLabel, (n.get(d.rankLabel) ?? 0) + 1);
+  const last = draws.find((d) => !d.revoked && d.lastOne);
+  return [...n].sort(([a], [b]) => a.localeCompare(b, "ja")).map(([k, v]) => `${k}×${v}`).concat(last ? [`ラストワン賞「${last.title}」`] : []).join("、");
 }
 
 /** How long the screen keeps asking while the payment is being confirmed (webhooks can lag). */
@@ -94,10 +95,10 @@ export default function ShopOrderScreen() {
             <PrimaryCta label="結果を見る" en="OPEN" onPress={() => setRevealed(true)} />
           ) : (
             order.draws.map((d) => (
-              <View key={d.seq} accessible accessibilityLabel={`${d.seq}回目、${d.rankLabel}、${d.title}${d.revoked ? "、返金済み" : ""}`} style={[s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: d.revoked ? 0.5 : 1 }]}>
+              <View key={d.seq} accessible accessibilityLabel={`${d.lastOne ? "ラストワン賞" : `${d.seq}回目`}、${d.rankLabel}、${d.title}${d.revoked ? "、返金済み" : ""}`} style={[s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: d.revoked ? 0.5 : 1 }]}>
                 <ShopPhoto uri={d.imageUrl} size={56} label="" />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: theme.sub }}>{`${d.seq}回目`}</Text>
+                  <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: theme.sub }}>{d.lastOne ? "ラストワン賞（箱の最後の1回）" : `${d.seq}回目`}</Text>
                   <Text style={s.body}><Text style={{ color: theme.brandRed }}>{d.rankLabel}</Text>{` ${d.title}`}</Text>
                   {d.revoked ? <Sub>返金済み</Sub> : null}
                 </View>

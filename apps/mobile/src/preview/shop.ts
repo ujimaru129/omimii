@@ -1,4 +1,4 @@
-import { type BonusItem, type BonusLicenseResponse, type ShopBuyerStatus, type LotteryPrizeView, type ShopCartCheckoutResponse, shopCartShipping, type ShopDrawView, type ShopItemView, type ShopOrderView, type ShopPrizeListResponse, type ShopReserveResponse } from "@mimii/domain";
+import { type BonusItem, type BonusLicenseResponse, type ShopBuyerStatus, type LotteryPrizeView, lotteryBoxLeft, type ShopCartCheckoutResponse, shopCartShipping, type ShopDrawView, type ShopItemView, type ShopOrderView, type ShopPrizeListResponse, type ShopReserveResponse } from "@mimii/domain";
 import { Asset } from "expo-asset";
 import { ApiError } from "../api-error";
 import bokeh from "./art/bokeh.jpg";
@@ -23,8 +23,8 @@ const iso = (t: number) => new Date(t).toISOString();
 type PrizeState = LotteryPrizeView & { bonus?: Omit<BonusItem, "id"> };
 type ItemState = Omit<ShopItemView, "prizes"> & { prizes: PrizeState[] };
 
-const prize = (id: string, position: number, rankLabel: string, title: string, total: number, left: number, image: number | null, bonus?: PrizeState["bonus"]): PrizeState => ({
-  id, position, rankLabel, title, description: "", quantityTotal: total, quantityLeft: left, imageUrl: image ? art(image) : null, digital: Boolean(bonus), digitalKind: bonus?.kind ?? null, bonus,
+const prize = (id: string, position: number, rankLabel: string, title: string, total: number, left: number, image: number | null, bonus?: PrizeState["bonus"], lastOne = false): PrizeState => ({
+  id, position, rankLabel, title, description: "", quantityTotal: total, quantityLeft: left, imageUrl: image ? art(image) : null, digital: Boolean(bonus), digitalKind: bonus?.kind ?? null, bonus, lastOne,
 });
 
 const wallpaper = (image: number): PrizeState["bonus"] => ({
@@ -49,13 +49,14 @@ const items: ItemState[] = [
   {
     id: "00000000-0000-4000-8000-00000000b002", slug: "goods-kuji-preview", kind: "lottery", lotteryMode: "physical",
     title: "オンラインくじ 第1弾（テスト）", description: "サイン入りチェキやアクリルスタンドが当たるオンラインくじです。",
-    notes: "ボックス式・ハズレなし。賞品はまとめて発送します（送料は 1 注文ごと）。",
+    notes: "ボックス式・ハズレなし。賞品はまとめて発送します（送料は 1 回のお支払いごと）。",
     imageUrl: art(bokeh), cast: c2 ? { slug: c2.slug, name: c2.name } : null, priceJpy: 880, shippingJpy: 600, shipsNote: "販売終了後 30 日以内に発送", maxPerOrder: 10,
     stockLeft: 0, stockTotal: 0, status: "on_sale", saleStartsAt: iso(Date.now() - day), saleEndsAt: iso(Date.now() + 20 * day),
     prizes: [
       prize("p-g-a", 1, "A賞", "サイン入りチェキ", 3, 2, curtain),
       prize("p-g-b", 2, "B賞", "アクリルスタンド", 30, 22, bokeh),
       prize("p-g-c", 3, "C賞", "ステッカー", 120, 97, lamp),
+      prize("p-g-z", 4, "ラストワン", "特大タペストリー", 1, 1, curtain, undefined, true),
     ],
     storeSkus: [],
   },
@@ -68,8 +69,8 @@ const items: ItemState[] = [
   },
 ];
 for (const i of items) if (i.kind === "lottery") {
-  i.stockLeft = i.prizes.reduce((n, p) => n + p.quantityLeft, 0);
-  i.stockTotal = i.prizes.reduce((n, p) => n + p.quantityTotal, 0);
+  i.stockLeft = lotteryBoxLeft(i.prizes);
+  i.stockTotal = i.prizes.reduce((n, p) => n + (p.lastOne ? 0 : p.quantityTotal), 0);
 }
 
 type OrderState = { view: ShopOrderView; prizeIds: string[] };
@@ -89,16 +90,23 @@ function session() {
 
 function draw(i: ItemState, n: number): ShopDrawView[] {
   const out: ShopDrawView[] = [];
+  const box = i.prizes.filter((p) => !p.lastOne);
+  const hand = (p: PrizeState) => {
+    p.quantityLeft -= 1;
+    out.push({ seq: out.length + 1, prizeId: p.id, rankLabel: p.rankLabel, title: p.title, imageUrl: p.imageUrl, digital: p.digital, lastOne: p.lastOne, revoked: false });
+  };
   for (let k = 1; k <= n; k++) {
-    const left = i.prizes.reduce((s, p) => s + p.quantityLeft, 0);
+    const left = lotteryBoxLeft(box);
     if (left === 0) break;
     let r = Math.floor(Math.random() * left);
-    const p = i.prizes.find((x) => (r -= x.quantityLeft) < 0) ?? i.prizes[0];
+    const p = box.find((x) => (r -= x.quantityLeft) < 0) ?? box[0];
     if (!p) break;
-    p.quantityLeft -= 1;
-    out.push({ seq: k, prizeId: p.id, rankLabel: p.rankLabel, title: p.title, imageUrl: p.imageUrl, digital: p.digital, revoked: false });
+    hand(p);
   }
-  i.stockLeft = i.prizes.reduce((s, p) => s + p.quantityLeft, 0);
+  // Same as the server: the order that empties the box also gets the last-one prize (B38).
+  const last = i.prizes.find((p) => p.lastOne && p.quantityLeft > 0);
+  if (out.length && last && lotteryBoxLeft(box) === 0) hand(last);
+  i.stockLeft = lotteryBoxLeft(i.prizes);
   if (i.stockLeft === 0) i.status = "sold_out";
   return out;
 }

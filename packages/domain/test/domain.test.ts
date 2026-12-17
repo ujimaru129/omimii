@@ -189,14 +189,25 @@ describe("jacketTone (typographic placeholder jackets)", () => {
 describe("shop (ADR-0031)", () => {
   it("odds are what is left over what is left in the box", async () => {
     const { lotteryOdds, formatOdds } = await import("../src/shop");
-    const odds = lotteryOdds([{ id: "a", quantityLeft: 1 }, { id: "b", quantityLeft: 3 }, { id: "c", quantityLeft: 0 }]);
+    const odds = lotteryOdds([{ id: "a", quantityLeft: 1, lastOne: false }, { id: "b", quantityLeft: 3, lastOne: false }, { id: "c", quantityLeft: 0, lastOne: false }, { id: "z", quantityLeft: 1, lastOne: true }]);
     expect(odds.get("a")).toBe(0.25);
     expect(odds.get("c")).toBe(0);
     expect(formatOdds(0.25)).toBe("25%");
     expect(formatOdds(1 / 3)).toBe("33.3%");
     expect(formatOdds(0.0004)).toBe("0.1%未満");
     expect(formatOdds(0)).toBe("0%");
-    expect(lotteryOdds([{ id: "a", quantityLeft: 0 }]).get("a")).toBe(0);
+    expect(lotteryOdds([{ id: "a", quantityLeft: 0, lastOne: false }]).get("a")).toBe(0);
+    // The last-one prize (B38) is not in the box: no odds, not counted in what is left.
+    expect(odds.get("z")).toBe(0);
+  });
+
+  it("the last-one prize is a single prize and stays out of the box", async () => {
+    const { AdminLotteryPrizeSave, lotteryBoxLeft } = await import("../src/shop");
+    const base = { position: 9, rankLabel: "ラストワン", title: "特大タペストリー", description: "", bonusId: null };
+    expect(AdminLotteryPrizeSave.safeParse({ ...base, quantity: 1, lastOne: true }).success).toBe(true);
+    expect(AdminLotteryPrizeSave.safeParse({ ...base, quantity: 2, lastOne: true }).success).toBe(false);
+    expect(AdminLotteryPrizeSave.parse({ ...base, quantity: 3 }).lastOne).toBe(false);
+    expect(lotteryBoxLeft([{ quantityLeft: 4, lastOne: false }, { quantityLeft: 1, lastOne: true }])).toBe(4);
   });
 
   it("checkout requests carry no price, prize or address", async () => {

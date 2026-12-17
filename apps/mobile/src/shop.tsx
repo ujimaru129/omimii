@@ -1,4 +1,4 @@
-import { formatOdds, lotteryOdds, type ShopItemView, type ShopOrderView } from "@mimii/domain";
+import { formatOdds, lotteryBoxLeft, lotteryOdds, type ShopItemView, type ShopOrderView } from "@mimii/domain";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
@@ -31,10 +31,11 @@ export function ShopPhoto({ uri, size, label }: { uri: string | null; size: numb
 /** The box: every prize with what is left and the chance of the next draw (counts are the odds). */
 export function PrizeTable({ item }: { item: ShopItemView }) {
   const odds = lotteryOdds(item.prizes);
-  const left = item.prizes.reduce((n, p) => n + p.quantityLeft, 0);
+  const left = lotteryBoxLeft(item.prizes);
+  const lastOne = item.prizes.find((p) => p.lastOne);
   return (
     <View style={{ gap: theme.space(1) }}>
-      {item.prizes.map((p) => (
+      {item.prizes.filter((p) => !p.lastOne).map((p) => (
         <View
           key={p.id}
           accessible
@@ -55,6 +56,18 @@ export function PrizeTable({ item }: { item: ShopItemView }) {
         </View>
       ))}
       <Text style={s.sub}>{`ボックスの残り ${left} 回。確率は「その賞の残り ÷ ボックスの残り」で、引かれるたびに変わります。ハズレはありません。`}</Text>
+      {lastOne ? (
+        <View accessible style={[s.card, { flexDirection: "row", gap: theme.space(1.5), alignItems: "center" }]}>
+          <ShopPhoto uri={lastOne.imageUrl} size={52} label="" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[s.body, { fontSize: 14 }]}>
+              <Text style={{ color: theme.brandRed }}>ラストワン賞</Text>
+              {` ${lastOne.title}${lastOne.quantityLeft ? "" : "（渡りました）"}`}
+            </Text>
+            <Text style={s.sub}>箱の最後の1回を引いた方に、その回の賞とは別に差し上げます。確率と残りの数には入りません。販売が終わるまでに箱が空にならなかったときは、どなたにも差し上げません。</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

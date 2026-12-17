@@ -87,6 +87,13 @@
 - 発送：原則 1 つの荷物。管理画面の「カートをまとめて発送済みにする」（`POST /v1/admin/shop/carts/:id/ship`）で、未発送の行を同じ配送事業者・追跡番号で発送済みにする。発送のお知らせは行ごとに作られ、利用者ごとに 1 通にまとまる（§7）。
 - `/shop/cart`・`/shop/orders`・`/shop/prizes` は画面なので、商品の slug に使えない（`SHOP_RESERVED_SLUGS`）。
 
+### 12. ラストワン賞（B38、2026-12-17）
+- くじごとに任意で 1 つだけ（`lottery_prizes.last_one`、数は 1。既定はなし。CMS で賞を「ラストワン賞にする」）。ボックスに入らない：回数（在庫）・確率・残りの数に入れない（`lotteryBoxLeft`・`lotteryOdds`）。賞が ラストワン賞だけのくじは公開できない。
+- 渡すのは抽選（`shop_draw`、`apply_verified_shop_payment` の中だけ）。その注文の回数を引いた結果ボックスが空になったら、同じ注文にもう 1 回分（`seq` は最大 51）として加える。決済画面に進んだ順ではなく、**支払いを確認した順**で最後になった注文が受け取る。ボックスと注文のロックの中なので 1 人にだけ、1 回だけ。重複・再送の webhook では増えない。
+- 返金では他の回と一緒に取り消し、ボックスにも他の人にも戻らない（他の賞と同じ）。販売が終わるまでにボックスが空にならなければ、誰にも渡らない。規約・特商法・商品ページにこの 2 点を書いた。
+- 何回ごとのおまけ（B38 のもう 1 つ）は作っていない。
+- 景品表示法：ラストワン賞は偶然で決まる景品（懸賞）に当たる可能性がある。上限（1 回の価格に対する景品の最高額、総額の売上予定に対する割合）に収まるかは**運営者・専門家の確認待ち**。CMS に注意書きを出す。
+
 ## 確認できていないこと（verification.md）
 - C40：Stripe（テストモード）での住所・電話番号の受け取り、31 分の期限切れ、送料、Webhook の順番。
 - C41：アプリ内課金の消耗型のくじ（sandbox）：購入 → 確保した注文の支払い、キャンセル、保留中の支払い、返金、RevenueCat の webhook と REST の照合。
@@ -97,4 +104,4 @@
 
 ## 影響
 - 作品の付与・返金の仕組みはそのまま。`billing_events` に `shop_order_id` を追加。
-- 新しいテストは `packages/server/test/shop.test.ts`（32 件：重複・順不同・返金・復活しない・同時購入・売り切れ・確保切れ・役割・壁紙の賞の購入コード・賞のオフラインのライセンス）、`packages/domain/test/legal.test.ts`（ショップの条項）、`packages/domain/test/offline-prize.test.ts`（K1 のライセンス）、`jobs/transcode/test/worker.test.ts`（壁紙の賞のコピー）。カート（§11）は `shop.test.ts` の「shop: cart (B41)」と `packages/domain/test/shop-cart.test.ts`。
+- 新しいテストは `packages/server/test/shop.test.ts`（32 件：重複・順不同・返金・復活しない・同時購入・売り切れ・確保切れ・役割・壁紙の賞の購入コード・賞のオフラインのライセンス）、`packages/domain/test/legal.test.ts`（ショップの条項）、`packages/domain/test/offline-prize.test.ts`（K1 のライセンス）、`jobs/transcode/test/worker.test.ts`（壁紙の賞のコピー）。カート（§11）は `shop.test.ts` の「shop: cart (B41)」と `packages/domain/test/shop-cart.test.ts`。ラストワン賞（§12）は「shop: last-one prize (B38)」。

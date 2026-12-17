@@ -78,7 +78,7 @@ export async function loadShopItems(deps: ShopReadDeps, client: ShopClient, idOr
             coalesce((select json_agg(json_build_object(
                 'id', lp.id, 'position', lp.position, 'rankLabel', lp.rank_label, 'title', lp.title, 'description', lp.description,
                 'imageUrl', case when lp.image_approved then lp.image_url end, 'quantityTotal', lp.quantity_total,
-                'quantityLeft', lp.quantity_left, 'digital', lp.bonus_id is not null, 'digitalKind', b.kind) order by lp.position)
+                'quantityLeft', lp.quantity_left, 'digital', lp.bonus_id is not null, 'digitalKind', b.kind, 'lastOne', lp.last_one) order by lp.position)
                from public.lottery_prizes lp left join public.bonus_items b on b.id = lp.bonus_id where lp.item_id = i.id), '[]') as prizes,
             coalesce((select json_agg(json_build_object('sku', s.external_id, 'draws', s.draws) order by s.draws)
                from public.shop_skus s where s.item_id = i.id and s.active and s.provider = $2 and s.environment in ('any', $1)), '[]') as skus
@@ -302,7 +302,7 @@ const ORDER_SELECT = `select o.id, o.state, o.quantity, o.amount_minor, o.shippi
        i.id as item_id, i.slug, i.title, i.kind, i.lottery_mode, case when i.image_approved then i.image_url end as image_url, i.ships_note,
        coalesce((select json_agg(json_build_object('seq', d.seq, 'prizeId', lp.id, 'rankLabel', lp.rank_label, 'title', lp.title,
                    'imageUrl', case when lp.image_approved then lp.image_url end, 'digital', lp.bonus_id is not null,
-                   'revoked', d.revoked_at is not null) order by d.seq)
+                   'lastOne', lp.last_one, 'revoked', d.revoked_at is not null) order by d.seq)
                   from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws,
        case when sc.id is null then null else json_build_object('cartId', sc.id, 'amount', sc.amount_minor, 'shippingJpy', sc.shipping_jpy,
          'orders', (select json_agg(json_build_object('orderId', co.id, 'itemId', co.item_id, 'title', ci.title, 'quantity', co.quantity) order by co.created_at, co.id)

@@ -1,4 +1,4 @@
-import { formatOdds, formatYen, lotteryOdds, shopReturnSummary } from "@mimii/domain";
+import { formatOdds, formatYen, lotteryBoxLeft, lotteryOdds, shopReturnSummary } from "@mimii/domain";
 import { loadShopItems, shopEnabled, WEB_CLIENT } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -31,6 +31,8 @@ export default async function ShopItemPage({ params }: Props) {
   const i = await load((await params).slug);
   if (!i) notFound();
   const odds = lotteryOdds(i.prizes);
+  const box = i.prizes.filter((p) => !p.lastOne);
+  const lastOne = i.prizes.find((p) => p.lastOne);
   const physical = i.kind === "goods" || i.lotteryMode === "physical";
   return (
     <div style={tintVars(i.title)}>
@@ -58,11 +60,11 @@ export default async function ShopItemPage({ params }: Props) {
           {i.kind === "lottery" ? (
             <section className="section" aria-labelledby="prizes" style={{ maxWidth: 760 }}>
               <h2 id="prizes">景品と残り</h2>
-              <p className="sub">{`ハズレはありません。1回ごとに、下の景品のどれか1つが必ず当たります。確率は残りの数のとおりです（いま残り${i.prizes.reduce((s, p) => s + p.quantityLeft, 0)}個）。`}</p>
+              <p className="sub">{`ハズレはありません。1回ごとに、下の景品のどれか1つが必ず当たります。確率は残りの数のとおりです（いま残り${lotteryBoxLeft(i.prizes)}個）。`}</p>
               <div className="prize-wrap"><table className="prize-table">
                 <thead><tr><th scope="col">賞</th><th scope="col">景品</th><th scope="col">残り／総数</th><th scope="col">次の1回で当たる確率</th></tr></thead>
                 <tbody>
-                  {i.prizes.map((p) => (
+                  {box.map((p) => (
                     <tr key={p.id} aria-disabled={p.quantityLeft === 0 || undefined}>
                       <th scope="row">{p.rankLabel}</th>
                       <td>
@@ -77,6 +79,12 @@ export default async function ShopItemPage({ params }: Props) {
                   ))}
                 </tbody>
               </table></div>
+              {lastOne ? (
+                <div className="note" aria-labelledby="last-one">
+                  <p><b id="last-one">{`ラストワン賞：${lastOne.title}`}</b>{lastOne.quantityLeft ? "" : "（渡りました）"}</p>
+                  <p className="sub">{`箱の最後の1回を引いた方に、その回の景品とは別に差し上げます。箱には入らないので、上の確率と残りの数には入りません。販売が終わるまでに箱が空にならなかったときは、どなたにも差し上げません。${lastOne.description ? ` ${lastOne.description}` : ""}`}</p>
+                </div>
+              ) : null}
               {i.notes ? <p className="note" style={{ whiteSpace: "pre-wrap" }}>{i.notes}</p> : null}
               <p className="sub" style={{ fontSize: 12 }}>景品の組み合わせによる特典（いわゆるコンプリート特典）はありません。購入手続き中の分も箱の中に数えています（お支払いがなければ戻ります）。</p>
             </section>
@@ -85,7 +93,7 @@ export default async function ShopItemPage({ params }: Props) {
           <section className="section" aria-labelledby="terms" style={{ maxWidth: 720 }}>
             <h2 id="terms">お届けと返品</h2>
             <dl className="kv">
-              {physical ? <><dt>送料</dt><dd>{`${formatYen(i.shippingJpy)}（1回のご注文ごと・税込）`}</dd></> : null}
+              {physical ? <><dt>送料</dt><dd>{`${formatYen(i.shippingJpy)}（1回のお支払いごと・税込）${i.kind === "goods" ? "。カートでほかのグッズとまとめて買うと、いちばん高い送料を1回だけいただきます" : ""}`}</dd></> : null}
               {physical ? <><dt>発送</dt><dd>{i.shipsNote || "ご注文から2週間以内に発送します"}</dd></> : null}
               {physical ? <><dt>お届け先</dt><dd>日本国内のみ。住所は Stripe の決済画面で入力します。</dd></> : null}
               {!physical ? <><dt>お渡し</dt><dd>お支払いの確認後すぐ。ショップの「当たった景品」で、アプリとこのサイトで開けます。</dd></> : null}
