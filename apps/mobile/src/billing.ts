@@ -6,6 +6,7 @@ import { config } from "./config";
 import { grantProduct } from "./preview/api";
 import { products as previewProducts, skuFor, storePrice } from "./preview/data";
 import { previewMode } from "./preview/mode";
+import { previewSettleReservation, previewShopPrice } from "./preview/shop";
 
 /**
  * Store billing for B01/B02 (PAYMENT.md):
@@ -55,7 +56,7 @@ export async function storePriceFor(userId: string | null, sku: string | null): 
   if (!sku) return null;
   if (previewMode) {
     const p = previewProducts.find((x) => skuFor(x) === sku);
-    return p ? storePrice(p) : null;
+    return p ? storePrice(p) : previewShopPrice(sku);
   }
   if (!storeAvailable) return null;
   if (userId) await ensureStore(userId);
@@ -75,6 +76,31 @@ export async function purchase(userId: string, sku: string, productId: string): 
     await new Promise((r) => setTimeout(r, 900));
     const o = previewPurchase.outcome;
     if (o === "purchased") grantProduct(productId);
+    return o === "slow" ? { outcome: "purchased" } : o === "failed" ? { outcome: "failed", message: "（プレビュー）ストアでエラーが発生しました。" } : { outcome: o };
+  }
+  await ensureStore(userId);
+  const product = storeProducts.get(sku) ?? (await Purchases.getProducts([sku], PRODUCT_CATEGORY.NON_SUBSCRIPTION))[0];
+  if (!product) return { outcome: "failed", message: "ストアで商品が見つかりませんでした。" };
+  try {
+    await Purchases.purchaseStoreProduct(product);
+    return { outcome: "purchased" };
+  } catch (e) {
+    const err = e as PurchasesError;
+    if (err.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) return { outcome: "cancelled" };
+    if (err.code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) return { outcome: "pending" };
+    return { outcome: "failed", message: err.message };
+  }
+}
+
+/**
+ * Consumable store purchase for a digital-prize lottery (ADR-0031). The draws were reserved on the
+ * server first; the server pays the order only after RevenueCat confirms the transaction.
+ */
+export async function purchaseConsumable(userId: string, sku: string, orderId: string): Promise<{ outcome: PurchaseOutcome; message?: string }> {
+  if (previewMode) {
+    await new Promise((r) => setTimeout(r, 900));
+    const o = previewPurchase.outcome;
+    if (o === "purchased") previewSettleReservation(orderId);
     return o === "slow" ? { outcome: "purchased" } : o === "failed" ? { outcome: "failed", message: "（プレビュー）ストアでエラーが発生しました。" } : { outcome: o };
   }
   await ensureStore(userId);

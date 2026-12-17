@@ -1,0 +1,208 @@
+import type { ShopItemView } from "@mimii/domain";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Linking, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { api, ApiError } from "../../src/api";
+import { useAuth } from "../../src/auth";
+import { purchaseConsumable, storeAvailable, storePriceFor } from "../../src/billing";
+import { Banner, SwitchRow } from "../../src/components";
+import { errorMessage, useAsync } from "../../src/hooks";
+import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, ShopPhoto, yen } from "../../src/shop";
+import { FONT_JP, theme } from "../../src/theme";
+import { Body, Button, EnLabel, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
+
+/** Japanese text for the shop's refusals (the server decides; this only explains). */
+function shopError(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.reason === "sold_out" || /sold_out/.test(e.message)) return "残りが足りません。数を減らすか、ほかの商品をご覧ください。";
+    if (e.reason === "too_many_open_orders" || /too_many_open_orders/.test(e.message)) return "お支払い待ちのご注文が 3 件あります。お支払いを済ませるか、45 分ほど待ってからお試しください。";
+    if (e.reason === "checkout_closed") return "このお支払い画面は終了しました。もう一度お試しください。";
+    if (e.reason === "not_for_sale" || /not_for_sale/.test(e.message)) return "現在この商品は販売していません。";
+  }
+  return errorMessage(e);
+}
+
+/**
+ * Shop item (ADR-0031). Goods and goods-prize lotteries: the checkout opens in the browser (physical
+ * goods are paid outside the stores; address and phone are entered there). Digital-prize lotteries:
+ * the draws are held on the server, then bought as a store consumable; the result appears only after
+ * the server verified the purchase with RevenueCat.
+ */
+export default function ShopItemScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const st = useAsync(() => api.shopItem(String(id)), [id]);
+  const item = st.data;
+  if (!item) {
+    return <View style={s.screen}><Stack.Screen options={{ title: "" }} /><StateView loading={st.loading} error={st.error} onRetry={st.reload} /></View>;
+  }
+  const photo = Math.min(width - theme.space(4), 420);
+  const lottery = item.kind === "lottery";
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
+      <Stack.Screen options={{ title: "" }} />
+      <ShopPhoto uri={item.imageUrl} size={photo} label={item.title} />
+      <View style={{ gap: 6 }}>
+        <EnLabel color={theme.brandRed}>{lottery ? "LOTTERY" : "GOODS"}</EnLabel>
+        <Text style={s.h1} accessibilityRole="header">{item.title}</Text>
+        <Sub>{`${kindLabel(item)}${item.cast ? `・${item.cast.name}` : ""}・${ITEM_STATUS[item.status]}`}</Sub>
+        <Text style={{ fontFamily: FONT_JP, fontSize: 22, color: theme.text }}>
+          {lottery ? `1回 ${yen(item.priceJpy)}` : yen(item.priceJpy)}
+          <Text style={s.sub}>{`（税込）${item.shippingJpy ? ` 送料 ${yen(item.shippingJpy)}／1注文` : ""}`}</Text>
+        </Text>
+        {!lottery ? <Sub>{`在庫 残り ${item.stockLeft}`}</Sub> : null}
+      </View>
+      {item.description ? <Body>{item.description}</Body> : null}
+      {lottery ? (
+        <View style={{ gap: theme.space(1) }}>
+          <Text style={s.h2} accessibilityRole="header">ボックスの中身</Text>
+          <PrizeTable item={item} />
+        </View>
+      ) : null}
+      <Buy item={item} onChanged={st.reload} />
+      {item.notes ? (
+        <View style={{ gap: 6 }}>
+          <Text style={s.h2} accessibilityRole="header">{lottery ? "くじのルール・注意事項" : "注意事項"}</Text>
+          <Body>{item.notes}</Body>
+        </View>
+      ) : null}
+      <View style={{ gap: 6 }}>
+        <Text style={s.h2} accessibilityRole="header">お届けと返品</Text>
+        {item.lotteryMode === "digital" ? (
+          <Sub>当たった特典は、お支払いの確認後すぐにアプリの「くじの特典」で見られます。デジタル商品のため、お客様の都合による返品・返金はできません。</Sub>
+        ) : (
+          <Sub>{`${item.shipsNote ? `${item.shipsNote.replace(/。$/, "")}。` : "発送時期は商品ページでお知らせします。"}送料は 1 注文 ${yen(item.shippingJpy)}。お届けは日本国内のみです。初期不良・誤配送は到着から 7 日以内にお問い合わせください（お客様のご都合による返品はお受けできません）。`}</Sub>
+        )}
+        <Pressable accessibilityRole="link" onPress={() => router.push("/legal/tokushoho")} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={[s.sub, { textDecorationLine: "underline" }]}>特定商取引法に基づく表記</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+function Buy({ item, onChanged }: { item: ShopItemView; onChanged: () => void }) {
+  const { signedIn, userId } = useAuth();
+  const [agreed, setAgreed] = useState(item.kind !== "lottery");
+  if (item.status !== "on_sale") return <Banner tone="info">{item.status === "upcoming" && item.saleStartsAt ? `${new Date(item.saleStartsAt).toLocaleString("ja-JP")} から販売します。` : `${ITEM_STATUS[item.status]}です。`}</Banner>;
+  if (!signedIn || !userId) return <LoginPrompt message="購入するにはログインしてください。" onLogin={() => router.push("/login")} />;
+  return (
+    <View style={{ gap: theme.space(1.5) }}>
+      {item.kind === "lottery" ? (
+        <SwitchRow label="くじのルールと注意事項を確認しました" detail="ハズレなし・ボックス式。引いた賞は戻りません。" value={agreed} onChange={setAgreed} />
+      ) : null}
+      {item.lotteryMode === "digital" ? <StoreBuy item={item} userId={userId} agreed={agreed} onChanged={onChanged} /> : <WebBuy item={item} agreed={agreed} />}
+    </View>
+  );
+}
+
+/** Goods / goods-prize lotteries: Stripe Checkout in the browser, then the order screen (it checks with the server). */
+function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
+  const max = Math.max(1, Math.min(item.maxPerOrder, item.stockLeft));
+  const [qty, setQty] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const keys = useRef(new Map<number, string>());
+  const total = item.priceJpy * qty + item.shippingJpy;
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const key = keys.current.get(qty) ?? attemptKey();
+      keys.current.set(qty, key);
+      const r = await api.shopCheckout(item.id, qty, key);
+      if (r.url) await Linking.openURL(r.url);
+      router.push(`/shop/order/${r.orderId}`);
+    } catch (e) {
+      setErr(shopError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: theme.space(1.5) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
+        <Text style={s.body}>{item.kind === "lottery" ? "回数" : "数量"}</Text>
+        <Button label="−" kind="secondary" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1 つ減らします" />
+        <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${qty}${item.kind === "lottery" ? "回" : "個"}`}>{qty}</Text>
+        <Button label="＋" kind="secondary" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1 つ増やします" />
+        <Text style={[s.sub, { marginLeft: "auto" }]}>{`上限 ${max}`}</Text>
+      </View>
+      <Text style={s.body}>{`合計 ${yen(total)}（税込・送料込み）`}</Text>
+      {err ? <Banner tone="warn">{err}</Banner> : null}
+      <PrimaryCta label="お支払いへ進む" en="CHECKOUT" sub="ブラウザで開きます（クレジットカードなど）" busy={busy} disabled={!agreed} onPress={() => void go()} />
+      <Sub>お支払い画面で、お届け先の住所・お名前・電話番号を入力します。お支払いを確認できたら、この画面に戻ると結果が表示されます。お支払い画面は 30 分で終了します。</Sub>
+    </View>
+  );
+}
+
+/** Digital-prize lotteries in the app: store consumables only (never a link to pay elsewhere). */
+function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; userId: string; agreed: boolean; onChanged: () => void }) {
+  const [prices, setPrices] = useState<Record<string, string | null>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ tone: "info" | "warn"; text: string } | null>(null);
+  // One key per store product until it succeeds: a retry after a cancel reuses the same hold.
+  const keys = useRef(new Map<string, string>());
+  const platform = Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "ios";
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const out: Record<string, string | null> = {};
+      for (const k of item.storeSkus) out[k.sku] = await storePriceFor(userId, k.sku).catch(() => null);
+      if (alive) setPrices(out);
+    })();
+    return () => { alive = false; };
+  }, [item.storeSkus, userId]);
+
+  if (!storeAvailable) return <Banner tone="info">この環境ではストア決済を利用できません。</Banner>;
+  if (!item.storeSkus.length) return <Banner tone="info">このくじは現在アプリでは購入できません。</Banner>;
+
+  const buy = async (sku: string) => {
+    setBusy(sku);
+    setNote(null);
+    try {
+      const key = keys.current.get(sku) ?? attemptKey();
+      keys.current.set(sku, key);
+      const hold = await api.shopReserve(item.id, platform, sku, key);
+      const r = await purchaseConsumable(userId, sku, hold.orderId);
+      if (r.outcome === "purchased" || r.outcome === "pending") {
+        keys.current.delete(sku);
+        onChanged();
+        router.push(`/shop/order/${hold.orderId}`);
+      } else if (r.outcome === "cancelled") {
+        setNote({ tone: "info", text: "購入をキャンセルしました。確保していた回数は 45 分以内に自動で戻ります。" });
+      } else {
+        setNote({ tone: "warn", text: r.message ?? "ストアで購入できませんでした。" });
+      }
+    } catch (e) {
+      setNote({ tone: "warn", text: shopError(e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ gap: theme.space(1.5) }}>
+      {item.storeSkus.map((k) => {
+        const price = prices[k.sku];
+        const enough = item.stockLeft >= k.draws;
+        return (
+          <PrimaryCta
+            key={k.sku}
+            label={`${k.draws}回引く`}
+            en="DRAW"
+            sub={price === undefined ? "価格を確認中…" : price ?? "ストアで価格を確認できません"}
+            busy={busy === k.sku}
+            disabled={!agreed || busy != null || !price || !enough}
+            onPress={() => void buy(k.sku)}
+          />
+        );
+      })}
+      {note ? <Banner tone={note.tone}>{note.text}</Banner> : null}
+      <Sub>App Store / Google Play のアプリ内課金で購入します。結果はお支払いの確認後に表示されます（通常は数秒）。</Sub>
+    </View>
+  );
+}

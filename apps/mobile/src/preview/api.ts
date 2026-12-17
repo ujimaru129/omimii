@@ -4,6 +4,7 @@ import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type No
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
+import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
 
 /** Same surface as the real API client, backed by preview/data.ts. Adds a short delay so loading states are visible. */
@@ -122,6 +123,7 @@ function page<T>(all: T[], cursor: string | null | undefined, limit = 20) {
 }
 
 export const previewApi = {
+  ...previewShopApi,
   async catalog(p: CatalogParams = {}) {
     await wait();
     return page(filterCatalog(p), p.cursor, p.limit ?? 20);

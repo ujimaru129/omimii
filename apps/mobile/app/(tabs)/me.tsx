@@ -8,6 +8,7 @@ import { Banner, formatBytes, Row, SwitchRow, TabHeader } from "../../src/compon
 import { useDownloads } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
+import { useShopAvailable } from "../../src/shop";
 import { usePrefs } from "../../src/prefs";
 import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Button, s, Sub } from "../../src/ui";
@@ -24,6 +25,7 @@ export default function Me() {
   const { prefs, setPref } = usePrefs();
   const downloads = useDownloads();
   const notifications = useNotificationSettings();
+  const shop = useShopAvailable();
   const reloadNotifications = notifications.reload;
   useFocusEffect(
     useCallback(() => {
@@ -85,6 +87,14 @@ export default function Me() {
           {!storeAvailable ? <Sub>この環境ではストア決済を利用できません。</Sub> : null}
           {restoreMsg ? <Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner> : null}
           <Sub>別のApple ID / Googleアカウントで購入した作品は復元できません。</Sub>
+        </Section>
+      ) : null}
+
+      {shop ? (
+        <Section title="ショップ">
+          <Row label="グッズ・くじ" icon="bag-handle-outline" onPress={() => router.push("/shop")} />
+          {signedIn ? <Row label="ショップのご注文" icon="cube-outline" onPress={() => router.push("/shop/orders")} /> : null}
+          {signedIn ? <Row label="くじの特典" icon="gift-outline" onPress={() => router.push("/shop/prizes")} /> : null}
         </Section>
       ) : null}
 

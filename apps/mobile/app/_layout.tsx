@@ -81,6 +81,11 @@ export default function RootLayout() {
                 <Stack.Screen name="photobooks/index" options={{ title: "写真集" }} />
                 <Stack.Screen name="photobooks/[id]" options={{ title: "" }} />
                 <Stack.Screen name="bonuses/[id]" options={{ title: "購入特典" }} />
+                <Stack.Screen name="shop/index" options={{ title: "ショップ" }} />
+                <Stack.Screen name="shop/[id]" options={{ title: "" }} />
+                <Stack.Screen name="shop/order/[id]" options={{ title: "ご注文" }} />
+                <Stack.Screen name="shop/orders" options={{ title: "ショップのご注文" }} />
+                <Stack.Screen name="shop/prizes" options={{ title: "くじの特典" }} />
                 <Stack.Screen name="notifications" options={{ title: "お知らせ設定" }} />
                 <Stack.Screen name="account/delete" options={{ title: "退会" }} />
                 <Stack.Screen name="legal/[doc]" options={{ title: "" }} />

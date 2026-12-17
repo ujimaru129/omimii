@@ -22,7 +22,14 @@ import {
   PlaylistDetail,
   PlaylistListResponse,
   ProductDetail,
+  ShopItemView,
+  ShopListResponse,
+  ShopOrderListResponse,
+  ShopOrderView,
+  ShopPrizeListResponse,
+  ShopReserveResponse,
 } from "@mimii/domain";
+import { Platform } from "react-native";
 import type { z } from "zod";
 import { ApiError } from "./api-error";
 import { accessToken } from "./auth";
@@ -69,6 +76,9 @@ function qs(params: Record<string, string | number | undefined | null>): string 
   return entries.length ? `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()}` : "";
 }
 
+/** Shop requests say they come from the app (display rules only; the server decides what is sold). */
+const shopClient = () => qs({ client: "app", platform: Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null });
+
 export type CatalogParams = Partial<Omit<CatalogQuery, "limit">> & { limit?: number };
 
 const realApi = {
@@ -106,6 +116,18 @@ const realApi = {
   /** Offline play of the product's voice / video bonuses on this device (ADR-0027): 7 days, renewed online; 409 not_ready / device_limit, 403 when not owned. */
   bonusLicense: (productId: string, deviceId: string) =>
     call("POST", `/v1/products/${encodeURIComponent(productId)}/bonuses/license`, { deviceId }, BonusLicenseResponse),
+  /** Goods and lotteries (ADR-0031). 404 + reason feature_disabled while the server flags are off. */
+  shopItems: () => call("GET", `/v1/shop/items${shopClient()}`, undefined, ShopListResponse),
+  shopItem: (idOrSlug: string) => call("GET", `/v1/shop/items/${encodeURIComponent(idOrSlug)}${shopClient()}`, undefined, ShopItemView),
+  /** Goods / physical lotteries: Stripe Checkout opened in the browser (physical goods are not sold through the stores). */
+  shopCheckout: (itemId: string, quantity: number, idempotencyKey: string) =>
+    call<{ url: string; orderId: string }>("POST", `/v1/shop/checkout${shopClient()}`, { itemId, quantity, idempotencyKey }),
+  /** Digital-prize lotteries: hold draws before the store purchase (consumable). The store purchase alone is never trusted. */
+  shopReserve: (itemId: string, platform: "ios" | "android", sku: string, idempotencyKey: string) =>
+    call("POST", `/v1/shop/reserve${shopClient()}`, { itemId, platform, sku, idempotencyKey }, ShopReserveResponse),
+  shopOrders: () => call("GET", "/v1/shop/orders", undefined, ShopOrderListResponse),
+  shopOrder: (orderId: string) => call("GET", `/v1/shop/orders/${encodeURIComponent(orderId)}`, undefined, ShopOrderView),
+  shopPrizes: () => call("GET", "/v1/shop/prizes", undefined, ShopPrizeListResponse),
   deleteAccount: () => call<{ deletionId: string }>("DELETE", "/v1/account"),
   /** Phase2 new-release notifications (ADR-0019). 404 + reason feature_disabled while the server flag is off. */
   notificationSettings: () => call("GET", "/v1/notifications/settings", undefined, NotificationSettings),

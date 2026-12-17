@@ -145,7 +145,8 @@ function useLocalSource(b: BonusItem): { uri: string } | { error: string } | nul
   return local;
 }
 
-function BonusCard({ b, product }: { b: BonusItem; product: { productId: string; title: string } }) {
+/** Also used by the lottery prizes screen (ADR-0031) with `keep` off: prizes have no offline license. */
+export function BonusCard({ b, product, keep = true }: { b: BonusItem; product: { productId: string; title: string }; keep?: boolean }) {
   const local = useLocalSource(b);
   const file = local && "uri" in local ? local.uri : null;
   const playable = b.kind === "audio" || b.kind === "video";
@@ -163,7 +164,7 @@ function BonusCard({ b, product }: { b: BonusItem; product: { productId: string;
         : <Voice key={file ?? "stream"} b={b} file={file} />}
       {playable && local && "error" in local ? <Banner tone="warn">{local.error}</Banner> : null}
       {b.available && b.kind !== "wallpaper" && b.description ? <Sub>{b.description}</Sub> : null}
-      {playable && bonusKeptOffline(b) ? <KeepRow b={b} product={product} /> : null}
+      {playable && keep && bonusKeptOffline(b) ? <KeepRow b={b} product={product} /> : null}
     </View>
   );
 }
