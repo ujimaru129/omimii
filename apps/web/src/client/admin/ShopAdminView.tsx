@@ -227,7 +227,7 @@ export function ShopItemView({ id }: { id: string }) {
       </PageHead>
       <p className="sub">{KIND_TEXT(data)}・/{data.slug}</p>
       <div className="cards">
-        <div className="stat"><b>{data.stockLeft} / {data.stockTotal}</b><span>{data.kind === "lottery" ? "残り / 総数（回）" : "在庫 残り / 総数"}</span></div>
+        <div className="stat"><b style={{ whiteSpace: "nowrap" }}>{data.stockLeft}<small style={{ fontSize: ".5em" }}>{` / ${data.stockTotal}`}</small></b><span>{data.kind === "lottery" ? "残り / 総数（回）" : "在庫 残り / 総数"}</span></div>
         <div className="stat"><b>{data.heldUnits}</b><span>決済中（確保中）</span></div>
         <div className="stat"><b>{data.paidOrders}</b><span>支払済みの注文</span></div>
         <div className="stat"><b>{data.soldUnits}</b><span>{data.kind === "lottery" ? "引かれた回数" : "販売個数"}</span></div>

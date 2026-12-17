@@ -134,3 +134,15 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **監視**：ops-status の `notify_backlog`（cron が止まっている）・`notify_failed`（送信の失敗）は ticket。対応は `docs/runbook.md`
 - [ ] **プライバシー**：プライバシーポリシーに、お知らせの送信に Expo・Apple・Google を使うこと、作品名を出す設定のときは作品名・キャスト名が通ることを追記（B25）。ストアの申告は store-checklist の下書きを確認（B24）
 - [ ] 実機での送受信の確認（verification.md C29）が済んでから `FEATURE_NOTIFICATIONS=true` にする
+
+## 14. グッズ・くじ（ショップ、ADR-0031）
+`FEATURE_SHOP_GOODS`・`FEATURE_SHOP_LOTTERY`・`FEATURE_SHOP_LOTTERY_IN_APP`（値は `true` のときだけ有効）にするまで、ストア・アプリ・API のどこにも出ない。管理画面「ショップ」で準備はできる。
+- [ ] **migration**：`20261231000100_shop.sql` を適用
+- [ ] **Stripe**：追加の設定は不要（金額はサーバーの値を `price_data` で渡す）。既存の Webhook の宛先に、ショップの決済・返金・チャージバックも届く。日本の住所・電話番号の入力は決済画面で自動で出る
+- [ ] **cron**：既存の `POST /api/internal/billing-drain`（5 分ごと）が、期限切れの確保の戻し、古い決済画面の確認、お届け先の削除（発送・取消から 180 日）も行う。止まると在庫が戻らない
+- [ ] **くじ（デジタル特典）のアプリ内課金**：App Store Connect と Google Play Console で**消耗型**の商品（例：1 回・10 回）を作り、価格をくじの 1 回の価格 × 回数に合わせる。RevenueCat にも登録。管理画面のくじの「アプリ内課金の商品」で商品 ID と回数を登録（admin）。作品の SKU と同じ ID は使えない
+- [ ] **デジタル特典の賞**：くじの関連作品の「購入特典」で特典を登録し、「くじ専用」にしてから審査する（作品の購入者には配られない）。くじの賞でその特典を選ぶ
+- [ ] **公開**：商品画像の審査、送料・発送目安（物品）、くじのルール・注意事項、賞が揃うと、管理者が「公開する」。**公開後は価格・種類・販売開始・賞の内容と数は変えられない**
+- [ ] **発送**：管理画面「ショップ」→「発送管理」（support / finance）。宛先はタブ区切りでコピーできる。発送したら「発送済みにする」（追跡番号はメモ欄に）。`要確認`（在庫切れ後の支払い・金額の不一致）の注文は連絡と返金を判断する
+- [ ] **規約**：フラグを ON にすると規約・特商法・プライバシーポリシーにショップの条項が出る（下書き。配送事業者・返送の扱いが【運営者確認待ち】）。専門家の確認（B37）
+- [ ] Stripe テストモード（C40）・アプリ内課金の sandbox（C41）の確認の後に `FEATURE_SHOP_GOODS` / `FEATURE_SHOP_LOTTERY`。アプリでくじを出す `FEATURE_SHOP_LOTTERY_IN_APP` はストア審査（C42）が通ってから

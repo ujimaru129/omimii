@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   LEGAL_TBD_PATTERN, legalIsFinal, legalOperatorFromEnv, OFFLINE_DEVICE_LIMIT, OFFLINE_LICENSE_DAYS,
-  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, splitLegalText, type LegalOperator,
+  REFUND_WINDOW_DAYS, renderPrivacy, renderTerms, renderTokushoho, SHOP_ADDRESS_KEEP_DAYS, SHOP_DEFECT_DAYS, splitLegalText,
+  type LegalOperator,
 } from "../src";
 
 const EMPTY: LegalOperator = { approved: false };
@@ -159,5 +160,52 @@ describe("legal texts (ADR-0025)", () => {
     expect(p.unfilled).toHaveLength(7);
     expect(legalIsFinal(p, FULL)).toBe(false);
     expect(legalOperatorFromEnv({ LEGAL_REPRESENTATIVE: " 代表 花子 " })).toEqual({ approved: false, representative: "代表 花子" });
+  });
+
+  describe("shop clauses (ADR-0031)", () => {
+    const SHOP = { shop: true };
+    it("are absent while the shop is off, and added without breaking the numbering when it is on", () => {
+      for (const v of ["web", "app"] as const) {
+        const off = renderTerms(v, "テスト", EMPTY);
+        const on = renderTerms(v, "テスト", EMPTY, SHOP);
+        expect(texts(off).join()).not.toMatch(/くじ|グッズ/);
+        expect(on.articles).toHaveLength(off.articles.length + 1);
+        expect(on.articles.map((a) => a.no)).toEqual(Array.from({ length: on.articles.length }, (_, i) => i + 1));
+        const shop = on.articles.find((a) => a.heading === "グッズとくじ")!;
+        const all = shop.paras.map((p) => p.text).join();
+        expect(all).toContain("ボックス式で、ハズレはありません");
+        expect(all).toContain("残りの数に比例した確率");
+        expect(all).toContain("特定の賞をそろえることを条件に別の賞品を提供することはありません");
+        expect(all).toContain(`到着から ${SHOP_DEFECT_DAYS} 日以内`);
+        expect(all).toContain("法定代理人の同意");
+        // Cross references still follow the (shifted) numbering.
+        const refund = on.articles.find((a) => a.heading === "返品・返金")!;
+        if (v === "web") expect(refund.paras[3]!.text).toContain(`第${refund.no}条第3項の返金をお断り`);
+      }
+    });
+    it("app variant: digital-prize lotteries are store purchases; never a Web purchase of digital items", () => {
+      const shop = renderTerms("app", "テスト", EMPTY, SHOP).articles.find((a) => a.heading === "グッズとくじ")!;
+      const all = shop.paras.map((p) => p.text).join();
+      expect(all).toContain("デジタル特典が当たるくじは、App Store または Google Play で支払います");
+      expect(all).not.toContain("Web サイト");
+      const k = renderTokushoho("app", FULL, SHOP);
+      expect(k.rows.map((r) => r.value).join()).not.toContain("Web");
+    });
+    it("特商法: shipping, delivery time, returns and the lottery rule; privacy: address, Stripe, carrier, erasure", () => {
+      const off = renderTokushoho("web", FULL);
+      const on = renderTokushoho("web", FULL, SHOP);
+      expect(on.rows.length).toBe(off.rows.length + 6);
+      const labels = on.rows.map((r) => r.label);
+      expect(labels).toEqual(expect.arrayContaining(["グッズ・くじの販売価格と送料", "グッズの引渡時期", "グッズ・くじの返品・交換", "くじの内容"]));
+      expect(on.unfilled).toEqual(off.unfilled);
+      for (const v of ["web", "app"] as const) {
+        const p = texts(renderPrivacy(v, "テスト", EMPTY, SHOP)).join();
+        expect(p).toContain("お届け先（氏名・住所・電話番号）");
+        expect(p).toContain("Stripe：グッズ・くじの決済");
+        expect(p).toContain("グッズの発送（お届け先の氏名・住所・電話番号を渡します）");
+        expect(p).toContain(`${SHOP_ADDRESS_KEEP_DAYS} 日後`);
+        expect(texts(renderPrivacy(v, "テスト", EMPTY)).join()).not.toMatch(/グッズ|くじ/);
+      }
+    });
   });
 });

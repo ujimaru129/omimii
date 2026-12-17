@@ -76,8 +76,21 @@ interface Ctx {
 type Txt = string | ((c: Ctx) => string);
 /** Per-variant text; `null` leaves the paragraph or item out of that variant. */
 type VTxt = Txt | { web: Txt | null; app: Txt | null };
-interface ParaSrc { id?: string; text: VTxt; items?: VTxt[] }
-interface ArticleSrc { id: string; heading: string; only?: LegalVariant; paras: ParaSrc[] }
+/** Text that exists only while the shop (goods / lotteries, ADR-0031) is on. */
+type FTxt = VTxt | { shop: VTxt };
+interface ParaSrc { id?: string; text: VTxt; items?: FTxt[]; shop?: boolean }
+interface ArticleSrc { id: string; heading: string; only?: LegalVariant; shop?: boolean; paras: ParaSrc[] }
+
+/** Optional parts of the service the documents describe only while they are switched on. */
+export interface LegalFeatures {
+  /** FEATURE_SHOP_GOODS or FEATURE_SHOP_LOTTERY (ADR-0031). */
+  shop?: boolean;
+}
+
+/** Days after delivery within which defective / wrong goods are exchanged or refunded. */
+export const SHOP_DEFECT_DAYS = 7;
+/** Shipping addresses are erased this long after shipment or cancellation (ADR-0031). */
+export const SHOP_ADDRESS_KEEP_DAYS = 180;
 
 const pct = Math.round(REFUND_MAX_PLAYED_RATIO * 100);
 
@@ -96,6 +109,7 @@ const TERMS: ArticleSrc[] = [
     } },
     { text: { web: "「ファイルの保存」：Web サイトで作品のファイルを端末に保存できる機能（作品ごとに提供の有無が異なります）。", app: null } },
     { text: "「購入特典」：作品の購入者に提供する壁紙・ボイス・動画など。" },
+    { shop: true, text: "「グッズ」「くじ」：本サービスで販売する物品と、ボックス式のオンラインくじ（作品とは別に販売します）。" },
   ] },
   { id: "change", heading: "規約の変更", paras: [
     { text: "運営者は、民法の定型約款の定めに従い、この規約を変更できます。" },
@@ -143,6 +157,20 @@ const TERMS: ArticleSrc[] = [
   { id: "photobook", heading: "デジタル写真集と購入特典", paras: [
     { text: "デジタル写真集は、本サービスの中で表示します（アプリでは端末に保存してオフラインで表示できます）。写真集の写真には、購入を識別するための情報（購入コード）が含まれます。" },
     { text: "購入特典は、作品の購入者に提供します。壁紙は端末に保存できます（購入コードが含まれます）。ボイス・動画は本サービスの中での再生に限ります（アプリでは端末に保存してオフラインで再生できます）。" },
+  ] },
+  { id: "shop", heading: "グッズとくじ", shop: true, paras: [
+    { text: "本サービスでは、作品のほかに、グッズ（物品）と、ボックス式のオンラインくじ（以下「くじ」）を販売することがあります。価格（税込）・送料・発送の時期・販売の期間と数量は、各商品ページに表示します。" },
+    { text: {
+      web: "グッズとグッズが当たるくじは、決済代行会社の決済画面で支払います。デジタル特典が当たるくじは、Web サイトでは同じ決済画面で、アプリでは App Store または Google Play で支払います。",
+      app: "グッズとグッズが当たるくじは、ブラウザで開く決済代行会社の決済画面で支払います。デジタル特典が当たるくじは、App Store または Google Play で支払います。",
+    } },
+    { text: "グッズとくじの購入の契約は、支払いが完了したときに成立します。決済画面に進むと、在庫またはくじの回数をしばらくの間確保します。確保の期限を過ぎてから支払いが完了し、在庫が足りなかった場合は、運営者からご連絡のうえ代金を返金します。" },
+    { id: "lottery", text: "くじは、すべての賞とその数をあらかじめ決めたボックス式で、ハズレはありません。1 回引くごとに、その時点でボックスに残っている賞の中から、残りの数に比例した確率で 1 つが選ばれ、選ばれた賞はボックスに戻りません。各賞の残りの数と、次の 1 回で出る確率は、商品ページに表示します。" },
+    { text: "抽選は運営者のサーバーで行い、支払いを確認したときに結果が決まります。結果が決まった後の取り消し・引き直し・賞の交換はできません。特定の賞をそろえることを条件に別の賞品を提供することはありません。" },
+    { text: "グッズとグッズの賞は、日本国内に限り、決済画面で入力されたお届け先に発送します。お届け先の誤りや長期の不在で返送された場合の扱いは、" + tbd("返送されたときの扱い。案：ご連絡のうえ再発送（送料はお客様の負担）、連絡がつかない場合は返金なしで処分") + "とします。" },
+    { text: "くじで当たったデジタル特典（壁紙・ボイス・動画）は、本サービスの中で表示・再生でき、壁紙は端末に保存できます。利用の範囲は、購入特典と同じです。くじの代金が返金されたときは、その回で当たったデジタル特典は表示・再生できなくなります。" },
+    { id: "goods-return", text: `グッズとグッズの賞は、お客様のご都合による返品・交換はできません。初期不良・破損・誤配送の場合は、到着から ${SHOP_DEFECT_DAYS} 日以内にお問い合わせ窓口に連絡いただければ、交換または返金します（そのための送料は運営者が負担します）。デジタル特典が当たるくじは、デジタルコンテンツのため、返品・返金はできません（ストアでの購入は、ストアの規定によります）。` },
+    { text: "未成年の方がくじを購入するときは、必ず親権者など法定代理人の同意を得てください。" },
   ] },
   { id: "withdraw-work", heading: "作品の配信停止と販売終了", paras: [
     { text: "運営者は、権利者との契約の終了、法令や権利上の問題その他やむを得ない理由があるときは、作品または購入特典の販売・配信を停止できます。" },
@@ -220,6 +248,7 @@ const PRIVACY: ArticleSrc[] = [
       { web: "利用の記録：フォローしたキャストとお知らせの設定、作品ごとの最後に再生した位置、プレイリスト、作品のファイルを保存したかどうか。",
         app: "利用の記録：フォローしたキャストとお知らせの設定、作品ごとの最後に再生した位置、プレイリスト。" },
       "端末：アプリが端末の中で作る識別子（オフライン再生・表示の権利の確認に使います。広告用の識別子ではありません）、お知らせを受け取る設定にしたときの通知用トークン、端末の種類（iOS / Android）。",
+      { shop: "グッズ・くじ：注文の内容、くじの結果、支払いの記録。グッズとグッズの賞のお届け先（氏名・住所・電話番号）は、決済代行会社の決済画面で入力されたものを受け取ります。" },
       "お問い合わせ：お問い合わせの内容、お知らせいただいたサポート ID・注文番号、やりとりの記録。",
       "通信の記録：IP アドレス、ブラウザ・アプリの種類、アクセスの日時など、サーバーとホスティング事業者が自動的に記録する情報。",
     ] },
@@ -233,6 +262,7 @@ const PRIVACY: ArticleSrc[] = [
       "購入した作品・購入特典の提供、購入の復元、オフライン再生・表示の権利の管理のため",
       { web: "代金の決済、返金・取り消しへの対応のため（誤って購入した場合の返金は、購入日、ファイルの保存の有無、再生の割合で判断します）",
         app: "購入の確認、返金・取り消しへの対応のため" },
+      { shop: "グッズ・くじの販売、グッズの発送、お届けについてのご連絡のため" },
       "お問い合わせへの対応、本人の確認のため",
       "フォローしたキャストの新作のお知らせのため（利用者がお知らせをオンにした場合だけ）",
       "不正な利用・不正な転載の防止と調査、本サービスの安全の確保のため",
@@ -269,6 +299,8 @@ const PRIVACY: ArticleSrc[] = [
       "Apple・Google：アプリ内課金の決済、お知らせの配送",
       "Expo：お知らせの送信（お知らせをオンにした場合だけ。初期の設定では、キャスト名・作品名を送りません）",
       { web: "Stripe：Web サイトでの購入の決済", app: null },
+      { shop: { web: "Stripe：グッズ・くじの決済と、決済画面で入力されたお届け先の受け取り", app: "Stripe：グッズ・くじの決済と、決済画面で入力されたお届け先の受け取り" } },
+      { shop: `${tbd("配送事業者・発送の委託先")}：グッズの発送（お届け先の氏名・住所・電話番号を渡します）` },
     ] },
     { text: `これらの事業者の多くは米国などの外国の事業者で、情報が外国で保存・処理されることがあります。外国にある事業者に個人データを取り扱わせるときは、法令に従って必要な措置をとります。各事業者の所在国、その国の個人情報の保護の制度、事業者がとっている措置についての情報は、${tbd("示し方。案：このポリシーの別表に記載する、または請求に応じて提供する")}。` },
   ] },
@@ -292,6 +324,7 @@ const PRIVACY: ArticleSrc[] = [
     { text: "アカウントの情報は、退会するまで保存します。" },
     { text: "退会すると、メールアドレス、プロフィール、フォロー、再生の位置、プレイリスト、お知らせの設定と端末の登録、オフライン再生・表示の権利を削除します。" },
     { text: `購入と返金の記録は、会計と法令に基づく記録のため、利用者と結び付かない形にして${tbd("保存期間。案：7 年（税法上の帳簿の保存期間）")}保存します。` },
+    { shop: true, text: `グッズのお届け先（氏名・住所・電話番号）は、発送または取り消しから ${SHOP_ADDRESS_KEEP_DAYS} 日後、または退会したとき（発送前の注文は、発送した後）に削除します。注文とくじの結果は、購入の記録として保存します。` },
     { text: `お知らせの送信の履歴は 90 日、通信の記録は${tbd("保存期間。案：90 日")}、お問い合わせの記録は${tbd("保存期間。案：対応の完了から 3 年")}で削除します。` },
   ] },
   { id: "request", heading: "開示などの請求", paras: [
@@ -326,6 +359,8 @@ export interface RenderedTokushoho { title: string; rows: LegalRow[]; unfilled: 
 
 const pick = (t: VTxt, v: LegalVariant): Txt | null =>
   typeof t === "object" && t !== null && "web" in t ? t[v] : (t as Txt);
+const pickF = (t: FTxt, v: LegalVariant, f: LegalFeatures): Txt | null =>
+  typeof t === "object" && t !== null && "shop" in t ? (f.shop ? pick(t.shop, v) : null) : pick(t, v);
 const run = (t: Txt, c: Ctx) => (typeof t === "function" ? t(c) : t);
 
 function unfilledIn(texts: string[]): string[] {
@@ -334,11 +369,11 @@ function unfilledIn(texts: string[]): string[] {
 }
 
 /** Article documents (terms, privacy policy): numbering, per-variant clauses, cross references. */
-function renderArticles(src: ArticleSrc[], variant: LegalVariant, brand: string, op: LegalOperator, title: string, supplement: string): RenderedTerms {
-  // Pass 1: what this variant keeps, and the numbers it ends up with.
-  const kept = src.filter((a) => !a.only || a.only === variant).map((a) => ({
+function renderArticles(src: ArticleSrc[], variant: LegalVariant, brand: string, op: LegalOperator, title: string, supplement: string, f: LegalFeatures): RenderedTerms {
+  // Pass 1: what this variant (and the features switched on) keeps, and the numbers it ends up with.
+  const kept = src.filter((a) => (!a.only || a.only === variant) && (!a.shop || f.shop)).map((a) => ({
     a,
-    paras: a.paras.filter((p) => pick(p.text, variant) !== null),
+    paras: a.paras.filter((p) => pick(p.text, variant) !== null && (!p.shop || f.shop)),
   }));
   const numbers = new Map<string, { no: number; paras: Map<string, number> }>();
   kept.forEach(({ a, paras }, i) => {
@@ -363,23 +398,23 @@ function renderArticles(src: ArticleSrc[], variant: LegalVariant, brand: string,
     paras: paras.map((p, j) => ({
       no: paras.length > 1 ? j + 1 : null,
       text: run(pick(p.text, variant) as Txt, c),
-      items: (p.items ?? []).map((it) => pick(it, variant)).filter((t): t is Txt => t !== null).map((t) => run(t, c)),
+      items: (p.items ?? []).map((it) => pickF(it, variant, f)).filter((t): t is Txt => t !== null).map((t) => run(t, c)),
     })),
   }));
   const all = [supplement, ...articles.flatMap((a) => a.paras.flatMap((p) => [p.text, ...p.items]))];
   return { title, articles, supplement, unfilled: unfilledIn(all) };
 }
 
-export function renderTerms(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
-  return renderArticles(TERMS, variant, brand, op, `${brand} 利用規約`, `附則：この規約は、${op.effectiveDate ?? tbd("施行日")}から施行します。`);
+export function renderTerms(variant: LegalVariant, brand: string, op: LegalOperator, features: LegalFeatures = {}): RenderedTerms {
+  return renderArticles(TERMS, variant, brand, op, `${brand} 利用規約`, `附則：この規約は、${op.effectiveDate ?? tbd("施行日")}から施行します。`, features);
 }
 
 /** プライバシーポリシー (ADR-0025 追記): what the service really collects, per variant. */
-export function renderPrivacy(variant: LegalVariant, brand: string, op: LegalOperator): RenderedTerms {
-  return renderArticles(PRIVACY, variant, brand, op, `${brand} プライバシーポリシー`, `附則：このポリシーは、${op.effectiveDate ?? tbd("制定日")}から適用します。`);
+export function renderPrivacy(variant: LegalVariant, brand: string, op: LegalOperator, features: LegalFeatures = {}): RenderedTerms {
+  return renderArticles(PRIVACY, variant, brand, op, `${brand} プライバシーポリシー`, `附則：このポリシーは、${op.effectiveDate ?? tbd("制定日")}から適用します。`, features);
 }
 
-export function renderTokushoho(variant: LegalVariant, op: LegalOperator): RenderedTokushoho {
+export function renderTokushoho(variant: LegalVariant, op: LegalOperator, features: LegalFeatures = {}): RenderedTokushoho {
   const phone = op.phone ? (op.phoneHours ? `${op.phone}（受付時間：${op.phoneHours}）` : op.phone) : tbd("電話番号と受付時間");
   const mail = op.email
     ? (op.contactUrl ? `${op.email}（お問い合わせフォーム：${op.contactUrl}）` : op.email)
@@ -412,6 +447,24 @@ export function renderTokushoho(variant: LegalVariant, op: LegalOperator): Rende
         : `オフライン再生・表示は音声・写真集・購入特典を合わせて ${OFFLINE_DEVICE_LIMIT} 台まで、${OFFLINE_LICENSE_DAYS} 日ごとにオンラインでの更新が必要です。`,
     },
   ];
+  if (features.shop) {
+    rows.push(
+      { label: "グッズ・くじの販売価格と送料", value: "各商品ページに税込で表示します。送料は 1 注文ごとで、商品ページと決済画面に表示します。" },
+      {
+        label: "グッズ・くじの支払方法と時期",
+        value: web
+          ? "グッズとグッズが当たるくじ：クレジットカード等（決済画面で選べるもの）。決済画面で支払いを完了した時点。デジタル特典が当たるくじ：Web はクレジットカード等、アプリは App Store または Google Play の決済。"
+          : "グッズとグッズが当たるくじ：ブラウザで開く決済画面でクレジットカード等（決済画面で選べるもの）。支払いを完了した時点。デジタル特典が当たるくじ：App Store または Google Play の決済。",
+      },
+      { label: "グッズの引渡時期", value: "商品ページに表示する時期に発送します（日本国内のみ）。くじで当たったデジタル特典は、支払いの確認後すぐに表示できます。" },
+      {
+        label: "グッズ・くじの返品・交換",
+        value: `お客様のご都合による返品・交換はお受けできません。初期不良・破損・誤配送の場合は、到着から ${SHOP_DEFECT_DAYS} 日以内にご連絡いただければ、交換または返金します（送料は当方負担）。くじの結果が決まった後の取り消し・引き直しはできません。デジタル特典が当たるくじは返品できません${web ? "（アプリでの購入は各ストアの規定によります）" : "（各ストアの規定によります）"}。`,
+      },
+      { label: "くじの内容", value: "ボックス式・ハズレなし。賞の種類と数は商品ページに表示し、1 回ごとに残っている賞の中から残りの数に比例した確率で選ばれます（選ばれた賞は戻りません）。" },
+      { label: "グッズ・くじの販売数量", value: "商品ページに表示する在庫・くじの残りの数まで。1 回の注文の上限は商品ページに表示します。" },
+    );
+  }
   return { title: "特定商取引法に基づく表記", rows, unfilled: unfilledIn(rows.map((r) => r.value)) };
 }
 

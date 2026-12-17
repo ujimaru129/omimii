@@ -6,6 +6,7 @@ import Constants from "expo-constants";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
 import { Banner } from "../../src/components";
+import { useShopAvailable } from "../../src/shop";
 import { theme } from "../../src/theme";
 import { Body, Card, H2, s, StateView, Sub } from "../../src/ui";
 
@@ -48,12 +49,14 @@ function Row({ mark, text }: { mark: string; text: string }) {
 
 export default function Legal() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
+  // Shop clauses (ADR-0031) only while the server has the shop on.
+  const features = { shop: useShopAvailable() };
   const id = String(doc);
   if (!isDoc(id)) return <View style={s.screen}><StateView empty="ページが見つかりません。" /></View>;
   const title = LEGAL_TITLES[id];
 
   if (id === "terms" || id === "privacy") {
-    const t = id === "terms" ? renderTerms("app", brand, op) : renderPrivacy("app", brand, op);
+    const t = id === "terms" ? renderTerms("app", brand, op, features) : renderPrivacy("app", brand, op, features);
     return (
       <ScrollView style={s.screen} contentContainerStyle={s.pad}>
         <Stack.Screen options={{ title }} />
@@ -76,7 +79,7 @@ export default function Legal() {
   }
 
   if (id === "tokushoho") {
-    const k = renderTokushoho("app", op);
+    const k = renderTokushoho("app", op, features);
     return (
       <ScrollView style={s.screen} contentContainerStyle={s.pad}>
         <Stack.Screen options={{ title }} />

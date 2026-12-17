@@ -51,6 +51,12 @@
 | DELETE /v1/push/devices | `{token}`。自分のトークンだけを外す。常に 204 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
 
+| GET /v1/shop/items・GET /v1/shop/items/:idOrSlug | 認証任意。グッズ・くじ（ADR-0031）。`?client=app&platform=ios\|android` でアプリ向け（くじは `FEATURE_SHOP_LOTTERY_IN_APP` のときだけ、`storeSkus` はデジタルくじのストア商品）。フラグが OFF のときは 404 `reason: feature_disabled`。`{id, slug, kind: goods\|lottery, lotteryMode, title, description, notes, imageUrl, cast, priceJpy, shippingJpy, shipsNote, maxPerOrder, stockLeft, stockTotal, status: on_sale\|upcoming\|sold_out\|ended, saleStartsAt, saleEndsAt, prizes: [{id, position, rankLabel, title, description, imageUrl, quantityTotal, quantityLeft, digital, digitalKind}], storeSkus}` |
+| POST /v1/shop/checkout | 認証必須。`{itemId, quantity, idempotencyKey}`（金額は受け取らない）→ `{url, orderId}`（Stripe Checkout、31 分で期限切れ、在庫は 45 分確保）。アプリからのデジタルくじは 409 `not_for_sale`。売り切れ 409 `sold_out`、未払いの確保が 3 件 409 `too_many_open_orders`、同じキーで終了済み 409 `checkout_closed` |
+| POST /v1/shop/reserve | 認証必須。アプリのデジタルくじだけ。`{itemId, platform, sku, idempotencyKey}` → `{orderId, sku, draws, reservedUntil}`。この後ストアで消耗型を購入し、RevenueCat の照合で支払い済みになる |
+| GET /v1/shop/orders・GET /v1/shop/orders/:id | 認証必須。本人の注文だけ。1 件の取得は未払いのとき受信箱の処理と Stripe / RevenueCat の確認を行う（レート制限あり）。`{orderId, status: pending\|paid\|closed\|refunded\|needs_support, item, quantity, amount, shippingJpy, provider, fulfilment, shipsNote, shippedAt, shipTo, draws: [{seq, prizeId, rankLabel, title, imageUrl, digital, revoked}], createdAt, paidAt}` |
+| GET /v1/shop/prizes | 認証必須。くじで当たったデジタル特典（返金された回を除く）。`{prizes: [{item, rankLabel, count, bonus: BonusItem}], expiresAt}` |
+
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
 全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。
 ロール：特記なしは editor（admin は全ロールを含む）。契約の閲覧は finance / admin、登録は admin、ロイヤリティ精算・支払先は finance / admin、注文・返金と決済通知は support / finance / admin（権利の停止だけは finance / admin）、操作ログは admin のみ。

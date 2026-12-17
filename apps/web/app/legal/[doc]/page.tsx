@@ -1,5 +1,5 @@
 import {
-  brandFromEnv, LEGAL_DRAFT_NOTE, LEGAL_OUTLINES, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv,
+  brandFromEnv, featureFlagsFromEnv, LEGAL_DRAFT_NOTE, LEGAL_OUTLINES, LEGAL_PENDING_NOTE, LEGAL_TITLES, legalIsFinal, legalOperatorFromEnv,
   renderPrivacy, renderTerms, renderTokushoho, splitLegalText, type LegalDocId,
 } from "@mimii/domain";
 import type { Metadata } from "next";
@@ -8,13 +8,18 @@ import { notFound } from "next/navigation";
 type Props = { params: Promise<{ doc: string }> };
 const brand = brandFromEnv(process.env);
 const isDoc = (id: string): id is LegalDocId => Object.hasOwn(LEGAL_TITLES, id);
+/** Shop clauses (ADR-0031) appear only while the shop is switched on. */
+const features = () => {
+  const f = featureFlagsFromEnv(process.env);
+  return { shop: f.shopGoods || f.shopLottery };
+};
 
 /** Terms, privacy policy and 特商法 are full texts (legal.ts, ADR-0025); final only once filled in and approved. */
 function finalOf(doc: LegalDocId): boolean {
   const op = legalOperatorFromEnv(process.env);
-  if (doc === "terms") return legalIsFinal(renderTerms("web", brand.name, op), op);
-  if (doc === "privacy") return legalIsFinal(renderPrivacy("web", brand.name, op), op);
-  if (doc === "tokushoho") return legalIsFinal(renderTokushoho("web", op), op);
+  if (doc === "terms") return legalIsFinal(renderTerms("web", brand.name, op, features()), op);
+  if (doc === "privacy") return legalIsFinal(renderPrivacy("web", brand.name, op, features()), op);
+  if (doc === "tokushoho") return legalIsFinal(renderTokushoho("web", op, features()), op);
   return false;
 }
 
@@ -36,7 +41,7 @@ export default async function LegalPage({ params }: Props) {
   const op = legalOperatorFromEnv(process.env);
 
   if (doc === "terms" || doc === "privacy") {
-    const t = doc === "terms" ? renderTerms("web", brand.name, op) : renderPrivacy("web", brand.name, op);
+    const t = doc === "terms" ? renderTerms("web", brand.name, op, features()) : renderPrivacy("web", brand.name, op, features());
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
@@ -65,7 +70,7 @@ export default async function LegalPage({ params }: Props) {
   }
 
   if (doc === "tokushoho") {
-    const k = renderTokushoho("web", op);
+    const k = renderTokushoho("web", op, features());
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
