@@ -28,6 +28,7 @@ import {
   ShopOrderView,
   ShopBuyerStatus,
   ShopPrizeListResponse,
+  ShopCartCheckoutResponse,
   ShopReserveResponse,
 } from "@mimii/domain";
 import { Platform } from "react-native";
@@ -126,6 +127,9 @@ const realApi = {
   /** Digital-prize lotteries: hold draws before the store purchase (consumable). The store purchase alone is never trusted. */
   shopReserve: (itemId: string, platform: "ios" | "android", sku: string, idempotencyKey: string) =>
     call("POST", `/v1/shop/reserve${shopClient()}`, { itemId, platform, sku, idempotencyKey }, ShopReserveResponse),
+  /** A cart of goods (B41): one Stripe Checkout in the browser, one shipping fee. Ids and quantities only. */
+  shopCartCheckout: (lines: { itemId: string; quantity: number }[], idempotencyKey: string) =>
+    call("POST", `/v1/shop/cart/checkout${shopClient()}`, { lines, idempotencyKey }, ShopCartCheckoutResponse),
   shopOrders: () => call("GET", "/v1/shop/orders", undefined, ShopOrderListResponse),
   shopOrder: (orderId: string) => call("GET", `/v1/shop/orders/${encodeURIComponent(orderId)}`, undefined, ShopOrderView),
   shopPrizes: () => call("GET", "/v1/shop/prizes", undefined, ShopPrizeListResponse),

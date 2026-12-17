@@ -71,6 +71,58 @@ export const ShopCheckoutRequest = z.object({
   idempotencyKey: z.string().min(8).max(128),
 }).strict(); // never a price, a prize or an address: the address is collected by Stripe Checkout
 
+/** Cart (B41, ADR-0031 §11): goods only, one payment, one shipping fee. */
+export const SHOP_CART_MAX_LINES = 10;
+export const ShopCartLine = z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(50) }).strict();
+export type ShopCartLine = z.infer<typeof ShopCartLine>;
+export const ShopCartCheckoutRequest = z.object({
+  lines: z.array(ShopCartLine).min(1).max(SHOP_CART_MAX_LINES)
+    .refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, { message: "each item once" }),
+  idempotencyKey: z.string().min(8).max(128),
+}).strict(); // item ids and quantities only: prices, shipping and stock are the server's
+export type ShopCartCheckoutRequest = z.infer<typeof ShopCartCheckoutRequest>;
+export const ShopCartCheckoutResponse = z.object({ url: z.url(), cartId: z.uuid(), orderIds: z.array(z.uuid()) });
+export type ShopCartCheckoutResponse = z.infer<typeof ShopCartCheckoutResponse>;
+
+/** Shipping of a cart: once, the highest fee among its items (the server computes the same). */
+export function shopCartShipping(items: { shippingJpy: number }[]): number {
+  return items.reduce((m, i) => Math.max(m, i.shippingJpy), 0);
+}
+/**
+ * The cart itself lives on the device (localStorage / AsyncStorage): item ids and quantities only.
+ * Anything unreadable is an empty cart.
+ */
+export function parseShopCart(raw: string | null): ShopCartLine[] {
+  if (!raw) return [];
+  try {
+    const r = z.array(ShopCartLine).max(SHOP_CART_MAX_LINES).safeParse(JSON.parse(raw));
+    if (!r.success) return [];
+    const seen = new Set<string>();
+    return r.data.filter((l) => !seen.has(l.itemId) && seen.add(l.itemId));
+  } catch {
+    return [];
+  }
+}
+
+/** Adds (or tops up) an item; `max` is the item's limit per order. "full": the cart has no room. */
+export function shopCartAdd(lines: ShopCartLine[], itemId: string, quantity: number, max: number): { lines: ShopCartLine[]; result: "added" | "capped" | "full" } {
+  const cap = Math.max(1, Math.min(max, 50));
+  const at = lines.findIndex((l) => l.itemId === itemId);
+  if (at < 0) {
+    if (lines.length >= SHOP_CART_MAX_LINES) return { lines, result: "full" };
+    const q = Math.min(cap, Math.max(1, quantity));
+    return { lines: [...lines, { itemId, quantity: q }], result: q < quantity ? "capped" : "added" };
+  }
+  const want = (lines[at]?.quantity ?? 0) + Math.max(1, quantity);
+  const q = Math.min(cap, want);
+  return { lines: lines.map((l, i) => (i === at ? { itemId, quantity: q } : l)), result: q < want ? "capped" : "added" };
+}
+
+/** Total of a cart as the buyer will pay it. */
+export function shopCartTotal(lines: { priceJpy: number; quantity: number; shippingJpy: number }[]): number {
+  return lines.reduce((t, l) => t + l.priceJpy * l.quantity, 0) + shopCartShipping(lines);
+}
+
 /** POST /v1/shop/reserve — App, before buying a digital lottery's consumable in the store. */
 export const ShopReserveRequest = z.object({
   itemId: z.uuid(),
@@ -151,6 +203,13 @@ export const ShopOrderView = z.object({
   draws: z.array(ShopDrawView),
   createdAt: z.iso.datetime({ offset: true }),
   paidAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Bought in a cart (B41): the orders paid together, the total paid and the one shipping fee. */
+  cart: z.object({
+    cartId: z.uuid(),
+    amount: z.int().nonnegative(),
+    shippingJpy: z.int().nonnegative(),
+    orders: z.array(z.object({ orderId: z.uuid(), itemId: z.uuid(), title: z.string(), quantity: z.int().positive() })),
+  }).nullable(),
 });
 export type ShopOrderView = z.infer<typeof ShopOrderView>;
 export const ShopOrderListResponse = z.object({ orders: z.array(ShopOrderView) });
@@ -202,7 +261,10 @@ export function formatOdds(p: number): string {
 }
 
 // ------------------------------------------------------------------------------------- CMS
-const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/);
+/** Paths under /shop that are pages, not items: an item with one of these slugs could not be opened. */
+export const SHOP_RESERVED_SLUGS = ["cart", "orders", "prizes"] as const;
+const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/)
+  .refine((v) => !(SHOP_RESERVED_SLUGS as readonly string[]).includes(v), { message: "this slug is a shop page" });
 const when = z.iso.datetime({ offset: true }).nullable();
 
 export const AdminShopItemSave = z.object({
@@ -323,6 +385,8 @@ export interface AdminShopOrder {
   trackingNumber: string | null;
   /** Purchase code marked into its wallpaper prizes (B39), shown as XXXX-XXXX; null when none. */
   purchaseCode: string | null;
+  /** Bought in a cart (B41): its lines go in one parcel ("ship the cart" marks them all). */
+  cart: { id: string; lines: number; shippingJpy: number } | null;
   createdAt: string;
 }
 

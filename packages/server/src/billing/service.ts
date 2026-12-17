@@ -88,16 +88,21 @@ async function applyVerifiedShopPayment(
     sessionId?: string | null;
     sku?: string | null;
     shipping?: ShopShipping | null;
+    /** A cart (B41): every line is paid by this one payment. */
+    cartId?: string | null;
   },
-): Promise<{ orderId: string; outcome: string }> {
+): Promise<{ orderId: string; outcome: string; lines: { orderId: string; outcome: string }[] }> {
   const r = await db.query<{ order_id: string; outcome: string }>(
-    "select * from public.apply_verified_shop_payment($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+    "select * from public.apply_verified_shop_payment($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
     [p.provider, p.environment, p.userId, p.tx, p.amount, p.currency, p.paidAt, p.orderId ?? null, p.sessionId ?? null, p.sku ?? null,
-      p.shipping ? JSON.stringify(p.shipping) : null],
+      p.shipping ? JSON.stringify(p.shipping) : null, p.cartId ?? null],
   );
   const row = r.rows[0];
   if (!row) throw new Error("apply_verified_shop_payment returned nothing");
-  return { orderId: row.order_id, outcome: row.outcome };
+  const lines = r.rows.map((x) => ({ orderId: x.order_id, outcome: x.outcome }));
+  // A cart reports one outcome: the first line that is not simply paid (oversold, mismatch, …), else "paid".
+  const outcome = lines.find((l) => l.outcome !== "paid")?.outcome ?? row.outcome;
+  return { orderId: row.order_id, outcome, lines };
 }
 
 async function applyShopRefund(db: Db, provider: string, env: BillingEnvironment, tx: string, kind: "full" | "partial" | "revoke", reason: string) {
@@ -186,6 +191,10 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
     case "ignore":
       return { ok: true, note: action.reason };
     case "session_pending":
+      if (action.shopCartId) {
+        await deps.db.query("select public.close_unpaid_shop_cart($1, 'pending')", [action.shopCartId]);
+        return { ok: true, shopOrderId: await firstCartOrder(deps, action.shopCartId), note: "shop cart pending" };
+      }
       if (action.shopOrderId) {
         await deps.db.query("select public.close_unpaid_shop_order($1, 'pending')", [action.shopOrderId]);
         return { ok: true, shopOrderId: action.shopOrderId, note: "shop pending" };
@@ -193,6 +202,10 @@ export async function processStripe(deps: BillingDeps, env: BillingEnvironment, 
       if (action.orderId) await deps.db.query("select public.close_unpaid_order($1, 'pending')", [action.orderId]);
       return { ok: true, orderId: action.orderId, note: "pending" };
     case "session_closed": {
+      if (action.shopCartId) {
+        const r = await deps.db.query<{ s: string }>("select public.close_unpaid_shop_cart($1, $2) as s", [action.shopCartId, action.state]);
+        return { ok: true, shopOrderId: await firstCartOrder(deps, action.shopCartId), note: `shop cart ${r.rows[0]?.s ?? ""}` };
+      }
       if (action.shopOrderId) {
         const r = await deps.db.query<{ s: string }>("select public.close_unpaid_shop_order($1, $2) as s", [action.shopOrderId, action.state]);
         return { ok: true, shopOrderId: r.rows[0]?.s === "not_found" ? null : action.shopOrderId, note: `shop ${r.rows[0]?.s ?? ""}` };
@@ -223,6 +236,7 @@ async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s:
   if (s.paymentStatus !== "paid" || !s.paymentIntentId) return { ok: false, retry: true, error: "session not paid yet" };
   if ((s.livemode ? "production" : "sandbox") !== env) return { ok: true, note: "environment mismatch; ignored" };
   if (s.currency?.toLowerCase() !== "jpy") return { ok: true, note: "rejected: currency" };
+  if (s.shopCartId) return applyStripeShopCartSession(deps, env, s);
   if (s.shopOrderId) return applyStripeShopSession(deps, env, s);
   if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
   const order = await deps.db.query<{ user_id: string | null; sku: string | null }>(
@@ -245,6 +259,27 @@ async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s:
     sessionId: s.id,
   });
   return { ok: true, orderId: r.orderId, note: r.outcome };
+}
+
+/** The first line of a cart: the webhook inbox links its events to it (support lookups). */
+async function firstCartOrder(deps: BillingDeps, cartId: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/.test(cartId)) return null;
+  const r = await deps.db.query<{ id: string }>("select id from public.shop_orders where cart_id = $1 order by created_at, id limit 1", [cartId]);
+  return r.rows[0]?.id ?? null;
+}
+
+async function applyStripeShopCartSession(deps: BillingDeps, env: BillingEnvironment, s: VerifiedCheckoutSession): Promise<ProcessResult> {
+  if (!s.shopCartId || !s.userId || !s.paymentIntentId) return { ok: true, note: "rejected: shop cart session without our metadata" };
+  if (!/^[0-9a-f-]{36}$/.test(s.shopCartId)) return { ok: true, note: "rejected: unknown shop cart" };
+  const cart = (await deps.db.query<{ user_id: string | null }>("select user_id from public.shop_carts where id = $1", [s.shopCartId])).rows[0];
+  if (!cart?.user_id) return { ok: true, note: "rejected: unknown shop cart" };
+  if (cart.user_id !== s.userId) return { ok: true, note: "rejected: user mismatch" };
+  const r = await applyVerifiedShopPayment(deps.db, {
+    provider: "stripe", environment: env, userId: cart.user_id, tx: s.paymentIntentId,
+    amount: s.amountTotal, currency: s.currency, paidAt: new Date(),
+    cartId: s.shopCartId, sessionId: s.id, shipping: s.shipping,
+  });
+  return { ok: true, shopOrderId: r.orderId, note: `shop cart ${r.outcome}` };
 }
 
 async function applyStripeShopSession(deps: BillingDeps, env: BillingEnvironment, s: VerifiedCheckoutSession): Promise<ProcessResult> {
@@ -500,10 +535,40 @@ export async function shopHousekeeping(deps: BillingDeps, env: BillingEnvironmen
     }
   }
 
+  // Carts (B41): the session is on the cart; the same checks for its open lines.
+  const staleCarts = await deps.db.query<{ id: string; provider_session_id: string }>(
+    `select c.id, c.provider_session_id from public.shop_carts c
+      where c.environment = $1 and c.provider_session_id is not null and c.updated_at < now() - interval '10 minutes'
+        and c.created_at > now() - interval '3 days'
+        and exists (select 1 from public.shop_orders o where o.cart_id = c.id and o.state in ('created','pending'))
+      order by c.updated_at limit $2`,
+    [env, limit],
+  );
+  for (const c of staleCarts.rows) {
+    out.checked++;
+    try {
+      const s = await deps.stripe.retrieveCheckoutSession(c.provider_session_id);
+      if (s.paymentStatus === "paid") {
+        const r = await applyStripeSession(deps, env, s);
+        if (r.ok) out.paid++;
+      } else if (s.status === "expired") {
+        const r = await deps.db.query<{ s: string }>("select public.close_unpaid_shop_cart($1, 'canceled') as s", [c.id]);
+        if (r.rows[0]?.s === "canceled") out.closed++;
+      } else {
+        await deps.db.query("update public.shop_carts set updated_at = now() where id = $1", [c.id]);
+      }
+    } catch (e) {
+      out.errors++;
+      deps.log?.("shop housekeeping: stripe lookup failed", { shopCartId: c.id, error: (e as Error).message });
+    }
+  }
+
+  // Checkouts whose session was never created (a cart line has its session on the cart).
   const orphans = await deps.db.query<{ s: string }>(
-    `select public.close_unpaid_shop_order(id, 'canceled') as s from public.shop_orders
-      where provider = 'stripe' and environment = $1 and state = 'created' and provider_session_id is null
-        and created_at < now() - interval '2 hours'
+    `select public.close_unpaid_shop_order(o.id, 'canceled') as s from public.shop_orders o
+      where o.provider = 'stripe' and o.environment = $1 and o.state = 'created' and o.provider_session_id is null
+        and o.created_at < now() - interval '2 hours'
+        and (o.cart_id is null or not exists (select 1 from public.shop_carts c where c.id = o.cart_id and c.provider_session_id is not null))
       limit $2`,
     [env, limit],
   );

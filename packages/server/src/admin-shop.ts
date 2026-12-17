@@ -61,13 +61,15 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
   // A purchase code read from a leaked wallpaper prize (B39) finds its order whatever the filter.
   const r = await db.query(
     `select o.*, i.title as item_title, i.kind, (select m.code from public.shop_marks m where m.order_id = o.id) as mark_code,
+            (select count(*)::int from public.shop_orders co where co.cart_id = o.cart_id) as cart_lines,
+            (select c.shipping_jpy from public.shop_carts c where c.id = o.cart_id) as cart_shipping,
             coalesce((select json_agg(json_build_object('seq', d.seq, 'rankLabel', lp.rank_label, 'title', lp.title, 'revoked', d.revoked_at is not null) order by d.seq)
                        from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws
        from public.shop_orders o join public.shop_items i on i.id = o.item_id
       where o.environment = $1 and ($2::uuid is null or o.item_id = $2)
         and (case when $3::text is null then ${where}
                   else exists (select 1 from public.shop_marks m where m.order_id = o.id and m.code = $3) end)
-      order by o.paid_at nulls last, o.created_at
+      order by o.paid_at nulls last, o.cart_id nulls first, o.created_at
       limit 500`,
     [environment, itemId, code],
   );
@@ -79,7 +81,9 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
       reviewNote: o.review_note, shipping: ship.success ? ship.data : null, shippingPurged: o.shipping_purged_at !== null,
       draws: o.draws, paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), trackingNote: o.tracking_note,
       carrier: o.carrier, trackingNumber: o.tracking_number,
-      purchaseCode: o.mark_code ? `${o.mark_code.slice(0, 4)}-${o.mark_code.slice(4)}` : null, createdAt: iso(o.created_at) ?? "",
+      purchaseCode: o.mark_code ? `${o.mark_code.slice(0, 4)}-${o.mark_code.slice(4)}` : null,
+      cart: o.cart_id ? { id: o.cart_id, lines: o.cart_lines, shippingJpy: o.cart_shipping } : null,
+      createdAt: iso(o.created_at) ?? "",
     };
   });
 }
@@ -203,6 +207,16 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
         const b = await readJson(req, AdminShipment);
         await db.query("select public.admin_mark_shipped($1,$2,$3,$4,$5)", [user.id, uuid.parse(p.id), b.note ?? null, b.carrier ?? null, b.trackingNumber ?? null]);
         return json({ ok: true });
+      },
+    },
+    {
+      // A cart (B41) goes in one parcel: every line waiting for shipment is marked shipped together.
+      method: "POST", pattern: ["shop", "carts", ":id", "ship"], run: async (req, p) => {
+        const user = await staff(req, S, "shop.ship");
+        const b = await readJson(req, AdminShipment);
+        const r = await db.query<{ n: number }>("select public.admin_mark_cart_shipped($1,$2,$3,$4,$5) as n",
+          [user.id, uuid.parse(p.id), b.note ?? null, b.carrier ?? null, b.trackingNumber ?? null]);
+        return json({ ok: true, shipped: r.rows[0]?.n ?? 0 });
       },
     },
     {

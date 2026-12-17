@@ -621,6 +621,7 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
         {o.needsReview ? <Status s="ng" label="要確認" /> : null}
         <span className="sub mono">{o.id.slice(0, 8)}</span>
         {o.purchaseCode ? <span className="sub mono" title="くじの壁紙に入れた購入コード">{o.purchaseCode}</span> : null}
+        {o.cart ? <span className="sub" title="カートでまとめて支払った注文。1つの荷物で送ります">{`カート ${o.cart.id.slice(0, 8)}（${o.cart.lines}点・送料 ${yen(o.cart.shippingJpy)}）`}</span> : null}
         <span className="sub">{o.provider}・{yen(o.amount)}・支払 {fmtDate(o.paidAt)}</span>
       </div>
       {o.reviewNote ? <p className="sub">確認事項：{o.reviewNote}</p> : null}
@@ -654,6 +655,14 @@ function OrderCard({ o, refresh }: { o: AdminShopOrder; refresh: () => Promise<v
             <>
               <button type="button" className="btn small" disabled={busy != null || trackingError != null}
                 onClick={() => void post("ship", { ...(note ? { note } : {}), ...(carrier ? { carrier } : {}), ...(num ? { trackingNumber: num } : {}) }, "発送済みにしました")}>発送済みにする</button>
+              {o.cart && o.cart.lines > 1 ? (
+                <button type="button" className="btn ghost small" disabled={busy != null || trackingError != null}
+                  onClick={() => void run("cart", async () => {
+                    await adm("POST", `shop/carts/${o.cart?.id ?? ""}/ship`, { ...(note ? { note } : {}), ...(carrier ? { carrier } : {}), ...(num ? { trackingNumber: num } : {}) });
+                    setNote("");
+                    await refresh();
+                  }, "カートの発送待ちをまとめて発送済みにしました")}>カートをまとめて発送済みにする</button>
+              ) : null}
               <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => void post("hold", { hold: true, ...(note ? { note } : {}) }, "保留にしました")}>保留</button>
             </>
           ) : (

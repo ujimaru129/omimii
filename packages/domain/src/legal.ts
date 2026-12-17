@@ -463,7 +463,7 @@ export function renderTokushoho(variant: LegalVariant, op: LegalOperator, featur
   ];
   if (features.shop) {
     rows.push(
-      { label: "グッズ・くじの販売価格と送料", value: "各商品ページに税込で表示します。送料は 1 注文ごとで、商品ページと決済画面に表示します。" },
+      { label: "グッズ・くじの販売価格と送料", value: "各商品ページに税込で表示します。送料は 1 回のお支払いごとで、商品ページと決済画面に表示します（カートで複数のグッズをまとめて買う場合は、そのうち最も高い送料を 1 回だけいただきます）。" },
       {
         label: "グッズ・くじの支払方法と時期",
         value: web

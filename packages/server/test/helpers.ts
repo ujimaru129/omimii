@@ -8,6 +8,7 @@ import {
   createDb,
   createJwtVerifier,
   type RevenueCatVerifier,
+  type ShopCartCheckoutInput,
   type ShopCheckoutInput,
   type StripeGateway,
   type VerifiedCheckoutSession,
@@ -82,6 +83,7 @@ export class FakeStripe implements StripeGateway {
   readonly sessions = new Map<string, VerifiedCheckoutSession>();
   readonly created: { orderId: string; priceId: string }[] = [];
   readonly shopCreated: ShopCheckoutInput[] = [];
+  readonly cartCreated: ShopCartCheckoutInput[] = [];
   /** Makes the next createShopCheckoutSession fail (Stripe outage). */
   failNextShop = false;
   async constructEvent(raw: string, signature: string | null): Promise<Stripe.Event> {
@@ -115,6 +117,21 @@ export class FakeStripe implements StripeGateway {
     this.sessions.set(id, {
       id, paymentStatus: "unpaid", status: "open", orderId: null, shopOrderId: input.shopOrderId, shipping: null, userId: input.userId,
       amountTotal: null, currency: "jpy", paymentIntentId: null, livemode: false,
+    });
+    return { id, url: `https://checkout.stripe.test/${id}` };
+  }
+  async createShopCartCheckoutSession(input: ShopCartCheckoutInput) {
+    if (this.failNextShop) {
+      this.failNextShop = false;
+      throw new Error("stripe unavailable");
+    }
+    const existing = [...this.sessions.values()].find((s) => s.shopCartId === input.shopCartId);
+    if (existing) return { id: existing.id, url: `https://checkout.stripe.test/${existing.id}` };
+    this.cartCreated.push(input);
+    const id = `cs_test_${randomUUID()}`;
+    this.sessions.set(id, {
+      id, paymentStatus: "unpaid", status: "open", orderId: null, shopOrderId: null, shopCartId: input.shopCartId, shipping: null,
+      userId: input.userId, amountTotal: null, currency: "jpy", paymentIntentId: null, livemode: false,
     });
     return { id, url: `https://checkout.stripe.test/${id}` };
   }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { FULFILMENT_LABEL, ORDER_STATUS_LABEL } from "../shop";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
+import { removeFromCart } from "./cart";
 
 const DELAYS = [800, 1500, 2000, 3000, 3000, 5000, 5000, 8000, 8000, 10000, 10000, 15000];
 
@@ -40,6 +41,11 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
     })();
     return () => { live = false; };
   }, [ready, signedIn, orderId]);
+
+  // Bought from the cart and paid: those items leave the cart on this browser.
+  useEffect(() => {
+    if (order?.cart && order.status === "paid") removeFromCart(order.cart.orders.map((o) => o.itemId));
+  }, [order]);
 
   if (error) return <div className="panel"><p>{error}</p></div>;
   if (!order || order.status === "pending") {
@@ -85,6 +91,19 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
         {order.shipTo ? <><dt>お届け先</dt><dd>{`〒${order.shipTo.postalCode} ${order.shipTo.address} ${order.shipTo.name} 様`}</dd></> : null}
         <dt>注文番号</dt><dd className="sub">{order.orderId}</dd>
       </dl>
+      {order.cart ? (
+        <section aria-label="まとめてお支払いしたご注文">
+          <h2 style={{ fontSize: 18 }}>まとめてお支払いしたご注文</h2>
+          <ul className="cart">
+            {order.cart.orders.map((o) => (
+              <li key={o.orderId}>
+                {o.orderId === order.orderId ? <b>{`${o.title} × ${o.quantity}（このご注文）`}</b> : <a href={`/shop/orders/${o.orderId}`} style={{ textDecoration: "underline" }}>{`${o.title} × ${o.quantity}`}</a>}
+              </li>
+            ))}
+          </ul>
+          <p className="sub">{`合計 ${formatYen(order.cart.amount)}（送料 ${formatYen(order.cart.shippingJpy)} を含みます。送料はまとめて1回）。原則として1つの荷物でお届けします。`}</p>
+        </section>
+      ) : null}
       <a className="btn ghost" href="/shop/orders">ご注文の一覧</a>
     </div>
   );

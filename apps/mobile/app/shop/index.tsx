@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
+import { useCart } from "../../src/cart";
 import { useAsync } from "../../src/hooks";
 import { ITEM_STATUS, kindLabel, ShopPhoto, yen } from "../../src/shop";
 import { FONT_JP, theme } from "../../src/theme";
@@ -15,6 +16,8 @@ import { EnLabel, s, StateView } from "../../src/ui";
  */
 export default function ShopScreen() {
   const insets = useSafeAreaInsets();
+  const cart = useCart();
+  const pieces = cart?.reduce((n, l) => n + l.quantity, 0) ?? 0;
   // 404 = the shop flags are off on the server.
   const st = useAsync(() => api.shopItems().then((r) => ({ items: r.items, off: false }), (e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return { items: [] as ShopItemView[], off: true };
@@ -51,6 +54,11 @@ export default function ShopScreen() {
           ) : null}
         </>
       )}
+      {pieces > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`カート、${pieces}個`} onPress={() => router.push("/shop/cart")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
+          <Text style={[s.body, { textDecorationLine: "underline" }]}>{`カート（${pieces}個）`}</Text>
+        </Pressable>
+      ) : null}
       <Pressable accessibilityRole="button" onPress={() => router.push("/shop/orders")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
         <Text style={[s.body, { textDecorationLine: "underline" }]}>ショップのご注文</Text>
       </Pressable>

@@ -3,6 +3,7 @@ import { birthYears, formatYen, type ShopBuyerStatus, type ShopItemView, shopMin
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
+import { addToCart } from "./cart";
 
 type Props = {
   item: Pick<ShopItemView, "id" | "slug" | "title" | "kind" | "lotteryMode" | "priceJpy" | "shippingJpy" | "maxPerOrder" | "stockLeft" | "status" | "shipsNote">;
@@ -35,6 +36,7 @@ export function ShopBuyPanel({ item: i }: Props) {
   const [agreed, setAgreed] = useState(false);
   const [buyer, setBuyer] = useState<ShopBuyerStatus | null>(null);
   const [buyerError, setBuyerError] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   // One key per quantity on this visit: double clicks reuse the same checkout.
   const keys = useMemo(() => new Map<number, string>(), []);
   const keyFor = (q: number) => {
@@ -116,9 +118,18 @@ export function ShopBuyPanel({ item: i }: Props) {
           {overLimit ? "回数を減らしてください。" : ""}
         </p>
       ) : null}
-      <button className="btn" type="button" disabled={busy || (lottery && !agreed) || overLimit} onClick={pay}>
-        {busy ? "決済画面へ移動しています…" : lottery ? `${qty}回引く（決済へ）` : "購入手続きへ"}
-      </button>
+      <div className="btn-row">
+        <button className="btn" type="button" disabled={busy || (lottery && !agreed) || overLimit} onClick={pay}>
+          {busy ? "決済画面へ移動しています…" : lottery ? `${qty}回引く（決済へ）` : "購入手続きへ"}
+        </button>
+        {!lottery ? (
+          <button className="btn ghost" type="button" disabled={busy} onClick={() => {
+            const r = addToCart(i.id, qty, Math.min(i.maxPerOrder, i.stockLeft));
+            setAdded(r === "full" ? "カートがいっぱいです（10種類まで）。" : r === "capped" ? `カートに入れました（1回のご注文で${i.maxPerOrder}点までのため、数を調整しました）。` : "カートに入れました。");
+          }}>カートに入れる</button>
+        ) : null}
+      </div>
+      {added ? <p className="sub" role="status">{added} <a href="/shop/cart" style={{ textDecoration: "underline" }}>カートを見る</a>（ほかのグッズと送料1回でまとめて購入できます）</p> : null}
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <p className="sub">購入手続きを始めると、45分間{lottery ? "くじ" : "在庫"}を確保します。お支払いがなければ自動で戻ります。</p>
     </div>

@@ -2,7 +2,8 @@ import { formatOdds, lotteryOdds, type ShopItemView, type ShopOrderView } from "
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { api } from "./api";
+import { api, ApiError } from "./api";
+import { errorMessage } from "./hooks";
 import { FONT_JP, theme } from "./theme";
 import { s } from "./ui";
 
@@ -72,4 +73,18 @@ export function useShopAvailable(): boolean {
     return () => { alive = false; };
   }, []);
   return on;
+}
+
+/** Japanese text for the shop's refusals (the server decides; this only explains). */
+export function shopError(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.reason === "sold_out" || /sold_out/.test(e.message)) return "残りが足りません。数を減らすか、ほかの商品をご覧ください。";
+    if (e.reason === "too_many_open_orders" || /too_many_open_orders/.test(e.message)) return "お支払い待ちのご注文が 3 件あります。お支払いを済ませるか、45 分ほど待ってからお試しください。";
+    if (e.reason === "checkout_closed") return "このお支払い画面は終了しました。もう一度お試しください。";
+    if (e.reason === "age_required") return "くじを引く前に、生年月を登録してください。";
+    if (e.reason === "minor_limit") return "今月のくじの上限を超えるため、購入できません（18 歳未満の方の上限）。回数を減らすか、来月までお待ちください。";
+    if (e.reason === "age_locked") return "生年月はすでに登録されています。誤りがあるときはお問い合わせ窓口にご連絡ください。";
+    if (e.reason === "not_for_sale" || /not_for_sale/.test(e.message)) return "現在この商品は販売していません。";
+  }
+  return errorMessage(e);
 }

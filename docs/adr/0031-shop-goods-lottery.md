@@ -77,13 +77,24 @@
 - ストアで確保なしに届いた購入（別端末・復元）はすでに支払い済みなので断らない。ストアの保護者の機能（購入の承認・ファミリー リンク）を規約で案内する。
 - `GET/PUT /v1/shop/buyer`：生年月と今月の残り。Web・アプリのくじの購入欄で、登録の画面と「今月あと〇円」を出す。
 
+### 11. カート（B41、2026-12-17）
+- グッズ（物品）だけ。くじは 1 回ずつ（抽選・未成年の上限・アプリ内課金があるため）。1 回に 10 種類まで、数量は商品ごとの上限まで。カートの中身は端末に保存（Web は localStorage、アプリは AsyncStorage）し、サーバーには支払うときに送る。
+- 注文は商品ごとの `shop_orders` のまま（在庫・発送・返金・お届け先の処理を変えない）。まとめての支払いは `shop_carts`（Stripe のみ、1 つの Checkout Session・1 つの決済）に記録し、各注文に `cart_id` を入れる。カートの注文には単独の取引 ID・セッション ID を入れない（DB の制約）。
+- 送料は 1 回だけ：カートの商品のうち最も高い送料を、その送料の最初の行の注文が持つ。どの注文も「単価 × 数量 ＋ 送料」が金額なので、返金・集計は今のまま。規約・特商法の表記に「最も高い送料を 1 回だけ」と書いた。
+- 在庫の確保は `create_shop_cart`：商品の ID の順にロックし、1 つでも売り切れなら全部やめる。未払いの確保の上限（3 件）はカートを 1 件と数える（`shop_open_checkouts`）。
+- 支払いを記録するのは今までどおり `apply_verified_shop_payment()` だけ（引数 `p_cart_id` を追加）。カートの合計とサーバーの金額を照らし、各行を支払い済みにする。行ごとの確定は内部の手順 `shop_settle_verified_order`（`apply_verified_shop_payment` からだけ呼ぶ。service_role 以外は実行できない）。単独の注文の経路でカートの注文を支払い済みにはできない（`order_mismatch`）。
+- 返金（`apply_shop_refund`）は取引 ID でカートを見つけ、全額なら全行を返金、一部返金なら全行を「一部返金・要確認」にする（どの商品の分かは運営者が決める）。行ごとの処理は内部の手順 `shop_refund_order`。返金済みの行は戻さない。
+- 発送：原則 1 つの荷物。管理画面の「カートをまとめて発送済みにする」（`POST /v1/admin/shop/carts/:id/ship`）で、未発送の行を同じ配送事業者・追跡番号で発送済みにする。発送のお知らせは行ごとに作られ、利用者ごとに 1 通にまとまる（§7）。
+- `/shop/cart`・`/shop/orders`・`/shop/prizes` は画面なので、商品の slug に使えない（`SHOP_RESERVED_SLUGS`）。
+
 ## 確認できていないこと（verification.md）
 - C40：Stripe（テストモード）での住所・電話番号の受け取り、31 分の期限切れ、送料、Webhook の順番。
 - C41：アプリ内課金の消耗型のくじ（sandbox）：購入 → 確保した注文の支払い、キャンセル、保留中の支払い、返金、RevenueCat の webhook と REST の照合。
 - C43：くじの賞のオフライン保存を実機で（C37 と同じ項目をくじの特典の画面で）。
 - C45：発送のお知らせを実機で（C29 と同じ設定のビルド）。
+- C46：カートの Stripe の決済画面（複数の商品・送料 1 回）と、アプリからブラウザで払う流れ。
 - C42：ストア審査。アプリでくじを売ること（4.3・5.3 のギャンブル・くじの扱い、確率の表示）と、アプリから物品の決済をブラウザで開くこと。審査メモに「ハズレなし・確率表示・物品は外部決済」と書く。指摘があれば `FEATURE_SHOP_LOTTERY_IN_APP` を OFF のままにする。
 
 ## 影響
 - 作品の付与・返金の仕組みはそのまま。`billing_events` に `shop_order_id` を追加。
-- 新しいテストは `packages/server/test/shop.test.ts`（32 件：重複・順不同・返金・復活しない・同時購入・売り切れ・確保切れ・役割・壁紙の賞の購入コード・賞のオフラインのライセンス）、`packages/domain/test/legal.test.ts`（ショップの条項）、`packages/domain/test/offline-prize.test.ts`（K1 のライセンス）、`jobs/transcode/test/worker.test.ts`（壁紙の賞のコピー）。
+- 新しいテストは `packages/server/test/shop.test.ts`（32 件：重複・順不同・返金・復活しない・同時購入・売り切れ・確保切れ・役割・壁紙の賞の購入コード・賞のオフラインのライセンス）、`packages/domain/test/legal.test.ts`（ショップの条項）、`packages/domain/test/offline-prize.test.ts`（K1 のライセンス）、`jobs/transcode/test/worker.test.ts`（壁紙の賞のコピー）。カート（§11）は `shop.test.ts` の「shop: cart (B41)」と `packages/domain/test/shop-cart.test.ts`。

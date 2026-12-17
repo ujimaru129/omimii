@@ -3,7 +3,7 @@ import { evaluatePrizeLicense, publicKeyFromSecret, SHOP_MINOR_MONTHLY_LIMITS, v
 import { describe, expect, it } from "vitest";
 import {
   adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, putNotificationSettings,
-  registerPushDevice, revenueCatWebhook, runNotifications, shopBuyer, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve,
+  registerPushDevice, revenueCatWebhook, runNotifications, shopBuyer, shopCartCheckout, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve,
   stripeWebhook, syncRevenueCat, type PushMessage, type PushSender,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
@@ -1074,5 +1074,187 @@ describe("shop: shipped notices (ADR-0031 §7)", () => {
     expect(await notices(b.orderId)).toHaveLength(1);
     await db.query("insert into account_deletions(user_id) values ($1)", [b.u]);
     expect(await notices(b.orderId)).toEqual([]);
+  });
+});
+
+describe("shop: cart (B41)", () => {
+  async function cart(ctx: ReturnType<typeof makeDeps>, user: string, lines: { itemId: string; quantity: number }[], key = `cart-${randomUUID()}`) {
+    const res = await shopCartCheckout(ctx.deps)(post("/v1/shop/cart/checkout", { lines, idempotencyKey: key }, await bearer(user)));
+    return { status: res.status, body: await res.json() };
+  }
+  async function payCart(ctx: ReturnType<typeof makeDeps>, user: string, cartId: string, opts: { amount?: number; eventId?: string } = {}) {
+    const s = [...ctx.stripe.sessions.values()].find((x) => x.shopCartId === cartId)!;
+    const pi = s.paymentIntentId ?? `pi_${randomUUID()}`;
+    const amount = opts.amount ?? Number((await db.query("select amount_minor from shop_carts where id = $1", [cartId])).rows[0].amount_minor);
+    ctx.stripe.sessions.set(s.id, { ...s, paymentStatus: "paid", status: "complete", userId: user, amountTotal: amount, paymentIntentId: pi, shipping: SHIP });
+    const ev = { id: opts.eventId ?? `evt_${randomUUID()}`, type: "checkout.session.completed", livemode: false, created: 1, data: { object: { id: s.id, payment_status: "paid", metadata: { shop_cart_id: cartId } } } };
+    await stripeWebhook(ctx.deps)(post("/x", ev, { "stripe-signature": "valid" }));
+    await drainBillingInbox(ctx.deps);
+    return { pi, sessionId: s.id };
+  }
+  const cartRow = async (id: string) => (await db.query("select * from shop_carts where id = $1", [id])).rows[0];
+  const lines = async (cartId: string) => (await db.query("select * from shop_orders where cart_id = $1 order by created_at, id", [cartId])).rows;
+
+  it("one session, one shipping fee (the highest), every line paid together; a duplicate webhook changes nothing", async () => {
+    const ctx = ctxOn();
+    const a = await goods(5, 2000, 800);
+    const b = await goods(5, 3000, 1200);
+    const u = await newUser();
+    const r = await cart(ctx, u, [{ itemId: a, quantity: 2 }, { itemId: b, quantity: 1 }]);
+    expect(r.status).toBe(200);
+    expect(r.body.orderIds).toHaveLength(2);
+    expect(ctx.stripe.cartCreated.at(-1)).toMatchObject({
+      shopCartId: r.body.cartId, shippingJpy: 1200,
+      lines: [{ title: "テスト用アクリルスタンド", unitAmountJpy: 2000, quantity: 2 }, { title: "テスト用アクリルスタンド", unitAmountJpy: 3000, quantity: 1 }],
+    });
+    expect(Number((await cartRow(r.body.cartId)).amount_minor)).toBe(2000 * 2 + 3000 + 1200);
+    const [la, lb] = await lines(r.body.cartId);
+    expect(la).toMatchObject({ item_id: a, shipping_jpy: 0, amount_minor: "4000", state: "pending", stock_state: "reserved" });
+    expect(lb).toMatchObject({ item_id: b, shipping_jpy: 1200, amount_minor: "4200", state: "pending", stock_state: "reserved" });
+    expect(await stockLeft(a)).toBe(3);
+    expect(await stockLeft(b)).toBe(4);
+
+    const { pi } = await payCart(ctx, u, r.body.cartId, { eventId: "evt_cart_dup_" + r.body.cartId });
+    for (const o of await lines(r.body.cartId)) {
+      expect(o).toMatchObject({ state: "paid", stock_state: "committed", fulfilment: "to_ship", shipping: SHIP, external_tx_id: null });
+    }
+    expect((await cartRow(r.body.cartId)).external_tx_id).toBe(pi);
+    // The same event again, and a different delivery of the same payment.
+    await payCart(ctx, u, r.body.cartId, { eventId: "evt_cart_dup_" + r.body.cartId });
+    await payCart(ctx, u, r.body.cartId);
+    expect(await stockLeft(a)).toBe(3);
+    expect((await lines(r.body.cartId)).every((o) => o.state === "paid")).toBe(true);
+
+    // The buyer's order shows what was paid together.
+    const view = await (await getShopOrder(ctx.deps)(new Request(`https://api.test/v1/shop/orders/${la.id}`, { headers: await bearer(u) }), la.id)).json();
+    expect(view.cart).toEqual({
+      cartId: r.body.cartId, amount: 8200, shippingJpy: 1200,
+      orders: [{ orderId: la.id, itemId: a, title: "テスト用アクリルスタンド", quantity: 2 }, { orderId: lb.id, itemId: b, title: "テスト用アクリルスタンド", quantity: 1 }],
+    });
+    // A line is never paid on its own.
+    await expect(db.query("select * from apply_verified_shop_payment('stripe','sandbox',$1,$2,4000,'jpy',now(),$3)", [u, `pi_${randomUUID()}`, la.id]))
+      .rejects.toThrow(/belongs to a cart/);
+  });
+
+  it("validates lines; the same key returns the same cart; a sold-out line holds nothing", async () => {
+    const ctx = ctxOn();
+    const a = await goods(5);
+    const b = await goods(1);
+    const u = await newUser();
+    expect((await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: a, quantity: 2 }])).status).toBe(400);
+    expect((await cart(ctx, u, Array.from({ length: 11 }, () => ({ itemId: randomUUID(), quantity: 1 })))).status).toBe(400);
+    expect((await cart(ctx, u, [])).status).toBe(400);
+    expect((await cart(ctx, u, [{ itemId: a, quantity: 6 }])).status).toBe(400); // over max_per_order (5)
+    const kuji = await lottery([{ rank: "A", qty: 3 }]);
+    expect((await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: kuji, quantity: 1 }])).body.error.reason).toBe("not_for_sale");
+    expect((await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: randomUUID(), quantity: 1 }])).body.error.reason).toBe("not_for_sale");
+    const sold = await cart(ctx, u, [{ itemId: a, quantity: 2 }, { itemId: b, quantity: 2 }]);
+    expect(sold.status).toBe(409);
+    expect(sold.body.error.reason).toBe("sold_out");
+    expect(await stockLeft(a)).toBe(5);
+    expect(await stockLeft(b)).toBe(1);
+
+    const key = `cart-${randomUUID()}`;
+    const first = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }], key);
+    const again = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }], key);
+    expect(again.body).toEqual(first.body);
+    expect(await stockLeft(a)).toBe(4);
+    expect(ctx.stripe.cartCreated.filter((c) => c.shopCartId === first.body.cartId)).toHaveLength(1);
+    expect((await cart(ctx, u, [{ itemId: a, quantity: 2 }, { itemId: b, quantity: 1 }], key)).status).toBe(409);
+    // Off with the goods flag.
+    expect((await cart(ctxOn({ shopGoodsEnabled: false }), u, [{ itemId: a, quantity: 1 }])).status).toBe(404);
+  });
+
+  it("a cart counts as one open checkout; an expired or failed session gives every line back", async () => {
+    const ctx = ctxOn();
+    const items = await Promise.all([goods(9), goods(9), goods(9), goods(9)]);
+    const u = await newUser();
+    const big = await cart(ctx, u, items.map((itemId) => ({ itemId, quantity: 1 })));
+    expect(big.status).toBe(200);
+    expect((await checkout(ctx, u, items[0]!)).status).toBe(200);
+    expect((await checkout(ctx, u, items[1]!)).status).toBe(200);
+    expect((await cart(ctx, u, [{ itemId: items[2]!, quantity: 1 }])).body.error.reason).toBe("too_many_open_orders");
+
+    await stripeEvent(ctx, "checkout.session.expired", { id: "cs_x", metadata: { shop_cart_id: big.body.cartId } });
+    expect((await lines(big.body.cartId)).every((o) => o.state === "canceled" && o.stock_state === "released")).toBe(true);
+    expect(await stockLeft(items[3]!)).toBe(9);
+
+    ctx.stripe.failNextShop = true;
+    const down = await cart(ctx, u, [{ itemId: items[3]!, quantity: 2 }]);
+    expect(down.status).toBe(503);
+    expect(await stockLeft(items[3]!)).toBe(9);
+  });
+
+  it("refunds: full closes every line (stock back, never paid again); partial flags them; a refund before the payment waits", async () => {
+    const ctx = ctxOn();
+    const a = await goods(5);
+    const b = await goods(5);
+    const u = await newUser();
+    const r = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }]);
+    // The refund event comes first (out of order): retried until the payment is known.
+    const pi = `pi_${randomUUID()}`;
+    const s = [...ctx.stripe.sessions.values()].find((x) => x.shopCartId === r.body.cartId)!;
+    ctx.stripe.sessions.set(s.id, { ...s, paymentIntentId: pi });
+    const refundId = `evt_cart_early_${randomUUID()}`;
+    await stripeEvent(ctx, "charge.refunded", { id: "ch_c", payment_intent: pi, refunded: true, amount: 4800, amount_refunded: 4800 }, refundId);
+    expect((await db.query("select status from billing_events where event_id = $1", [refundId])).rows[0].status).toBe("retry");
+    expect((await lines(r.body.cartId)).every((o) => o.state === "pending")).toBe(true);
+    await payCart(ctx, u, r.body.cartId);
+    await db.query("update billing_events set next_attempt_at = now() where event_id = $1", [refundId]);
+    await drainBillingInbox(ctx.deps);
+    for (const o of await lines(r.body.cartId)) expect(o).toMatchObject({ state: "refunded", fulfilment: "canceled", stock_state: "returned" });
+    expect(await stockLeft(a)).toBe(5);
+    // A late duplicate of the payment never brings it back.
+    await payCart(ctx, u, r.body.cartId);
+    expect((await lines(r.body.cartId)).every((o) => o.state === "refunded")).toBe(true);
+    expect((await db.query("select outcome from apply_shop_refund('stripe','sandbox',$1,'full','again')", [pi])).rows.map((x) => x.outcome))
+      .toEqual(["already_terminal", "already_terminal"]);
+
+    const r2 = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }]);
+    const p2 = await payCart(ctx, u, r2.body.cartId);
+    await stripeEvent(ctx, "charge.refunded", { id: "ch_p", payment_intent: p2.pi, refunded: false, amount: 4800, amount_refunded: 2000 });
+    for (const o of await lines(r2.body.cartId)) expect(o).toMatchObject({ state: "partially_refunded", needs_review: true, fulfilment: "to_ship" });
+    expect((await cartRow(r2.body.cartId)).needs_review).toBe(true);
+  });
+
+  it("an amount that does not match pays nothing; another user's session is rejected", async () => {
+    const ctx = ctxOn();
+    const a = await goods(5);
+    const b = await goods(5);
+    const u = await newUser();
+    const r = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }]);
+    await payCart(ctx, u, r.body.cartId, { amount: 100 });
+    for (const o of await lines(r.body.cartId)) expect(o).toMatchObject({ state: "pending", needs_review: true, review_note: "amount mismatch" });
+    const r2 = await cart(ctx, u, [{ itemId: a, quantity: 1 }]);
+    await payCart(ctx, await newUser(), r2.body.cartId);
+    expect((await lines(r2.body.cartId))[0].state).toBe("pending");
+  });
+
+  it("housekeeping pays a cart whose webhook was missed; staff ship a cart as one parcel", async () => {
+    const ctx = ctxOn();
+    const a = await goods(5);
+    const b = await goods(5);
+    const u = await newUser();
+    const r = await cart(ctx, u, [{ itemId: a, quantity: 1 }, { itemId: b, quantity: 1 }]);
+    const s = [...ctx.stripe.sessions.values()].find((x) => x.shopCartId === r.body.cartId)!;
+    ctx.stripe.sessions.set(s.id, { ...s, paymentStatus: "paid", status: "complete", userId: u, amountTotal: 4800, paymentIntentId: `pi_${randomUUID()}`, shipping: SHIP });
+    await db.query("update shop_carts set updated_at = now() - interval '11 minutes' where id = $1", [r.body.cartId]);
+    const hk = await shopHousekeeping(ctx.deps, "sandbox");
+    expect(hk.paid).toBeGreaterThanOrEqual(1);
+    expect((await lines(r.body.cartId)).every((o) => o.state === "paid" && o.fulfilment === "to_ship")).toBe(true);
+
+    const api = adminApi({ db, verifyJwt: ctx.deps.verifyJwt, environment: "sandbox", publicBaseUrl: "https://public.test", store: createFileStore({ root: "/tmp", baseUrl: "https://s.test", secret: "s" }), shopEnabled: true });
+    const call = async (user: string, path: string, body: unknown) => {
+      const res = await api(new Request(`https://api.test/v1/admin/${path}`, {
+        method: "POST", headers: { authorization: `Bearer ${await tokenFor(user, { aal: "aal2" })}`, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), path.split("/"));
+      return { status: res.status, body: await res.json() };
+    };
+    expect((await call(EDITOR, `shop/carts/${r.body.cartId}/ship`, { carrier: "yamato", trackingNumber: "123456789012" })).status).toBe(403);
+    const shipped = await call(SUPPORT, `shop/carts/${r.body.cartId}/ship`, { carrier: "yamato", trackingNumber: "123456789012" });
+    expect(shipped).toMatchObject({ status: 200, body: { shipped: 2 } });
+    for (const o of await lines(r.body.cartId)) expect(o).toMatchObject({ fulfilment: "shipped", carrier: "yamato", tracking_number: "123456789012" });
+    expect((await call(SUPPORT, `shop/carts/${r.body.cartId}/ship`, {})).status).toBe(409);
+    expect((await call(SUPPORT, `shop/carts/${randomUUID()}/ship`, {})).status).toBe(404);
   });
 });

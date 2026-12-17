@@ -8,23 +8,10 @@ import { useAuth } from "../../src/auth";
 import { purchaseConsumable, storeAvailable, storePriceFor } from "../../src/billing";
 import { Banner, SwitchRow } from "../../src/components";
 import { errorMessage, useAsync } from "../../src/hooks";
-import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, ShopPhoto, yen } from "../../src/shop";
+import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, shopError, ShopPhoto, yen } from "../../src/shop";
+import { addToCart } from "../../src/cart";
 import { FONT_JP, theme } from "../../src/theme";
 import { Body, Button, EnLabel, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
-
-/** Japanese text for the shop's refusals (the server decides; this only explains). */
-function shopError(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.reason === "sold_out" || /sold_out/.test(e.message)) return "残りが足りません。数を減らすか、ほかの商品をご覧ください。";
-    if (e.reason === "too_many_open_orders" || /too_many_open_orders/.test(e.message)) return "お支払い待ちのご注文が 3 件あります。お支払いを済ませるか、45 分ほど待ってからお試しください。";
-    if (e.reason === "checkout_closed") return "このお支払い画面は終了しました。もう一度お試しください。";
-    if (e.reason === "age_required") return "くじを引く前に、生年月を登録してください。";
-    if (e.reason === "minor_limit") return "今月のくじの上限を超えるため、購入できません（18 歳未満の方の上限）。回数を減らすか、来月までお待ちください。";
-    if (e.reason === "age_locked") return "生年月はすでに登録されています。誤りがあるときはお問い合わせ窓口にご連絡ください。";
-    if (e.reason === "not_for_sale" || /not_for_sale/.test(e.message)) return "現在この商品は販売していません。";
-  }
-  return errorMessage(e);
-}
 
 /**
  * Shop item (ADR-0031). Goods and goods-prize lotteries: the checkout opens in the browser (physical
@@ -126,8 +113,13 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const keys = useRef(new Map<number, string>());
   const total = item.priceJpy * qty + item.shippingJpy;
+  const toCart = async () => {
+    const r = await addToCart(item.id, qty, max);
+    setAdded(r === "full" ? "カートがいっぱいです（10 種類まで）。" : r === "capped" ? `カートに入れました（1 回のご注文で ${item.maxPerOrder} 個までのため、数を調整しました）。` : "カートに入れました。");
+  };
   const go = async () => {
     setBusy(true);
     setErr(null);
@@ -155,6 +147,17 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
       <Text style={s.body}>{`合計 ${yen(total)}（税込・送料込み）`}</Text>
       {err ? <Banner tone="warn">{err}</Banner> : null}
       <PrimaryCta label="お支払いへ進む" en="CHECKOUT" sub="ブラウザで開きます（クレジットカードなど）" busy={busy} disabled={!agreed} onPress={() => void go()} />
+      {item.kind === "goods" ? (
+        <>
+          <Button label="カートに入れる" kind="secondary" disabled={busy} onPress={() => void toCart()} accessibilityHint="ほかのグッズと送料 1 回でまとめて購入できます" />
+          {added ? (
+            <View style={{ gap: theme.space(0.5) }} accessibilityLiveRegion="polite">
+              <Banner tone="info">{added}</Banner>
+              <Button label="カートを見る" kind="secondary" onPress={() => router.push("/shop/cart")} />
+            </View>
+          ) : null}
+        </>
+      ) : null}
       <Sub>お支払い画面で、お届け先の住所・お名前・電話番号を入力します。お支払いを確認できたら、この画面に戻ると結果が表示されます。お支払い画面は 30 分で終了します。</Sub>
     </View>
   );

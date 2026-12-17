@@ -1,6 +1,6 @@
 import {
   BonusLicenseRequest, type BonusLicenseResponse, type BonusItem, DeclareBirthMonthRequest, formatShipTo, type ShopBuyerStatus, type LotteryPrizeView, SHOP_CHECKOUT_EXPIRES_MINUTES, SHOP_RESERVATION_MINUTES,
-  ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
+  ShopCartCheckoutRequest, type ShopCartCheckoutResponse, ShopCheckoutRequest, type ShopItemView, type ShopOrderStatus, type ShopOrderView, type ShopPrizeListResponse,
   ShopReserveRequest, type ShopReserveResponse, ShopShipping, shopReturnSummary, shopTracking, signMediaTicket, signPrizeLicense,
 } from "@mimii/domain";
 import { z } from "zod";
@@ -207,6 +207,61 @@ export function shopCheckout(deps: ApiDeps): Handler {
   }, deps.log);
 }
 
+type CreatedCart = {
+  cart_id: string; reused: boolean; cart_amount_minor: string; cart_shipping_jpy: number; reserved_until: Date | null;
+  order_id: string; item_id: string; title: string; unit_price_jpy: number; quantity: number; shipping_jpy: number; state: string;
+};
+
+/**
+ * POST /v1/shop/cart/checkout — several goods in one Stripe Checkout with one shipping fee (B41).
+ * Goods only (lotteries are bought one at a time). The client sends item ids and quantities; the
+ * prices, the shipping fee (the highest among the items) and the stock are the database's.
+ */
+export function shopCartCheckout(deps: ApiDeps): Handler {
+  return handle(async (req) => {
+    if (deps.shopGoodsEnabled !== true) throw featureOff();
+    const user = await requireUser(req, deps.verifyJwt);
+    const body = await readJson(req, ShopCartCheckoutRequest);
+    await rateLimit(deps.db, "checkout", user.id);
+    const rows = (await deps.db.query<CreatedCart>(
+      "select * from public.create_shop_cart($1, $2::jsonb, $3, $4, make_interval(mins => $5))",
+      [user.id, JSON.stringify(body.lines), body.idempotencyKey, deps.environment, SHOP_RESERVATION_MINUTES],
+    )).rows;
+    const first = rows[0];
+    if (!first) throw new AppError("internal", "cart not created");
+    if (first.reused && (rows.some((r) => !["created", "pending"].includes(r.state)) || !first.reserved_until)) {
+      throw new AppError("conflict", "checkout_closed: start a new checkout", undefined, "checkout_closed");
+    }
+    const reservedUntil = new Date(first.reserved_until ?? Date.now());
+    let session: { id: string; url: string };
+    try {
+      session = await deps.stripe.createShopCartCheckoutSession({
+        shopCartId: first.cart_id,
+        userId: user.id,
+        lines: rows.map((r) => ({ title: r.title, unitAmountJpy: r.unit_price_jpy, quantity: r.quantity })),
+        shippingJpy: first.cart_shipping_jpy,
+        submitNote: shopReturnSummary("goods", true),
+        successUrl: `${deps.webBaseUrl}/shop/orders/${first.order_id}`,
+        cancelUrl: `${deps.webBaseUrl}/shop/cart`,
+        idempotencyKey: body.idempotencyKey,
+        expiresAt: new Date(reservedUntil.getTime() - (SHOP_RESERVATION_MINUTES - SHOP_CHECKOUT_EXPIRES_MINUTES) * 60_000),
+      });
+    } catch (e) {
+      await deps.db.query("select public.close_unpaid_shop_cart($1, 'failed')", [first.cart_id]);
+      deps.log?.("shop cart checkout: stripe session failed", { shopCartId: first.cart_id, error: (e as Error).message });
+      throw new AppError("unavailable", "checkout is not available right now");
+    }
+    // One statement: the cart has its session before its lines leave 'created' (housekeeping relies on it).
+    await deps.db.query(
+      `with c as (update public.shop_carts set provider_session_id = coalesce(provider_session_id, $2), updated_at = now() where id = $1 returning id)
+       update public.shop_orders set state = case when state = 'created' then 'pending' else state end, updated_at = now()
+        where cart_id = (select id from c)`,
+      [first.cart_id, session.id],
+    );
+    return json({ url: session.url, cartId: first.cart_id, orderIds: rows.map((r) => r.order_id) } satisfies ShopCartCheckoutResponse);
+  }, deps.log);
+}
+
 /**
  * POST /v1/shop/reserve — the app holds draws of a digital lottery before buying its consumable.
  * The verified store purchase (webhook or billing sync) pays the oldest open reservation.
@@ -240,16 +295,20 @@ type OrderRow = {
   fulfilment: ShopOrderView["fulfilment"]; shipped_at: Date | null; carrier: string | null; tracking_number: string | null; shipping: unknown; created_at: Date; paid_at: Date | null;
   needs_review: boolean; stock_state: string; provider_session_id: string | null; item_id: string; slug: string; title: string;
   kind: "goods" | "lottery"; lottery_mode: "physical" | "digital" | null; image_url: string | null; ships_note: string;
-  draws: ShopOrderView["draws"];
+  draws: ShopOrderView["draws"]; cart: ShopOrderView["cart"];
 };
 const ORDER_SELECT = `select o.id, o.state, o.quantity, o.amount_minor, o.shipping_jpy, o.provider, o.fulfilment, o.shipped_at, o.carrier, o.tracking_number, o.shipping,
-       o.created_at, o.paid_at, o.needs_review, o.stock_state, o.provider_session_id,
+       o.created_at, o.paid_at, o.needs_review, o.stock_state, coalesce(o.provider_session_id, sc.provider_session_id) as provider_session_id,
        i.id as item_id, i.slug, i.title, i.kind, i.lottery_mode, case when i.image_approved then i.image_url end as image_url, i.ships_note,
        coalesce((select json_agg(json_build_object('seq', d.seq, 'prizeId', lp.id, 'rankLabel', lp.rank_label, 'title', lp.title,
                    'imageUrl', case when lp.image_approved then lp.image_url end, 'digital', lp.bonus_id is not null,
                    'revoked', d.revoked_at is not null) order by d.seq)
-                  from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws
+                  from public.lottery_draws d join public.lottery_prizes lp on lp.id = d.prize_id where d.order_id = o.id), '[]') as draws,
+       case when sc.id is null then null else json_build_object('cartId', sc.id, 'amount', sc.amount_minor, 'shippingJpy', sc.shipping_jpy,
+         'orders', (select json_agg(json_build_object('orderId', co.id, 'itemId', co.item_id, 'title', ci.title, 'quantity', co.quantity) order by co.created_at, co.id)
+                      from public.shop_orders co join public.shop_items ci on ci.id = co.item_id where co.cart_id = sc.id)) end as cart
   from public.shop_orders o join public.shop_items i on i.id = o.item_id
+  left join public.shop_carts sc on sc.id = o.cart_id
  where o.user_id = $1 and o.environment = $2`;
 
 function orderStatus(o: Pick<OrderRow, "state" | "needs_review" | "stock_state">): ShopOrderStatus {
@@ -275,6 +334,7 @@ function orderView(o: OrderRow): ShopOrderView {
     tracking: o.fulfilment === "shipped" ? shopTracking(o.carrier, o.tracking_number) : null,
     shipTo: ship.success ? formatShipTo(ship.data) : null,
     draws: o.draws,
+    cart: o.cart ? { ...o.cart, amount: Number(o.cart.amount) } : null,
     createdAt: new Date(o.created_at).toISOString(),
     paidAt: iso(o.paid_at),
   };

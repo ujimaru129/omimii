@@ -1,4 +1,4 @@
-import type { BonusItem, BonusLicenseResponse, ShopBuyerStatus, LotteryPrizeView, ShopDrawView, ShopItemView, ShopOrderView, ShopPrizeListResponse, ShopReserveResponse } from "@mimii/domain";
+import { type BonusItem, type BonusLicenseResponse, type ShopBuyerStatus, type LotteryPrizeView, type ShopCartCheckoutResponse, shopCartShipping, type ShopDrawView, type ShopItemView, type ShopOrderView, type ShopPrizeListResponse, type ShopReserveResponse } from "@mimii/domain";
 import { Asset } from "expo-asset";
 import { ApiError } from "../api-error";
 import bokeh from "./art/bokeh.jpg";
@@ -110,7 +110,7 @@ function pay(i: ItemState, quantity: number, provider: ShopOrderView["provider"]
   const v: ShopOrderView = {
     orderId, status: "paid", item: { id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, imageUrl: i.imageUrl },
     quantity, amount: i.priceJpy * quantity + i.shippingJpy, shippingJpy: i.shippingJpy, provider, fulfilment: physical ? "to_ship" : "none",
-    shipsNote: i.shipsNote, shippedAt: null, tracking: null, shipTo: physical ? { name: "テスト 花子", postalCode: "100-0001", address: "東京都千代田区（テスト住所）" } : null,
+    shipsNote: i.shipsNote, shippedAt: null, tracking: null, cart: null, shipTo: physical ? { name: "テスト 花子", postalCode: "100-0001", address: "東京都千代田区（テスト住所）" } : null,
     draws, createdAt: new Date().toISOString(), paidAt: new Date().toISOString(),
   };
   orders.set(orderId, { view: v, prizeIds: draws.map((d) => d.prizeId) });
@@ -154,6 +154,31 @@ export const previewShopApi = {
     const o = pay(i, quantity, "stripe");
     return { url: "", orderId: o.orderId };
   },
+  /** Preview cart (B41): every line paid at once, shipping once (the highest). */
+  async shopCartCheckout(lines: { itemId: string; quantity: number }[], _key: string): Promise<ShopCartCheckoutResponse> {
+    await wait(500);
+    session();
+    const picked = lines.map((l) => ({ l, i: find(l.itemId) }));
+    for (const { l, i } of picked) {
+      if (i.kind !== "goods" || i.status !== "on_sale") throw new ApiError(409, "conflict", "not_for_sale", undefined, "not_for_sale");
+      if (i.stockLeft < l.quantity) throw new ApiError(409, "conflict", "sold_out", undefined, "sold_out");
+    }
+    const shipping = shopCartShipping(picked.map((x) => x.i));
+    const carrierAt = picked.findIndex((x) => x.i.shippingJpy === shipping);
+    const cartId = `preview-cart-${Date.now()}`;
+    const views = picked.map(({ l, i }, n) => {
+      const v = pay(i, l.quantity, "stripe", `preview-${Date.now()}-${n}`);
+      v.shippingJpy = n === carrierAt ? shipping : 0;
+      v.amount = i.priceJpy * l.quantity + v.shippingJpy;
+      return v;
+    });
+    const cart = {
+      cartId, amount: views.reduce((t, v) => t + v.amount, 0), shippingJpy: shipping,
+      orders: views.map((v) => ({ orderId: v.orderId, itemId: v.item.id, title: v.item.title, quantity: v.quantity })),
+    };
+    for (const v of views) v.cart = cart;
+    return { url: "", cartId, orderIds: views.map((v) => v.orderId) };
+  },
   async shopReserve(itemId: string, _platform: "ios" | "android", sku: string, _key: string): Promise<ShopReserveResponse> {
     await wait(300);
     session();
@@ -165,7 +190,7 @@ export const previewShopApi = {
     reservations.set(orderId, { itemId, draws: s.draws });
     const v: ShopOrderView = {
       orderId, status: "pending", item: { id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, imageUrl: i.imageUrl },
-      quantity: s.draws, amount: i.priceJpy * s.draws, shippingJpy: 0, provider: "apple", fulfilment: "none", shipsNote: "", shippedAt: null, tracking: null, shipTo: null,
+      quantity: s.draws, amount: i.priceJpy * s.draws, shippingJpy: 0, provider: "apple", fulfilment: "none", shipsNote: "", shippedAt: null, tracking: null, cart: null, shipTo: null,
       draws: [], createdAt: new Date().toISOString(), paidAt: null,
     };
     orders.set(orderId, { view: v, prizeIds: [] });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../../src/api";
+import { removeFromCart } from "../../../src/cart";
 import { Banner } from "../../../src/components";
 import { errorMessage } from "../../../src/hooks";
 import { FULFILMENT, ORDER_STATUS, ShopPhoto, yen } from "../../../src/shop";
@@ -45,6 +46,10 @@ export default function ShopOrderScreen() {
   }, [id]);
   // Coming back from the browser checkout: ask again.
   useFocusEffect(useCallback(() => { since.current = Date.now(); void load(); }, [load]));
+  // Bought from the cart and paid: those items leave the cart on this device.
+  useEffect(() => {
+    if (order?.cart && order.status === "paid") void removeFromCart(order.cart.orders.map((o) => o.itemId));
+  }, [order]);
   useEffect(() => {
     if (order?.status !== "pending" || Date.now() - since.current > POLL_FOR_MS) return;
     const t = setTimeout(() => void load(), POLL_MS);
@@ -100,6 +105,18 @@ export default function ShopOrderScreen() {
             ))
           )}
           {revealed && digital ? <Button label="くじの特典を見る" onPress={() => router.push("/shop/prizes")} /> : null}
+        </View>
+      ) : null}
+
+      {order.cart ? (
+        <View style={{ gap: 6 }}>
+          <Text style={s.h2} accessibilityRole="header">まとめてお支払いしたご注文</Text>
+          {order.cart.orders.map((o) => (
+            o.orderId === order.orderId
+              ? <Body key={o.orderId}>{`${o.title} × ${o.quantity}（このご注文）`}</Body>
+              : <Button key={o.orderId} label={`${o.title} × ${o.quantity}`} kind="secondary" onPress={() => router.push(`/shop/order/${o.orderId}`)} />
+          ))}
+          <Sub>{`合計 ${yen(order.cart.amount)}（送料 ${yen(order.cart.shippingJpy)} を含みます。送料はまとめて 1 回）。原則として 1 つの荷物でお届けします。`}</Sub>
         </View>
       ) : null}
 
