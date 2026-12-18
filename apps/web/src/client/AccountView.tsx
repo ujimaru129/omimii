@@ -99,7 +99,7 @@ export function AccountView({ shop = false, gifts = false, email: emailNotices =
       >
         ログアウト
       </button>
-      <p className="sub">退会はアプリのマイページから行えます（本人確認のためメールのコードを再入力します）。購入の記録は会計上の法定保存のため、個人を特定できない形で保存されます。</p>
+      <p className="sub"><a href="/account/delete" style={{ textDecoration: "underline" }}>アカウントの削除（退会）</a>：本人確認のためメールのコードを入力します。アプリのマイページからもできます。</p>
       <p className="sub"><a href="/legal/contact" style={{ textDecoration: "underline" }}>お問い合わせ</a></p>
     </div>
   );

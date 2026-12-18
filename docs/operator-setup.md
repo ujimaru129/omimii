@@ -27,6 +27,8 @@
 - [ ] Google Play Console：アプリ作成、**一回限りの購入（非消費）** を 2 件、ライセンステスター登録、内部テストトラック
 - [ ] 価格点確認：480 円・1,650 円が両ストアに存在するか（open-questions B3）
 - [ ] SKU 命名：`<SKU_PREFIX>.<product_slug>`（例 `jp.example.audio.short_1_1`）。ブランド名は入れない
+- [ ] **アプリのビルド（EAS）**：`apps/mobile/eas.json` の 3 種（development・preview・production）。ビルド時の環境変数（どれも秘密ではない）：`APP_VARIANT`（eas.json が入れる。アプリ名が production は `BRAND_NAME`、preview は「… β」、development は「… dev」）、`APP_BUNDLE_ID`（iOS の Bundle ID と Android のパッケージ名）、`APP_SCHEME`（リンクで開く名前）、`APP_VERSION`（ストアに出す版。ビルド番号は EAS が自動で上げる）、`EAS_PROJECT_ID`。アイコン・起動画面は `apps/mobile/assets/app/`（墨のアイコン B-1）
+- [ ] **ストアの掲載**：文・年齢区分・プライバシーの申告・審査メモの下書きは `docs/store/submission.md`。Google Play のアカウント削除 URL は `https://<本番のドメイン>/account/delete`。審査のログイン方法は B47（未決定）
 
 ## 3. RevenueCat
 - [ ] プロジェクト作成、iOS / Android アプリ追加、ストア接続（App Store Connect API キー、Play サービスアカウント）

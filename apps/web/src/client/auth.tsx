@@ -28,10 +28,10 @@ function auth(): InstanceType<typeof AuthClient> | null {
 
 export type AuthResult = { ok: true } | { ok: false; reason: "rate_limited" | "invalid_code" | "failed" | "not_configured" };
 
-export async function sendCode(email: string): Promise<AuthResult> {
+export async function sendCode(email: string, opts: { create?: boolean } = {}): Promise<AuthResult> {
   const a = auth();
   if (!a) return { ok: false, reason: "not_configured" };
-  const { error } = await a.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const { error } = await a.signInWithOtp({ email, options: { shouldCreateUser: opts.create ?? true } });
   if (!error) return { ok: true };
   return { ok: false, reason: error.status === 429 ? "rate_limited" : "failed" };
 }

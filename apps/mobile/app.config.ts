@@ -1,21 +1,29 @@
 import type { ExpoConfig } from "expo/config";
 
 /**
- * Phase0 PoC development build. The brand is configuration (BRAND_NAME); bundle ids are neutral
- * placeholders until the operator registers the real ones (docs/operator-setup.md).
+ * App config. The brand is configuration (BRAND_NAME); bundle ids are neutral placeholders until the
+ * operator registers the real ones (docs/operator-setup.md, docs/store/README.md).
  * Expo Go is NOT supported: in-app purchases and background audio need a development build.
+ * APP_VARIANT (eas.json): development | preview (internal testing) | production (the stores).
  */
 const brand = process.env.BRAND_NAME ?? "memimi";
+const variant = process.env.APP_VARIANT ?? "development";
 const bundleId = process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev";
+// The store name is the brand alone; test builds say which they are on the home screen.
+const appName = variant === "production" ? brand : `${brand} ${variant === "preview" ? "β" : "dev"}`;
+const paper = "#F6F4EF";
 
 const config: ExpoConfig = {
-  name: `${brand} PoC`,
+  name: appName,
   slug: "audio-platform-poc",
-  scheme: "audiopoc",
-  version: "0.0.1",
+  // Must match APP_SCHEME on the server (gift / Android intent links).
+  scheme: process.env.APP_SCHEME ?? "audiopoc",
+  // Marketing version; build numbers are counted by EAS (eas.json "autoIncrement").
+  version: process.env.APP_VERSION ?? "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
-  backgroundColor: "#F6F4EF",
+  backgroundColor: paper,
+  icon: "./assets/app/icon.png",
   ios: {
     bundleIdentifier: bundleId,
     supportsTablet: false,
@@ -44,6 +52,11 @@ const config: ExpoConfig = {
   },
   android: {
     package: bundleId.replace(/-/g, "_"),
+    adaptiveIcon: {
+      foregroundImage: "./assets/app/adaptive-icon.png",
+      monochromeImage: "./assets/app/adaptive-icon-mono.png",
+      backgroundColor: paper,
+    },
   },
   // Web is used only for the dev-only preview mode (UI review / screenshots); it is not shipped.
   web: { bundler: "metro", output: "single" },
@@ -52,7 +65,8 @@ const config: ExpoConfig = {
     "expo-secure-store",
     // Phase2 P2-3 push (ADR-0019). Push credentials (APNs key / FCM) are set up in EAS by the operator;
     // until then getExpoPushTokenAsync fails and the settings screen says the device cannot receive.
-    ["expo-notifications", { defaultChannel: "new-releases" }],
+    ["expo-notifications", { defaultChannel: "new-releases", icon: "./assets/app/notification-icon.png", color: "#1F1D24" }],
+    ["expo-splash-screen", { image: "./assets/app/splash-mark.png", imageWidth: 160, resizeMode: "contain", backgroundColor: paper }],
     [
       "expo-audio",
       {
