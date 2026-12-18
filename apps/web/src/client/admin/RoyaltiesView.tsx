@@ -443,7 +443,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
   const shown = s.settings;
   const base = cur.data;
   const form = f ?? (base ? {
-    tax: toPct(base.taxRateBps), apple: toPct(base.feeBps.apple), google: toPct(base.feeBps.google), stripe: toPct(base.feeBps.stripe),
+    tax: toPct(base.taxRateBps), apple: toPct(base.feeBps.apple), google: toPct(base.feeBps.google), stripe: toPct(base.feeBps.stripe), card: toPct(base.feeBps.card ?? 0),
     wh: toPct(base.withholdingBps), whHigh: toPct(base.withholdingHighBps), threshold: String(base.withholdingThreshold),
   } : null);
   const field = (k: string, label: string, unit = "%") => form ? (
@@ -457,7 +457,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
       <h2 id="roy-settings">計算に使う率</h2>
       <p className="sub">
         {s.state === "closed" ? "確定時の率：" : "この月の見込みに使っている率："}
-        消費税 {pct(shown.taxRateBps)}・App Store {pct(shown.feeBps.apple)}・Google Play {pct(shown.feeBps.google)}・Web {pct(shown.feeBps.stripe)}・
+        消費税 {pct(shown.taxRateBps)}・App Store {pct(shown.feeBps.apple)}・Google Play {pct(shown.feeBps.google)}・Web {pct(shown.feeBps.stripe)}・ダウンロードカード {pct(shown.feeBps.card ?? 0)}・
         源泉 {pct(shown.withholdingBps)}（{yenS(shown.withholdingThreshold)} 超の部分 {pct(shown.withholdingHighBps)}）
       </p>
       <p className="hint">手数料は概算です。源泉徴収の対象・税率は税理士に確認のうえ設定してください。変更は未確定の月にだけ反映されます。</p>
@@ -468,7 +468,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
             e.preventDefault();
             void run("settings", async () => {
               await adm("PUT", "royalties/settings", {
-                taxRateBps: toBps(form.tax ?? ""), feeBps: { apple: toBps(form.apple ?? ""), google: toBps(form.google ?? ""), stripe: toBps(form.stripe ?? "") },
+                taxRateBps: toBps(form.tax ?? ""), feeBps: { apple: toBps(form.apple ?? ""), google: toBps(form.google ?? ""), stripe: toBps(form.stripe ?? ""), card: toBps(form.card ?? "") },
                 withholdingBps: toBps(form.wh ?? ""), withholdingHighBps: toBps(form.whHigh ?? ""), withholdingThreshold: Math.round(Number(form.threshold)),
               });
               setF(null);
@@ -479,7 +479,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
             <div className="two">{field("tax", "消費税率")}{field("apple", "App Store 手数料")}</div>
             <div className="two">{field("google", "Google Play 手数料")}{field("stripe", "Web（Stripe）手数料")}</div>
             <div className="two">{field("wh", "源泉徴収率")}{field("whHigh", "源泉徴収率（超過部分）")}</div>
-            {field("threshold", "超過部分の基準額", "円")}
+            <div className="two">{field("card", "ダウンロードカード 手数料")}{field("threshold", "超過部分の基準額", "円")}</div>
             <button className="btn ghost" disabled={busy != null}>率を保存</button>
           </form>
         </details>

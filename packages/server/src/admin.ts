@@ -83,6 +83,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./auth";
 import { shopAdminRoutes } from "./admin-shop";
+import { cardAdminRoutes } from "./cards";
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
 import { handle, json, readJson } from "./http";
@@ -117,6 +118,12 @@ export interface AdminDeps {
   fileDownloadEnabled?: boolean;
   /** FEATURE_SHOP_GOODS or FEATURE_SHOP_LOTTERY (ADR-0031): shown in the CMS; items can be prepared while off. */
   shopEnabled?: boolean;
+  /** Download cards (ADR-0040): the flag is shown in the CMS; batches can be issued and printed while off. */
+  downloadCardsEnabled?: boolean;
+  /** CARD_CODE_SECRET: needed to issue cards and to export the printer's list. */
+  cardCodeSecret?: Uint8Array | undefined;
+  /** For the QR links in the printer's list. */
+  webBaseUrl?: string;
   log?: (msg: string, fields: Record<string, unknown>) => void;
 }
 
@@ -769,8 +776,9 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           const before = await currentSettings(c);
           await c.query(
             `update public.settlement_settings set tax_rate_bps = $1, fee_apple_bps = $2, fee_google_bps = $3, fee_stripe_bps = $4,
-                    withholding_bps = $5, withholding_high_bps = $6, withholding_threshold = $7, updated_at = now(), updated_by = $8 where id`,
-            [b.taxRateBps, b.feeBps.apple, b.feeBps.google, b.feeBps.stripe, b.withholdingBps, b.withholdingHighBps, b.withholdingThreshold, user.id],
+                    withholding_bps = $5, withholding_high_bps = $6, withholding_threshold = $7, updated_at = now(), updated_by = $8,
+                    fee_card_bps = $9 where id`,
+            [b.taxRateBps, b.feeBps.apple, b.feeBps.google, b.feeBps.stripe, b.withholdingBps, b.withholdingHighBps, b.withholdingThreshold, user.id, b.feeBps.card],
           );
           await audit(c, user.id, "royalty.settings", null, { before, after: b });
         });
@@ -1581,6 +1589,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
     },
     // --------------------------------------------------------------- goods / lotteries (ADR-0031)
     ...shopAdminRoutes(deps, (req, roles, action) => staff(deps, req, roles, action)),
+    ...cardAdminRoutes(deps, (req, roles, action) => staff(deps, req, roles, action)),
   ];
 
   return async (req, path) => {

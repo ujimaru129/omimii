@@ -67,6 +67,8 @@
 | POST /v1/gifts/sent/:id/reissue・cancel・keep | 認証必須。贈った本人だけ。reissue：受け取り前にリンクを作り直す（前のリンクは使えなくなる）。cancel：受け取り前に取り消す（要確認にしてサポートが返金）。keep：期限切れ・戻されたものを自分のライブラリに入れる（自分が持っていれば 409 `already_owned`）。できない状態は 409 `gift_state`。→ 更新後のプレゼント。30 回／分 |
 | POST /v1/gifts/open | 認証任意。`{token}` → `{state, senderName, message, card, product, expiresAt, alreadyOwned}`。`state`：ready\|claimed_by_you\|already_claimed\|not_ready\|expired\|unavailable\|link_replaced\|own_gift\|not_found。名前・メッセージ・作品は ready と claimed_by_you のときだけ。30 回／分（未ログインは接続元ごと） |
 | POST /v1/gifts/claim・POST /v1/gifts/return | 認証必須。`{token}`。claim → `{outcome, product}`（`outcome`：claimed\|already_claimed\|already_owned\|own_gift\|not_ready\|expired\|unavailable\|link_replaced\|not_found）。return（すでに持っている人が贈った人に戻す）→ `{outcome: returned\|not_owned\|…}`。20 回／10 分 |
+| POST /v1/cards/check | 認証任意。ダウンロードカード（ADR-0040、`FEATURE_DOWNLOAD_CARDS`。OFF は 404 `reason: feature_disabled`、`CARD_CODE_SECRET` 未設定は 503）。`{code}`（ハイフン・空白・全角・小文字・O/0・I/L/1 の取り違えは吸収）→ `{state, product, expiresAt}`。`state`：ready\|already_owned\|redeemed_by_you\|used\|void\|expired\|not_available\|not_found。作品と期限は ready・already_owned・redeemed_by_you のときだけ。コードは本文で送る（URL に入れない。QR は `/redeem#コード` で、ページが # の後ろを読んで消す）。20 回／分（接続元ごと）、全体で 5,000 回／時 |
+| POST /v1/cards/redeem | 認証必須。`{code}` → `{outcome, product}`（`outcome`：redeemed\|redeemed_by_you\|already_owned\|used\|void\|expired\|not_available\|not_found）。redeemed のとき `apply_verified_purchase('card', …)` で注文（`provider: card`、金額は発行時の 1 枚の価格）を作りライブラリに入る。already_owned はカードを使わない。同じカードを同時に使っても受け取れるのは 1 人。10 回／10 分 |
 
 ## 運営 CMS `/v1/admin/*`（Phase1 スプリント2、型は `packages/domain/src/admin.ts`）
 全ルート共通：認証必須（401）、`staff_roles` に該当ロールがない・MFA（aal2）でない場合は 403。**拒否も監査ログに残す**。成功した変更はすべて `audit_log` に記録。
@@ -158,9 +160,23 @@
 | GET orders?q=&state=&provider=&review=1&cursor= | 新しい順に 30 件。`q`：注文 ID・ユーザー ID（UUID）、アプリの問い合わせ ID（`1a2b3c4d` または `1a2b3c4d-YYYYMMDDhhmm`）、メール（`@` を含むと前方一致）、それ以外はストア取引 ID・PaymentIntent・Checkout Session の完全一致。`q` を指定した検索は監査ログに残す（検索語は残さず、種類と件数だけ）。`K7Q2-M9XD` の形（ハイフン付き）は写真集の購入コード（ADR-0021、種類 `mark_code`）として、そのコードの注文を探す |
 | GET orders/:id | 注文、購入者のメール（退会済みは null）、付与した権利（トラックごとの付与・停止、他の注文でも所有しているか）、有効なオフラインライセンス数、関連する決済通知、`photobookMark`（写真集の注文のとき `{code, state: queued\|ready\|failed\|purged, copies}`、それ以外は null。ADR-0021）。閲覧は監査ログに残す。`refundGuide`（返金の目安、ADR-0024）：`{handledBy: operator\|store, day（購入日が 1、日本時間）, deadline（誤購入の申し出の期限）, filesSaved, playedRatio（最後の再生位置の合計 ÷ 長さの合計。音声なしは null）, photobookViewingUnknown, pastRefunds, accidental: eligible\|not_eligible, reasons: [not_paid\|store\|past_window\|files_saved\|played]}`。判断はスタッフ、返金は決済会社の管理画面 |
 | POST orders/:id/review | `{decision: keep\|revoke, note}`（note は 5〜1000 文字）。要確認の注文だけ（それ以外は 409 `not_flagged`）。keep は support / finance、revoke は finance / admin（support は 403）。revoke は支払い済み・一部返金の注文だけ（409 `nothing_to_revoke`）で、この注文の権利とライセンスを止める。`{outcome}` |
-| POST orders/:id/recheck | 202 `{queued: true}`。決済会社への再確認を依頼する（管理画面の API は決済の鍵を持たないため、照合ジョブが 1 分以内に実行し、結果を注文詳細の `recheckNote` に残す）。退会済み・Session のない Web 注文は 409。20 回／分 |
+| POST orders/:id/recheck | 202 `{queued: true}`。ダウンロードカードの注文は 409（確認する決済会社がない）。決済会社への再確認を依頼する（管理画面の API は決済の鍵を持たないため、照合ジョブが 1 分以内に実行し、結果を注文詳細の `recheckNote` に残す）。退会済み・Session のない Web 注文は 409。20 回／分 |
 | GET billing-events?status=attention\|dead\|retry\|support | 最大 200 件。`note` は処理結果（成功時）またはエラー（失敗時） |
 | POST billing-events/requeue | `{provider, eventId}`。`dead` / `retry` の通知の試行回数を 0 に戻し、次の cron で処理する。処理済みは 409、存在しなければ 404。監査あり |
+
+### ダウンロードカード（support / finance / admin、型は `packages/domain/src/cards.ts`、ADR-0040）
+発行と書き出しは `FEATURE_DOWNLOAD_CARDS` が OFF でもできる（`CARD_CODE_SECRET` は必要。ないと 503）。コードは DB に保存しない（SHA-256 だけ）。書き出すたびに秘密鍵から作り直す。
+
+| Method/path | 備考 |
+|---|---|
+| GET cards | support・finance。`{enabled, configured, batches[]}`（ロットごとに枚数・使用済み・無効・取り消しの数） |
+| GET cards/products | finance。発行できる作品（販売中が先、500 件まで） |
+| POST cards/batches | finance。`{productId, label (1〜60), quantity (1〜5000), unitPriceJpy, expiresAt (ISO\|null)}` → 201 ロット。過去の期限は 400。カード用の SKU（`card-<作品ID>`）を自動で作る。監査 `card.issue` |
+| GET cards/batches/:id/csv | finance。印刷用 CSV（UTF-8 BOM）：カード番号・コード・引き換え URL（QR）・作品・ロット・有効期限・状態。秘密鍵が発行時と違えば 409 `secret_changed`。`WEB_BASE_URL` がなければ 503。監査 `card.export`（コードは残さない） |
+| POST cards/batches/:id/void | support・finance。`{reason}`（5〜300 文字）。未使用のカードをすべて無効に。すでに無効は 409 `already_void`。監査 `card.batch_void` |
+| GET cards/lookup?q= | support・finance。カード番号（`K7Q2M9-0042`）かコードで 1 枚を調べる |
+| POST cards/:id/void | support・finance。`{reason}`。未使用のカードだけ（ほかは 409 `not_active`）。監査 `card.void` |
+| POST cards/:id/revoke | finance。`{reason}`。引き換え済みのカードの注文を `apply_refund(…,'revoke')` で取り消す（ライブラリから外れ、売上から引かれ、二度と戻らない）。引き換え済みでなければ 409 `not_redeemed`。監査 `card.revoke` |
 
 ### 売上（finance / admin、型は `packages/domain/src/insights.ts`、ADR-0013）
 対象はサーバーの課金環境の確定取引だけ。日付は日本時間、期間は最大 366 日。売上は支払い日、返金・権利停止は返金日に数える。

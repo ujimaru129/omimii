@@ -119,7 +119,7 @@ export interface SalesReport {
   totals: SalesTotals;
   funnel: SalesFunnel;
   daily: SalesDay[];
-  byProvider: { provider: "apple" | "google" | "stripe"; gross: number; orders: number }[];
+  byProvider: { provider: "apple" | "google" | "stripe" | "card"; gross: number; orders: number }[];
   byProduct: SalesProductRow[];
   byCast: SalesCastRow[];
   /** Things that block or delay money: same counts as the orders console. */

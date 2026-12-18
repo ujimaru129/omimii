@@ -72,6 +72,8 @@ export interface FeatureFlags {
    * the gift API answers 404 `feature_disabled`.
    */
   gifts: boolean;
+  /** ADR-0040: download cards redeemed on the Web. */
+  downloadCards: boolean;
   /**
    * Order e-mails (ADR-0033): "your gift was received / sent back" and "your goods have shipped", for
    * people the app's push does not reach. Off: nothing is queued or sent, the settings API answers 404.
@@ -101,6 +103,7 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     shopLottery: on("FEATURE_SHOP_LOTTERY"),
     shopLotteryInApp: on("FEATURE_SHOP_LOTTERY_IN_APP"),
     gifts: on("FEATURE_GIFTS"),
+    downloadCards: on("FEATURE_DOWNLOAD_CARDS"),
     emailNotices: on("FEATURE_EMAIL_NOTICES"),
     reviewLogin: on("FEATURE_REVIEW_LOGIN"),
   };

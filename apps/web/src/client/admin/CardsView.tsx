@@ -1,0 +1,299 @@
+"use client";
+import { type AdminCard, type AdminCardBatch, CARD_BATCH_MAX, CARD_DEFAULT_EXPIRY_DAYS } from "@mimii/domain";
+import { useId, useState } from "react";
+import { apiDownload } from "../api";
+import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+
+/** Download cards (ADR-0040): a card is sold offline; the buyer redeems its code on the Web. */
+interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[] }
+interface CardProduct { id: string; title: string; kind: string; status: string; priceJpy: number; castName: string }
+
+const CARD_STATE: Record<string, string> = { active: "未使用", redeemed: "使用済み", voided: "無効", revoked: "取り消し" };
+const PRODUCT_STATUS: Record<string, string> = { draft: "下書き", review: "公開待ち", published: "販売中", delisted: "販売停止" };
+
+const dateInput = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+/** The end of the chosen day (Japan time), so a card is good through that whole day. */
+const endOfDay = (s: string) => new Date(`${s}T23:59:59+09:00`).toISOString();
+
+export function CardsView() {
+  const me = useMe();
+  const finance = hasRole(me, "finance");
+  const cards = useAdmin<CardsData>("cards");
+  if (!cards.data) return <Loading error={cards.error} />;
+  const d = cards.data;
+  return (
+    <>
+      <PageHead title="ダウンロードカード" />
+      <p className="sub">
+        カードやチェキに印刷するコードを発行します。買った人は Web の引き換えページでコードを入れると、作品がライブラリに入ります（アプリでも見られます）。
+        アプリにはコード入力もカードの案内も出しません。
+      </p>
+      {!d.configured ? (
+        <p className="note warn">カード用の秘密鍵（CARD_CODE_SECRET）がサーバーに設定されていないため、発行・書き出しができません。</p>
+      ) : !d.enabled ? (
+        <p className="note">引き換えページはまだ公開していません（FEATURE_DOWNLOAD_CARDS がオフ）。発行と CSV の書き出しはできます。</p>
+      ) : null}
+
+      {finance && d.configured ? <IssuePanel onIssued={cards.reload} /> : null}
+
+      <section className="panel" aria-labelledby="card-batches">
+        <h2 id="card-batches">発行したロット</h2>
+        {d.batches.length === 0 ? <p className="empty">まだ発行していません。</p> : (
+          <div className="table-scroll">
+            <table className="t card-table">
+              <caption className="visually-hidden">発行したロット（新しい順）</caption>
+              <thead>
+                <tr>
+                  <th scope="col">ロット</th><th scope="col">作品</th><th scope="col" className="num">枚数</th>
+                  <th scope="col" className="num">使用済み</th><th scope="col">有効期限</th>
+                  <th scope="col"><span className="visually-hidden">操作</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.batches.map((b) => <BatchRow key={b.id} b={b} finance={finance} configured={d.configured} onChanged={cards.reload} />)}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <LookupPanel finance={finance} />
+    </>
+  );
+}
+
+function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
+  const products = useAdmin<{ items: CardProduct[] }>("cards/products");
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const id = useId();
+  const [productId, setProductId] = useState("");
+  const [label, setLabel] = useState("");
+  const [quantity, setQuantity] = useState("100");
+  const [price, setPrice] = useState("");
+  const [noExpiry, setNoExpiry] = useState(false);
+  const [expires, setExpires] = useState(() => dateInput(new Date(Date.now() + CARD_DEFAULT_EXPIRY_DAYS * 86_400_000)));
+  const items = products.data?.items ?? [];
+  const chosen = items.find((p) => p.id === productId) ?? null;
+  const qty = Number(quantity);
+  const yenValue = Number(price);
+  const valid = !!chosen && label.trim().length > 0 && Number.isInteger(qty) && qty >= 1 && qty <= CARD_BATCH_MAX
+    && price.trim() !== "" && Number.isInteger(yenValue) && yenValue >= 0 && (noExpiry || !!expires);
+
+  const submit = () => run("issue", async () => {
+    await adm<AdminCardBatch>("POST", "cards/batches", {
+      productId, label: label.trim(), quantity: qty, unitPriceJpy: yenValue, expiresAt: noExpiry ? null : endOfDay(expires),
+    });
+    setLabel("");
+    await onIssued();
+  }, `${qty} 枚を発行しました。一覧の「CSV」から印刷用のリストを書き出せます。`);
+
+  return (
+    <section className="panel" aria-labelledby={`${id}-h`}>
+      {toast.node}
+      <h2 id={`${id}-h`}>カードを発行する</h2>
+      {!products.data ? <Loading error={products.error} /> : (
+        <form className="form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
+          <div className="field">
+            <label htmlFor={`${id}-p`}>作品（1 枚＝1 作品）</label>
+            <select id={`${id}-p`} className="input" value={productId} onChange={(e) => {
+              setProductId(e.target.value);
+              const p = items.find((x) => x.id === e.target.value);
+              if (p && price === "") setPrice(String(p.priceJpy));
+            }}>
+              <option value="">選んでください</option>
+              {items.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}（{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}・{PRODUCT_STATUS[p.status] ?? p.status}）
+                </option>
+              ))}
+            </select>
+            {chosen && chosen.status !== "published" && chosen.status !== "delisted" ? (
+              <span className="hint">この作品は公開前です。カードは先に印刷できますが、引き換えは公開後からです。</span>
+            ) : null}
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-l`}>ロット名（社内用・カードには出ません）</label>
+            <input id={`${id}-l`} className="input" maxLength={60} value={label} placeholder="例：12月イベント手売り"
+              onChange={(e) => setLabel(e.target.value)} />
+          </div>
+          <div className="two">
+            <div className="field">
+              <label htmlFor={`${id}-q`}>枚数（{CARD_BATCH_MAX.toLocaleString("ja-JP")} 枚まで）</label>
+              <input id={`${id}-q`} className="input sm" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-y`}>1 枚の販売価格（税込・円）</label>
+              <input id={`${id}-y`} className="input sm" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
+              <span className="hint">売上とロイヤリティの計算に使います。引き換えた時点で売上になります。</span>
+            </div>
+          </div>
+          <div className="field" role="group" aria-labelledby={`${id}-e`}>
+            <span id={`${id}-e`} className="label">有効期限</span>
+            <label className="toggle">
+              <input type="checkbox" checked={noExpiry} onChange={(e) => setNoExpiry(e.target.checked)} />期限なし
+            </label>
+            {!noExpiry ? (
+              <input aria-label="有効期限（この日の終わりまで）" className="input sm" type="date" value={expires} min={dateInput(new Date())}
+                onChange={(e) => setExpires(e.target.value)} />
+            ) : null}
+            <span className="hint">期限を過ぎたカードは引き換えられません（あとから延ばせません）。</span>
+          </div>
+          <div className="btn-row">
+            <button className="btn" disabled={!valid || busy != null}>{busy ? "発行中…" : "発行する"}</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; finance: boolean; configured: boolean; onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const id = useId();
+  const expired = b.expiresAt != null && new Date(b.expiresAt).getTime() <= Date.now();
+  const voidBatch = () => run("void", async () => {
+    await adm("POST", `cards/batches/${b.id}/void`, { reason: reason.trim() });
+    setVoiding(false);
+    await onChanged();
+  }, "未使用のカードを無効にしました");
+  return (
+    <>
+      <tr>
+        <th scope="row">
+          <span className="mono">{b.ref}</span> {b.label}
+          <div className="sub">{fmtDate(b.createdAt)}{b.createdByEmail ? `・${b.createdByEmail}` : ""}</div>
+          {b.voidedAt ? <div className="sub">無効にしました（{fmtDate(b.voidedAt)}）：{b.voidReason}</div> : null}
+        </th>
+        <td>
+          {b.productTitle}
+          <div className="sub">{KIND_LABEL[b.productKind] ?? b.productKind}・{yen(b.unitPriceJpy)}／枚</div>
+        </td>
+        <td className="num">{b.quantity.toLocaleString("ja-JP")}</td>
+        <td className="num">
+          {b.redeemed.toLocaleString("ja-JP")}
+          {b.voided || b.revoked ? <div className="sub">無効 {b.voided}{b.revoked ? `・取り消し ${b.revoked}` : ""}</div> : null}
+        </td>
+        <td>{b.expiresAt ? <>{fmtDate(b.expiresAt)}{expired ? <div className="sub">期限切れ</div> : null}</> : "期限なし"}</td>
+        <td>
+          {toast.node}
+          <div className="btn-row">
+            {finance && configured ? (
+              <button type="button" className="btn ghost small" disabled={busy != null}
+                onClick={() => void run("csv", () => apiDownload(`/v1/admin/cards/batches/${b.id}/csv`, `cards-${b.ref}.csv`), "CSV を書き出しました")}>
+                CSV
+              </button>
+            ) : null}
+            {!b.voidedAt ? (
+              <button type="button" className="btn danger small" aria-expanded={voiding} aria-controls={`${id}-v`} onClick={() => setVoiding(!voiding)}>
+                無効にする
+              </button>
+            ) : null}
+          </div>
+        </td>
+      </tr>
+      {voiding ? (
+        <tr id={`${id}-v`}>
+          <td colSpan={6}>
+            <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void voidBatch(); }}>
+              <p className="note warn">このロットの未使用のカードをすべて使えなくします（元に戻せません）。引き換え済みのカードはそのままです。</p>
+              <div className="field">
+                <label htmlFor={`${id}-r`}>理由（5 文字以上・記録されます）</label>
+                <input id={`${id}-r`} className="input" maxLength={300} value={reason} placeholder="例：印刷ミスで刷り直し" onChange={(e) => setReason(e.target.value)} />
+              </div>
+              <div className="btn-row">
+                <button className="btn danger" disabled={reason.trim().length < 5 || busy != null}>無効にする</button>
+                <button type="button" className="btn ghost" onClick={() => setVoiding(false)}>やめる</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function LookupPanel({ finance }: { finance: boolean }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const id = useId();
+  const [q, setQ] = useState("");
+  const [card, setCard] = useState<AdminCard | null>(null);
+  const [action, setAction] = useState<"void" | "revoke" | null>(null);
+  const [reason, setReason] = useState("");
+  const search = () => run("find", async () => {
+    setCard(null);
+    setAction(null);
+    setCard(await adm<AdminCard>("GET", `cards/lookup?${new URLSearchParams({ q: q.trim() })}`));
+  });
+  const act = (kind: "void" | "revoke") => run(kind, async () => {
+    if (!card) return;
+    setCard(await adm<AdminCard>("POST", `cards/${card.id}/${kind}`, { reason: reason.trim() }));
+    setAction(null);
+    setReason("");
+  }, kind === "void" ? "このカードを無効にしました" : "作品の権利を取り消しました");
+
+  return (
+    <section className="panel" aria-labelledby={`${id}-h`}>
+      {toast.node}
+      <h2 id={`${id}-h`}>カードを調べる</h2>
+      <p className="sub">お問い合わせのときに使います。カード番号（例 K7Q2M9-0042）か、カードに印刷されたコードを入れてください。</p>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); if (q.trim()) void search(); }}>
+        <div className="field">
+          <label htmlFor={`${id}-q`} className="visually-hidden">カード番号またはコード</label>
+          <input id={`${id}-q`} className="input" value={q} autoComplete="off" spellCheck={false} placeholder="カード番号またはコード"
+            onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="btn-row"><button className="btn" disabled={!q.trim() || busy != null}>調べる</button></div>
+      </form>
+      {card ? (
+        <div className="card-found">
+          <dl className="kv">
+            <dt>カード番号</dt><dd className="mono">{card.number}</dd>
+            <dt>作品</dt><dd>{card.productTitle}</dd>
+            <dt>ロット</dt><dd>{card.batchLabel}</dd>
+            <dt>状態</dt>
+            <dd>
+              {CARD_STATE[card.state] ?? card.state}
+              {card.state === "active" && !card.usable ? "（期限切れ、またはロットごと無効）" : ""}
+            </dd>
+            {card.redeemedAt ? <><dt>引き換え</dt><dd>{fmtDate(card.redeemedAt)}{card.redeemedByEmail ? `・${card.redeemedByEmail}` : ""}</dd></> : null}
+            {card.orderId ? <><dt>注文</dt><dd><a href={`/admin/orders?q=${encodeURIComponent(card.orderId)}`} className="mono small">{card.orderId}</a></dd></> : null}
+            {card.voidReason ? <><dt>理由</dt><dd>{card.voidReason}（{fmtDate(card.voidedAt)}）</dd></> : null}
+          </dl>
+          <div className="btn-row">
+            {card.state === "active" ? (
+              <button type="button" className="btn danger small" aria-pressed={action === "void"} onClick={() => setAction(action === "void" ? null : "void")}>このカードを無効にする</button>
+            ) : null}
+            {card.state === "redeemed" && finance ? (
+              <button type="button" className="btn danger small" aria-pressed={action === "revoke"} onClick={() => setAction(action === "revoke" ? null : "revoke")}>権利を取り消す</button>
+            ) : null}
+          </div>
+          {action ? (
+            <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void act(action); }}>
+              <p className="note warn">
+                {action === "void"
+                  ? "このカードを使えなくします（元に戻せません）。盗難・紛失・印刷ミスなどのときに使います。"
+                  : "引き換えた人のライブラリから作品を外し、売上から差し引きます（元に戻せません。同じカードでもう一度は受け取れません）。"}
+              </p>
+              <div className="field">
+                <label htmlFor={`${id}-r`}>理由（5 文字以上・記録されます）</label>
+                <input id={`${id}-r`} className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </div>
+              <div className="btn-row">
+                <button className="btn danger" disabled={reason.trim().length < 5 || busy != null}>{action === "void" ? "無効にする" : "取り消す"}</button>
+                <button type="button" className="btn ghost" onClick={() => setAction(null)}>やめる</button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}

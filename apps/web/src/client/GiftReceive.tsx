@@ -199,8 +199,9 @@ const CLOSED_HEADING: Record<Exclude<GiftOpenResponse["state"], "ready" | "claim
   not_found: "プレゼントが見つかりません",
 };
 
-function Received({ product, links, email, headingRef }: {
-  product: GiftProduct; links: AppLinks; email: string | null; headingRef: RefObject<HTMLHeadingElement | null>;
+/** The screen after receiving a work on the Web (a gift, or a download card: ADR-0040). */
+export function Received({ product, links, email, headingRef, title = "プレゼントを受け取りました" }: {
+  product: GiftProduct; links: AppLinks; email: string | null; headingRef: RefObject<HTMLHeadingElement | null>; title?: string;
 }) {
   // Only the store for this phone: iPhone → App Store; Android → open the app (Play Store if missing).
   const [platform, setPlatform] = useState<"ios" | "android" | "other">("other");
@@ -217,7 +218,7 @@ function Received({ product, links, email, headingRef }: {
   return (
     <div className="center" aria-live="polite">
       <div className="check" aria-hidden="true">✓</div>
-      <h1 className="gift-h" ref={headingRef} tabIndex={-1}>プレゼントを受け取りました</h1>
+      <h1 className="gift-h" ref={headingRef} tabIndex={-1}>{title}</h1>
       <p className="sub" style={{ fontSize: 15 }}>{`「${product.title}」をライブラリに追加しました。`}</p>
       {email ? <p className="sub">{`受け取ったアカウント：${email}`}</p> : null}
       <a className="btn" href={photobook ? `/library/photobooks/${product.id}` : "/library"}>{photobook ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a>

@@ -7,7 +7,7 @@ import {
   PayoutParseError,
   type PayoutReportSummary,
   parsePayoutReport,
-  type Provider,
+  type PayoutProviderName as Provider,
 } from "@mimii/domain";
 import type { AuthUser } from "./auth";
 import type { Db } from "./db";

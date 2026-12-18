@@ -24,7 +24,7 @@ export const ROYALTY_REVIEW_LABEL: Record<RoyaltyReview, string> = {
   negative: "返金が売上を上回る（翌月に繰越）",
 };
 
-export type Provider = "apple" | "google" | "stripe";
+export type Provider = "apple" | "google" | "stripe" | "card";
 
 /** Fee from the provider's payout report (actual) or from the estimate rate in the settings. */
 export type FeeSource = "actual" | "estimate";
@@ -44,7 +44,7 @@ export interface RoyaltyAdjustment {
   createdAt: string;
   createdByEmail: string | null;
 }
-export const PROVIDER_LABEL: Record<Provider, string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）" };
+export const PROVIDER_LABEL: Record<Provider, string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）", card: "ダウンロードカード" };
 
 export interface SettlementSettings {
   taxRateBps: number;
@@ -57,7 +57,7 @@ export interface SettlementSettings {
 const bps = z.int().min(0).max(10000);
 export const AdminSettlementSettings = z.object({
   taxRateBps: z.int().min(0).max(5000),
-  feeBps: z.object({ apple: bps, google: bps, stripe: bps }).strict(),
+  feeBps: z.object({ apple: bps, google: bps, stripe: bps, card: bps }).strict(),
   withholdingBps: bps,
   withholdingHighBps: bps,
   withholdingThreshold: z.int().min(0).max(100_000_000),

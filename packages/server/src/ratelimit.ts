@@ -38,6 +38,12 @@ export const LIMITS = {
   giftOpen: { windowSeconds: 60, max: 30 },
   /** Receiving or sending back a gift, per signed-in user. */
   giftClaim: { windowSeconds: 600, max: 20 },
+  /** Checking a download card code, per (HMAC'd) client address (ADR-0040): 80-bit codes cannot be guessed; this bounds load. */
+  cardCheck: { windowSeconds: 60, max: 20 },
+  /** ...and for everyone together (an event sells many cards at once: generous, but it stops a flood). */
+  cardCheckAll: { windowSeconds: 3600, max: 5000 },
+  /** Redeeming a download card, per signed-in user. */
+  cardRedeem: { windowSeconds: 600, max: 10 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
   /** Store review sign-in (ADR-0035), per (HMAC'd) client address: a reviewer signs in a few times. */

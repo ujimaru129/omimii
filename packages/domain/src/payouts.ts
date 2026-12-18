@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Provider } from "./royalty";
 
 /**
  * Store / payment payout reports (Phase2 P2-4, ADR-0017). Finance uploads the report files the
@@ -15,6 +14,9 @@ export const PAYOUT_FILE_MAX_CHARS = 10_000_000;
 export const PAYOUT_LINES_MAX = 100_000;
 
 export const PayoutProvider = z.enum(["apple", "google", "stripe"]);
+/** Payout reports exist for the store and Stripe only (download cards have none). */
+export type PayoutProviderName = z.infer<typeof PayoutProvider>;
+type Provider = PayoutProviderName;
 
 export const AdminPayoutImport = z.object({
   provider: PayoutProvider,

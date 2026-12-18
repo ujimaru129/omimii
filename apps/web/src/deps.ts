@@ -41,6 +41,21 @@ function giftLinkSecret(on: boolean): Uint8Array | undefined {
   return k;
 }
 
+/**
+ * Download card codes are derived from CARD_CODE_SECRET (ADR-0040). Required while FEATURE_DOWNLOAD_CARDS is on;
+ * also read when only set, so cards can be issued and printed before the feature is switched on.
+ */
+function cardCodeSecret(on: boolean): Uint8Array | undefined {
+  const v = process.env.CARD_CODE_SECRET;
+  if (!v) {
+    if (on) throw new Error("missing env CARD_CODE_SECRET");
+    return undefined;
+  }
+  const k = base64Decode(v);
+  if (k.length < 32) throw new Error("CARD_CODE_SECRET must be at least 32 bytes (base64)");
+  return k;
+}
+
 function required(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`missing env ${name}`);
@@ -79,6 +94,9 @@ export function adminDeps(): AdminDeps {
     bonusEnabled: featureFlagsFromEnv(process.env).bonusContent,
     fileDownloadEnabled: featureFlagsFromEnv(process.env).fileDownload,
     shopEnabled: featureFlagsFromEnv(process.env).shopGoods || featureFlagsFromEnv(process.env).shopLottery,
+    downloadCardsEnabled: featureFlagsFromEnv(process.env).downloadCards,
+    cardCodeSecret: cardCodeSecret(featureFlagsFromEnv(process.env).downloadCards),
+    ...(process.env.WEB_BASE_URL ? { webBaseUrl: process.env.WEB_BASE_URL } : {}),
     log: (msg, fields) => console.error(JSON.stringify({ msg, ...fields })),
   };
   return adminCached;
@@ -142,6 +160,8 @@ export function deps(): ApiDeps {
     shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
     giftsEnabled: featureFlagsFromEnv(process.env).gifts,
     giftLinkSecret: giftLinkSecret(featureFlagsFromEnv(process.env).gifts),
+    downloadCardsEnabled: featureFlagsFromEnv(process.env).downloadCards,
+    cardCodeSecret: cardCodeSecret(featureFlagsFromEnv(process.env).downloadCards),
     emailNoticesEnabled: featureFlagsFromEnv(process.env).emailNotices,
     log,
     async deleteAuthUser(userId) {

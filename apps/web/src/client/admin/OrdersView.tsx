@@ -153,6 +153,7 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
           <option value="apple">{ORDER_PROVIDER_LABEL.apple}</option>
           <option value="google">{ORDER_PROVIDER_LABEL.google}</option>
           <option value="stripe">{ORDER_PROVIDER_LABEL.stripe}</option>
+          <option value="card">{ORDER_PROVIDER_LABEL.card}</option>
         </select>
         <label className="toggle">
           <input type="checkbox" checked={form.review} onChange={(e) => setForm({ ...form, review: e.target.checked })} /> 要確認のみ
@@ -268,7 +269,7 @@ export function OrderView({ id }: { id: string }) {
   const act = useAction(toast);
   if (!data) return <Loading error={error} />;
   const o = data;
-  const canRecheck = !!o.userId && (o.provider !== "stripe" || !!o.providerSessionId);
+  const canRecheck = !!o.userId && o.provider !== "card" && (o.provider !== "stripe" || !!o.providerSessionId);
   return (
     <>
       {toast.node}

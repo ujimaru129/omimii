@@ -42,16 +42,16 @@ function enabled(deps: GiftDeps): Uint8Array {
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 // The product as the card shows it: the first approved track artwork, else the first public photo sample.
-const PRODUCT_COLS = `p.id as product_id, p.slug, p.title, p.kind, c.name as cast_name,
+export const PRODUCT_COLS = `p.id as product_id, p.slug, p.title, p.kind, c.name as cast_name,
   coalesce((select t.artwork_url from public.product_tracks pt join public.tracks t on t.id = pt.track_id
              where pt.product_id = p.id and t.artwork_approved order by pt.position limit 1),
            (select ph.sample_key from public.photos ph
              where ph.product_id = p.id and ph.sample_key is not null and ph.approved and not ph.blocked
              order by ph.position limit 1)) as artwork`;
 
-type ProductRow = { product_id: string; slug: string; title: string; kind: string; cast_name: string; artwork: string | null };
+export type ProductRow = { product_id: string; slug: string; title: string; kind: string; cast_name: string; artwork: string | null };
 
-function product(r: ProductRow, deps: GiftDeps): GiftProduct {
+export function product(r: ProductRow, deps: Pick<GiftDeps, "previewBaseUrl">): GiftProduct {
   const art = r.artwork && !/^https?:\/\//.test(r.artwork) ? `${deps.previewBaseUrl}/${r.artwork}` : r.artwork;
   return { id: r.product_id, slug: r.slug, title: r.title, kind: r.kind, castName: r.cast_name, artworkUrl: art };
 }

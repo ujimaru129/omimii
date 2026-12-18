@@ -77,6 +77,7 @@ export function adminErrorText(e: unknown): string {
   if (/nothing_to_flag/.test(m)) return "この注文はすでに返金・停止済みです。画面を読み込み直してください。";
   if (/not_flagged/.test(m)) return "この注文はすでに確認済みです。画面を読み込み直してください。";
   if (/nothing_to_revoke/.test(m)) return "支払い済みでない注文の権利は停止できません。";
+  if (/card orders have no provider/.test(m)) return "ダウンロードカードの注文は再確認するものがありません。";
   if (/no checkout session/.test(m)) return "決済画面が作られていない注文は再確認できません。";
   if (/account deleted/.test(m)) return "退会済みのため再確認できません。";
   if (/event is/.test(m)) return "この通知は処理済みのため再実行できません。";
@@ -100,6 +101,13 @@ export function adminErrorText(e: unknown): string {
   if (/no address or nothing to ship/.test(m)) return "住所が消去済みか、発送するものがありません。";
   if (/cannot change lottery_only/.test(m)) return "購入者に配布済みの特典は「くじ専用」に変更できません。";
   if (/prize of a published lottery/.test(m)) return "公開中のくじの賞になっている特典は変更できません。";
+  if (e.reason === "already_void") return "このロットはすでに無効です。画面を読み込み直してください。";
+  if (e.reason === "not_active") return "未使用のカードではないため無効にできません。画面を読み込み直してください。";
+  if (e.reason === "not_redeemed") return "引き換え済みのカードではないため取り消せません。";
+  if (e.reason === "secret_changed") return "カード用の秘密鍵（CARD_CODE_SECRET）が発行時と違うため、コードを書き出せません。秘密鍵を発行時のものに戻してください。";
+  if (/CARD_CODE_SECRET/.test(m)) return "カード用の秘密鍵（CARD_CODE_SECRET）がサーバーに設定されていません。";
+  if (/WEB_BASE_URL/.test(m)) return "Web の URL（WEB_BASE_URL）が設定されていないため、引き換え URL を作れません。";
+  if (/expires in the past/.test(m)) return "有効期限は今日以降の日付にしてください。";
   if (e.status === 429) return "操作が続いたため一時的に制限しています。少し待ってからお試しください。";
   if (/agencies_name_unique/.test(m)) return "同じ名前の事務所がすでに登録されています。";
   if (/already exists/.test(m)) return "同じ ID（スラッグ・SKU）がすでに使われています。";

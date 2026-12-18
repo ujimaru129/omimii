@@ -12,7 +12,7 @@ import {
   type PayoutReportSummary,
   type PayoutSkip,
   PROVIDER_LABEL,
-  type Provider,
+  type PayoutProviderName as Provider,
 } from "@mimii/domain";
 import { useId, useMemo, useState } from "react";
 import { ApiError } from "../api";

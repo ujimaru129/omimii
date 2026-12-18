@@ -442,7 +442,9 @@ export async function reconcileBilling(deps: BillingDeps, env: BillingEnvironmen
   for (const o of requested.rows) {
     let note: string;
     try {
-      if (o.provider === "stripe") {
+      if (o.provider === "card") {
+        note = "download card: nothing to recheck";
+      } else if (o.provider === "stripe") {
         note = o.provider_session_id ? await checkStripeOrder(deps, env, o.id, o.provider_session_id) : "no checkout session";
       } else if (o.user_id) {
         if (!syncedUsers.has(o.user_id)) await syncRevenueCat(deps, o.user_id, env);

@@ -7,7 +7,7 @@
 - `pnpm db:reset`：migrations + seed をテスト DB に適用
 
 ## 厳守（キットより）
-- grant を作るのは `apply_verified_purchase()` のみ。呼ぶのは署名/認証済み webhook＋プロバイダ API 照合、または認証ユーザーの billing/sync だけ。クライアントの購入主張では作らない
+- grant を作るのは `apply_verified_purchase()` のみ。呼ぶのは署名/認証済み webhook＋プロバイダ API 照合、または認証ユーザーの billing/sync だけ。クライアントの購入主張では作らない（例外として、サーバーが発行し DB で照合したダウンロードカードの引き換え `redeem_card()` からも呼ぶ。ADR-0040）
 - 返金・順不同・重複イベントは必ずテストを書く。返金済み注文を復活させない
 - グッズ・くじ（ADR-0031）の支払いを記録し在庫を確定・抽選するのは `apply_verified_shop_payment()` のみ（呼ぶ条件は `apply_verified_purchase()` と同じ）。金額はサーバーの値だけ。アプリのデジタル賞のくじはアプリ内課金だけ（アプリから Web 決済へ誘導しない）
 - service role / Stripe secret / R2 / RevenueCat secret はサーバーのみ。`EXPO_PUBLIC_*` に秘密を入れない

@@ -14,7 +14,7 @@ import {
 } from "../src/index";
 
 const S: SettlementSettings = {
-  taxRateBps: 1000, feeBps: { apple: 1500, google: 1500, stripe: 360 }, withholdingBps: 1021, withholdingHighBps: 2042, withholdingThreshold: 1_000_000,
+  taxRateBps: 1000, feeBps: { apple: 1500, google: 1500, stripe: 360, card: 0 }, withholdingBps: 1021, withholdingHighBps: 2042, withholdingThreshold: 1_000_000,
 };
 
 function ev(p: Partial<RoyaltyEvent>): RoyaltyEvent {

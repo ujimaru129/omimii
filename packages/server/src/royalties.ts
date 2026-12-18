@@ -4,7 +4,7 @@ import {
   type BillingEnvironment,
   buildRoyaltyRows,
   type PayoutMonthCoverage,
-  type Provider,
+  type PayoutProviderName,
   type RoyaltyAdjustment,
   type RoyaltyEvent,
   type RoyaltyMonthSummary,
@@ -40,7 +40,7 @@ export function addMonths(m: string, n: number): string {
 export function mapSettings(r: Record<string, unknown>): SettlementSettings {
   return {
     taxRateBps: Number(r.tax_rate_bps),
-    feeBps: { apple: Number(r.fee_apple_bps), google: Number(r.fee_google_bps), stripe: Number(r.fee_stripe_bps) },
+    feeBps: { apple: Number(r.fee_apple_bps), google: Number(r.fee_google_bps), stripe: Number(r.fee_stripe_bps), card: Number(r.fee_card_bps ?? 0) },
     withholdingBps: Number(r.withholding_bps),
     withholdingHighBps: Number(r.withholding_high_bps),
     withholdingThreshold: Number(r.withholding_threshold),
@@ -86,7 +86,7 @@ export async function loadAdjustments(db: Pick<Db, "query">, env: BillingEnviron
 }
 
 function coverageOf(events: RoyaltyEvent[]): PayoutMonthCoverage[] {
-  const out: PayoutMonthCoverage[] = (["apple", "google", "stripe"] as Provider[]).map((provider) => ({ provider, sales: 0, actual: 0 }));
+  const out: PayoutMonthCoverage[] = (["apple", "google", "stripe"] as PayoutProviderName[]).map((provider) => ({ provider, sales: 0, actual: 0 }));
   for (const e of events) {
     if (e.kind !== "sale") continue;
     const c = out.find((x) => x.provider === e.provider);

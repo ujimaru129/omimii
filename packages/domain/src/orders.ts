@@ -8,7 +8,7 @@ import type { RefundGuide } from "./refund";
  */
 export const OrderState = z.enum(["created", "pending", "paid", "failed", "canceled", "refunded", "partially_refunded", "revoked"]);
 export type OrderState = z.infer<typeof OrderState>;
-export const OrderProvider = z.enum(["apple", "google", "stripe"]);
+export const OrderProvider = z.enum(["apple", "google", "stripe", "card"]);
 export type OrderProvider = z.infer<typeof OrderProvider>;
 
 export const AdminOrderQuery = z.object({
@@ -115,7 +115,7 @@ export const ORDER_STATE_LABEL: Record<OrderState, string> = {
   partially_refunded: "一部返金",
   revoked: "取消（権利停止）",
 };
-export const ORDER_PROVIDER_LABEL: Record<OrderProvider | "revenuecat", string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）", revenuecat: "RevenueCat" };
+export const ORDER_PROVIDER_LABEL: Record<OrderProvider | "revenuecat", string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）", card: "ダウンロードカード", revenuecat: "RevenueCat" };
 export const EVENT_STATUS_LABEL: Record<AdminBillingEvent["status"], string> = {
   received: "受信",
   processing: "処理中",

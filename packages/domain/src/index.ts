@@ -29,5 +29,6 @@ export * from "./legal";
 export * from "./notifications";
 export * from "./shop";
 export * from "./gifts";
+export * from "./cards";
 export * from "./email";
 export * from "./auth-email";

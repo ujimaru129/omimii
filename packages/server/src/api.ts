@@ -56,6 +56,10 @@ export interface ApiDeps extends BillingDeps {
   giftsEnabled?: boolean;
   /** HMAC key of gift links (GIFT_LINK_SECRET, >= 32 bytes). Required while gifts are on. */
   giftLinkSecret?: Uint8Array | undefined;
+  /** Download cards redeemed on the Web (FEATURE_DOWNLOAD_CARDS, ADR-0040). Off unless set. */
+  downloadCardsEnabled?: boolean;
+  /** HMAC key the card codes are derived from (CARD_CODE_SECRET, >= 32 bytes). Server only. */
+  cardCodeSecret?: Uint8Array | undefined;
   /** Order e-mails (FEATURE_EMAIL_NOTICES, ADR-0033). Off unless set. */
   emailNoticesEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
