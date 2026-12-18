@@ -67,6 +67,11 @@ export interface FeatureFlags {
    * review has accepted them (App Review 5.3 / Google Play real-money gambling policy). UNVERIFIED.
    */
   shopLotteryInApp: boolean;
+  /**
+   * Gifts of digital products (ADR-0032): bought and received on the Web only. Off: no gift button,
+   * the gift API answers 404 `feature_disabled`.
+   */
+  gifts: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -85,5 +90,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     shopGoods: on("FEATURE_SHOP_GOODS"),
     shopLottery: on("FEATURE_SHOP_LOTTERY"),
     shopLotteryInApp: on("FEATURE_SHOP_LOTTERY_IN_APP"),
+    gifts: on("FEATURE_GIFTS"),
   };
 }

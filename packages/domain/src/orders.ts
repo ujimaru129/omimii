@@ -82,6 +82,11 @@ export interface AdminOrderDetail extends AdminOrderSummary {
   activeLicenses: number;
   /** Photobook orders: the purchase code marked into the buyer's copies (ADR-0021). */
   photobookMark: { code: string; state: "queued" | "ready" | "failed" | "purged"; copies: number } | null;
+  /**
+   * Gifts (ADR-0032): the payer is the buyer; the order's user is whoever received it (null until then).
+   * A refund goes to the buyer's card. The state is GiftState (gifts.ts).
+   */
+  gift: { buyerEmail: string | null; state: string; claimedAt: string | null; canceledAt: string | null; expiresAt: string | null } | null;
   /** What support staff need for the refund policy (ADR-0024). Staff decide; the refund is made at the provider. */
   refundGuide: RefundGuide;
   events: AdminBillingEvent[];

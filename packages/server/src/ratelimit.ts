@@ -28,6 +28,14 @@ export const LIMITS = {
   license: { windowSeconds: 60, max: 300 },
   /** Audit rows for refused admin calls, per caller (the refusal itself is never limited). */
   adminDeniedAudit: { windowSeconds: 60, max: 30 },
+  /** Gift checkouts (ADR-0032): the database also caps paid and waiting gifts per day. */
+  giftCreate: { windowSeconds: 600, max: 10 },
+  /** The buyer's gift actions (new link, cancel, keep) and the sent list. */
+  giftManage: { windowSeconds: 60, max: 30 },
+  /** Opening a gift link, per (HMAC'd) client address: tokens cannot be guessed, this only bounds load. */
+  giftOpen: { windowSeconds: 60, max: 30 },
+  /** Receiving or sending back a gift, per signed-in user. */
+  giftClaim: { windowSeconds: 600, max: 20 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
 } as const;

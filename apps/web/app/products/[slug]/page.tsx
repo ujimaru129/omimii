@@ -79,6 +79,7 @@ export default async function ProductPage({ params }: Props) {
       <div className="body-wash">
         <ProductActions
           product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, previewUrl: p.previewUrl, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }}
+          gift={readDeps().giftsEnabled === true}
         />
         <main className="wrap" style={{ paddingTop: 24 }}>
           {p.description || tags.length ? (

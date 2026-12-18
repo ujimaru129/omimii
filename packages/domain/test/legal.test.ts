@@ -229,4 +229,40 @@ describe("legal texts (ADR-0025)", () => {
       }
     });
   });
+  describe("gift clauses (ADR-0032)", () => {
+    const GIFT = { gifts: true };
+    it("web only, and only while gifts are on; numbering and references still hold", () => {
+      const off = renderTerms("web", "テスト", EMPTY);
+      const on = renderTerms("web", "テスト", EMPTY, GIFT);
+      expect(texts(off).join()).not.toContain("プレゼント");
+      expect(on.articles).toHaveLength(off.articles.length + 1);
+      expect(on.articles.map((a) => a.no)).toEqual(Array.from({ length: on.articles.length }, (_, i) => i + 1));
+      const gift = on.articles.find((a) => a.heading === "プレゼント")!;
+      const all = gift.paras.map((p) => p.text).join();
+      expect(all).toContain("クレジットカードに限ります");
+      expect(all).toContain("180 日以内");
+      expect(all).toContain("前のリンクは使えなくなります");
+      expect(all).not.toMatch(/undefined|第NaN/);
+      const refund = on.articles.find((a) => a.heading === "返品・返金")!;
+      expect(all).toContain(`第${refund.no}条`);
+      expect(texts(on).join()).toContain(`第${gift.no}条によります`);
+      // The app never shows gifts, whatever the flag says.
+      const app = renderTerms("app", "テスト", EMPTY, GIFT);
+      expect(app).toEqual(renderTerms("app", "テスト", EMPTY));
+      expect(renderPrivacy("app", "テスト", EMPTY, GIFT)).toEqual(renderPrivacy("app", "テスト", EMPTY));
+      expect(renderTokushoho("app", FULL, GIFT)).toEqual(renderTokushoho("app", FULL));
+    });
+    it("特商法 rows and privacy text appear with gifts on (web)", () => {
+      const off = renderTokushoho("web", FULL);
+      const on = renderTokushoho("web", FULL, GIFT);
+      expect(on.rows.length).toBe(off.rows.length + 3);
+      expect(on.rows.map((r) => r.label)).toEqual(expect.arrayContaining(["プレゼントの支払方法", "プレゼントの引渡時期", "プレゼントの取り消し・返金"]));
+      expect(on.rows.find((r) => r.label === "販売数量")?.value).toContain("プレゼントとして購入する場合を除きます");
+      expect(on.unfilled).toEqual(off.unfilled);
+      const p = JSON.stringify(renderPrivacy("web", "テスト", EMPTY, GIFT));
+      expect(p).toContain("送り主の名前とメッセージ");
+      expect(p).toContain("贈る相手の連絡先・住所は取得しません");
+      expect(JSON.stringify(renderPrivacy("web", "テスト", EMPTY))).not.toContain("プレゼント");
+    });
+  });
 });

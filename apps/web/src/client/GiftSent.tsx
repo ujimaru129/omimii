@@ -1,0 +1,185 @@
+"use client";
+import {
+  formatYen, GIFT_CARD_LABEL, GIFT_STATE_LABEL, type GiftCard, type GiftProduct, giftShareText, isUuid, lineShareUrl, type SentGift,
+} from "@mimii/domain";
+import { useEffect, useState } from "react";
+import { Art } from "../components";
+import { Icon } from "../icons";
+import { api, ApiError } from "./api";
+import { useAuth } from "./auth";
+import { giftErrorText } from "./GiftForm";
+
+const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" }) : "—");
+
+/** The card as the recipient sees it. */
+export function GiftCardView({ card, senderName, message, product }: { card: GiftCard; senderName: string | null; message: string | null; product: GiftProduct }) {
+  return (
+    <div className="gift-card">
+      <div className="gift-card-head"><Icon name="gift" size={20} />{card === "simple" ? "プレゼント" : GIFT_CARD_LABEL[card]}</div>
+      <b style={{ fontSize: 18 }}>{senderName ? `${senderName}さんからのプレゼント` : "プレゼントが届いています"}</b>
+      {message ? <p className="gift-card-msg">{message}</p> : null}
+      <div className="gift-item">
+        <Art src={product.artworkUrl} alt="" seed={product.title} />
+        <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
+          <b>{product.title}</b>
+          <span className="sub">{product.castName}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** /gifts — the gifts this account sent. */
+export function GiftList() {
+  const { ready, signedIn } = useAuth();
+  const [items, setItems] = useState<SentGift[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    api<{ items: SentGift[] }>("GET", "/v1/gifts/sent").then((r) => live && setItems(r.items)).catch((e) => live && setError(giftErrorText(e)));
+    return () => { live = false; };
+  }, [signedIn]);
+  if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
+  if (!signedIn) return <div className="panel"><p>ログインすると、送ったプレゼントを確認できます。</p><a className="btn" href="/login?next=%2Fgifts">ログイン</a></div>;
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!items) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
+  if (items.length === 0) return <p className="sub">まだプレゼントを送っていません。作品ページの「プレゼントする」から贈れます。</p>;
+  return (
+    <ul className="rows">
+      {items.map((g) => (
+        <li key={g.orderId}>
+          <a className="row" href={`/gifts/${g.orderId}`}>
+            <Art src={g.product.artworkUrl} alt="" seed={g.product.title} />
+            <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+              <b>{g.product.title}</b>
+              <span className="sub">{`${date(g.createdAt)}・${GIFT_STATE_LABEL[g.state]}`}</span>
+            </span>
+            <span className="sub">{g.amount == null ? "" : formatYen(g.amount)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Poll schedule (ms) while the payment is being confirmed, as on the purchase confirmation page. */
+const DELAYS = [800, 1500, 2000, 3000, 3000, 5000, 5000, 8000, 8000, 10000, 10000, 15000];
+
+/**
+ * /gifts/:id — after Stripe and from the list. Returning from Stripe proves nothing: the server
+ * verifies the payment; the link appears only once it has.
+ */
+export function GiftSentView({ orderId, brandName }: { orderId: string; brandName: string }) {
+  const { ready, signedIn } = useAuth();
+  const [g, setG] = useState<SentGift | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [round, setRound] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    if (!isUuid(orderId)) return setError("プレゼントが見つかりません。");
+    let live = true;
+    setSlow(false);
+    (async () => {
+      for (let i = 0; i <= DELAYS.length && live; i++) {
+        try {
+          const r = await api<SentGift>("GET", `/v1/gifts/sent/${orderId}`);
+          if (!live) return;
+          setG(r);
+          if (r.state !== "unpaid") return;
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 404) return live && setError("このプレゼントは見つかりませんでした。贈ったアカウントでログインしているか確認してください。");
+        }
+        const d = DELAYS[i];
+        if (d === undefined) break;
+        await new Promise((r) => setTimeout(r, d));
+      }
+      if (live) setSlow(true);
+    })();
+    return () => { live = false; };
+  }, [ready, signedIn, orderId, round]);
+
+  async function act(action: "reissue" | "cancel" | "keep", confirmText: string) {
+    if (!window.confirm(confirmText)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setG(await api<SentGift>("POST", `/v1/gifts/sent/${orderId}/${action}`, {}));
+    } catch (e) {
+      setError(giftErrorText(e));
+    }
+    setBusy(false);
+  }
+
+  if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
+  if (!signedIn) return <div className="panel"><p>贈ったアカウントでログインしてください。</p><a className="btn" href={`/login?next=${encodeURIComponent(`/gifts/${orderId}`)}`}>ログイン</a></div>;
+  if (!g) return error ? <p className="note warn">{error}</p> : <div className="center" aria-live="polite"><div className="spinner" /><h1 style={{ fontSize: 28 }}>お支払いを確認しています</h1></div>;
+
+  const share = g.link ? giftShareText(brandName, g.senderName, g.link) : null;
+  return (
+    <div className="panel">
+      <h1 style={{ fontSize: 28 }}>{g.state === "ready" ? "プレゼントの準備ができました" : GIFT_STATE_LABEL[g.state]}</h1>
+      <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} />
+
+      {g.state === "unpaid" ? (
+        <div aria-live="polite">
+          {slow ? (
+            <>
+              <p>お支払いの確認に時間がかかっています。お支払いが完了していれば、数分以内にリンクができます。二重に支払う必要はありません。</p>
+              <button className="btn" type="button" onClick={() => setRound((r) => r + 1)}>もう一度確認する</button>
+            </>
+          ) : <p className="sub">お支払いを確認しています…</p>}
+        </div>
+      ) : null}
+
+      {g.state === "ready" && g.link && share ? (
+        <>
+          <p>このリンクを相手に送ってください。リンクを開いてログインした人が受け取れます。受け取られるまで、リンクは他の人に見せないでください。</p>
+          <div className="gift-actions">
+            <a className="btn" href={lineShareUrl(share)} target="_blank" rel="noopener noreferrer">LINEで送る</a>
+            {typeof navigator !== "undefined" && "share" in navigator ? (
+              <button className="btn ghost" type="button" onClick={() => void navigator.share({ text: share }).catch(() => undefined)}>ほかのアプリで送る</button>
+            ) : null}
+            <button className="btn ghost" type="button" onClick={() => void navigator.clipboard.writeText(share).then(() => setCopied(true), () => setCopied(false))}>
+              {copied ? "コピーしました" : "リンクをコピー"}
+            </button>
+          </div>
+          <p className="gift-link" aria-label="受け取り用のリンク">{g.link}</p>
+          <p className="sub">{`受け取り期限：${date(g.expiresAt)}`}</p>
+        </>
+      ) : null}
+
+      {g.state === "claimed" ? <p>{`${date(g.claimedAt)}に受け取られました。`}</p> : null}
+      {g.state === "returned" ? <p>相手がすでにこの作品を持っていたため、プレゼントが戻ってきました。ご自分のライブラリに入れるか、取り消して返金を受けられます。</p> : null}
+      {g.state === "expired" ? <p>受け取りの期限が過ぎました。ご自分のライブラリに入れるか、取り消して返金を受けられます。</p> : null}
+      {g.state === "canceling" ? <p>取り消しを受け付けました。カード会社を通じて返金します（反映まで数日かかることがあります）。</p> : null}
+
+      <dl className="kv">
+        <dt>金額</dt><dd>{g.amount == null ? "—" : formatYen(g.amount)}</dd>
+        <dt>お支払い日</dt><dd>{date(g.paidAt)}</dd>
+        <dt>注文番号</dt><dd>{g.orderId}</dd>
+      </dl>
+
+      <div className="gift-actions">
+        {g.state === "ready" ? (
+          <button className="btn ghost small" type="button" disabled={busy}
+            onClick={() => void act("reissue", "新しいリンクを作ります。これまでのリンクは使えなくなります。よろしいですか？")}>リンクを作り直す</button>
+        ) : null}
+        {g.state === "returned" || g.state === "expired" ? (
+          <button className="btn small" type="button" disabled={busy}
+            onClick={() => void act("keep", "このプレゼントをご自分のライブラリに入れます。入れた後は返金できません。よろしいですか？")}>自分のライブラリに入れる</button>
+        ) : null}
+        {g.state === "ready" || g.state === "returned" || g.state === "expired" ? (
+          <button className="btn ghost small" type="button" disabled={busy}
+            onClick={() => void act("cancel", "プレゼントを取り消して返金を申し込みます。リンクは使えなくなります。よろしいですか？")}>取り消して返金を受ける</button>
+        ) : null}
+      </div>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      <a className="sub" href="/gifts">送ったプレゼントの一覧</a>
+    </div>
+  );
+}

@@ -46,6 +46,7 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   sold_out: "conflict",
   too_many_open_orders: "conflict",
   unknown_order: "invalid_input",
+  gift_limit: "conflict",
 };
 
 const INPUT_SQLSTATES: Record<string, string> = {

@@ -13,6 +13,7 @@ const PATHS = {
   up: "M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z",
   down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
   back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z",
+  gift: "M20 7h-2.18A3 3 0 0 0 12 3.76 3 3 0 0 0 6.18 7H4a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8h1a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM15 5a1 1 0 0 1 0 2h-2a2 2 0 0 1 2-2zM9 5a2 2 0 0 1 2 2H9a1 1 0 0 1 0-2zM5 9h6v1H5zm2 3h4v7H7zm6 7v-7h4v7zm6-9h-6V9h6z",
 } as const;
 export type IconName = keyof typeof PATHS;
 

@@ -88,13 +88,16 @@ export async function searchOrders(db: Db, env: BillingEnvironment, f: z.infer<t
   };
   const q = f.q ?? "";
   const kind = queryKind(q);
-  if (kind === "id") add((n) => `(o.id = $${n}::uuid or o.user_id = $${n}::uuid)`, q);
+  // Gifts (ADR-0032): the buyer is found by their id / e-mail too (they paid; the order's user received it).
+  if (kind === "id") add((n) => `(o.id = $${n}::uuid or o.user_id = $${n}::uuid
+    or exists (select 1 from public.gifts g where g.order_id = o.id and g.buyer_id = $${n}::uuid))`, q);
   if (kind === "support_id") add((n) => `o.user_id::text like $${n}`, `${(SUPPORT_ID.exec(q)?.[1] ?? "").toLowerCase()}-%`);
   // Purchase code read from a (leaked) photobook photo (ADR-0021), shown as XXXX-XXXX.
   if (kind === "mark_code") add((n) => `exists (select 1 from public.photobook_marks m where m.order_id = o.id and m.code = $${n})`, q.replace("-", "").toUpperCase());
   // Exact provider ids: store transaction id, payment intent (external_tx_id) or checkout session.
   if (kind === "provider_id") add((n) => `(o.external_tx_id = $${n} or o.provider_session_id = $${n})`, q);
-  if (kind === "email") add((n) => `lower(u.email) like $${n} escape '\\'`, `${likeEscape(q.toLowerCase())}%`);
+  if (kind === "email") add((n) => `(lower(u.email) like $${n} escape '\\'
+    or exists (select 1 from public.gifts g join auth.users b on b.id = g.buyer_id where g.order_id = o.id and lower(b.email) like $${n} escape '\\'))`, `${likeEscape(q.toLowerCase())}%`);
   if (f.state) add((n) => `o.state = $${n}`, f.state);
   if (f.provider) add((n) => `o.provider = $${n}`, f.provider);
   if (f.review) where.push("o.needs_review");
@@ -145,6 +148,11 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string, now
       order by coalesce(event_at, received_at) limit 100`,
     [id, env, row.external_tx_id, row.provider_session_id],
   );
+  const gift = (await db.query<{ buyer_email: string | null; state: string; claimed_at: Date | null; canceled_at: Date | null; expires_at: Date | null }>(
+    `select b.email as buyer_email, public.gift_state(g.order_id) as state, g.claimed_at, g.canceled_at, g.expires_at
+       from public.gifts g left join auth.users b on b.id = g.buyer_id where g.order_id = $1`,
+    [id],
+  )).rows[0];
   const mark = (await db.query<{ code: string; state: string; copies: number }>(
     `select m.code, m.state, (select count(*)::int from public.photobook_mark_copies c where c.order_id = m.order_id) as copies
        from public.photobook_marks m where m.order_id = $1`,
@@ -199,9 +207,13 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string, now
         audioMs: Number(facts?.audio ?? 0),
         hasPhotobook: facts?.photobook ?? false,
         pastRefunds: facts?.past ?? 0,
+        giftReceived: gift?.claimed_at != null,
       },
       now,
     ),
+    gift: gift
+      ? { buyerEmail: gift.buyer_email, state: gift.state, claimedAt: iso(gift.claimed_at), canceledAt: iso(gift.canceled_at), expiresAt: iso(gift.expires_at) }
+      : null,
     events: ev.rows.map(mapEvent),
   };
 }

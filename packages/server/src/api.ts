@@ -52,6 +52,10 @@ export interface ApiDeps extends BillingDeps {
   shopLotteryEnabled?: boolean;
   /** Lotteries in the iOS / Android app (FEATURE_SHOP_LOTTERY_IN_APP, ADR-0031). Off unless set. */
   shopLotteryInAppEnabled?: boolean;
+  /** Gifts of digital products on the Web (FEATURE_GIFTS, ADR-0032). Off unless set. */
+  giftsEnabled?: boolean;
+  /** HMAC key of gift links (GIFT_LINK_SECRET, >= 32 bytes). Required while gifts are on. */
+  giftLinkSecret?: Uint8Array | undefined;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;
@@ -61,7 +65,7 @@ const uuid = z.uuid();
 const PRODUCT_SLUG = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 // ------------------------------------------------------------------------------------- catalog
-export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled" | "fileDownloadEnabled" | "shopGoodsEnabled" | "shopLotteryEnabled" | "shopLotteryInAppEnabled">;
+export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseUrl" | "photobookEnabled" | "bonusEnabled" | "fileDownloadEnabled" | "shopGoodsEnabled" | "shopLotteryEnabled" | "shopLotteryInAppEnabled" | "giftsEnabled">;
 
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).

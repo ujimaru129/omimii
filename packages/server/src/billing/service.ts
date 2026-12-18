@@ -239,8 +239,11 @@ async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s:
   if (s.shopCartId) return applyStripeShopCartSession(deps, env, s);
   if (s.shopOrderId) return applyStripeShopSession(deps, env, s);
   if (!s.orderId || !s.userId) return { ok: true, note: "rejected: session without our metadata" };
+  // A gift (ADR-0032) is paid by its buyer; the order has no holder until it is received.
   const order = await deps.db.query<{ user_id: string | null; sku: string | null }>(
-    "select o.user_id, s.external_id as sku from public.orders o left join public.skus s on s.id = o.sku_id where o.id = $1",
+    `select case when g.order_id is not null then g.buyer_id else o.user_id end as user_id, s.external_id as sku
+       from public.orders o left join public.skus s on s.id = o.sku_id left join public.gifts g on g.order_id = o.id
+      where o.id = $1`,
     [s.orderId],
   );
   const row = order.rows[0];

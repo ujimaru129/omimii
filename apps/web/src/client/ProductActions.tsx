@@ -8,13 +8,15 @@ import { track } from "./track";
 
 type Props = {
   product: { id: string; slug: string; title: string; kind: string; previewUrl: string | null; purchasable: boolean; price: number | null; trackIds: string[] };
+  /** FEATURE_GIFTS (ADR-0032): show "プレゼントする". Owners can give it too. */
+  gift?: boolean;
 };
 
 /**
  * P01/W01 action row: preview button (independent short file) and the purchase entry.
  * Ownership comes from GET /v1/products/:id with the user's token; the price shown is the server's.
  */
-export function ProductActions({ product: p }: Props) {
+export function ProductActions({ product: p, gift = false }: Props) {
   const { ready, signedIn } = useAuth();
   const [owned, setOwned] = useState<{ tracks: Set<string>; photobook: boolean } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -88,6 +90,9 @@ export function ProductActions({ product: p }: Props) {
         ) : (
           <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/${p.slug}`)}`}>{`ログインして購入・${formatYen(p.price)}`}</a>
         )}
+        {gift && p.purchasable && p.price != null ? (
+          <a className="btn ghost" href={`/gift/new/${p.slug}`}><Icon name="gift" size={18} />プレゼントする</a>
+        ) : null}
       </div>
     </div>
   );

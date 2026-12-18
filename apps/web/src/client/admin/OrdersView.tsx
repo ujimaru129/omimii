@@ -279,6 +279,7 @@ export function OrderView({ id }: { id: string }) {
             {o.provider === "stripe" ? <><dt>決済セッション</dt><dd className="mono">{o.providerSessionId ?? "—"}</dd></> : null}
             {o.reviewNote ? <><dt>確認メモ</dt><dd>{o.reviewNote}</dd></> : null}
             {o.reviewedAt ? <><dt>確認</dt><dd>{fmtDate(o.reviewedAt)}・{o.reviewedByEmail ?? "—"}</dd></> : null}
+            {o.gift ? <><dt>プレゼント</dt><dd>{`贈った人：${o.gift.buyerEmail ?? "退会済み"}・状態：${o.gift.state}`}<div className="sub">{`返金は贈った人のカードへ。受け取り：${o.gift.claimedAt ?? "まだ"}・取り消し：${o.gift.canceledAt ?? "なし"}・期限：${o.gift.expiresAt ?? "—"}`}</div></dd></> : null}
             {o.photobookMark ? <><dt>写真集の購入コード</dt><dd><span className="mono">{o.photobookMark.code}</span><div className="sub">{MARK_STATE[o.photobookMark.state]}・透かし入りの写真 {o.photobookMark.copies} 枚</div></dd></> : null}
             {o.recheckedAt ? <><dt>再確認</dt><dd>{fmtDate(o.recheckedAt)}・{billingNoteText(o.recheckNote) || o.recheckNote}</dd></> : null}
           </dl>

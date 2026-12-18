@@ -27,6 +27,14 @@ function signingKey(k: Uint8Array): Uint8Array {
   return k;
 }
 
+/** Gift links are HMAC'd with GIFT_LINK_SECRET (ADR-0032); needed only while FEATURE_GIFTS is on. */
+function giftLinkSecret(on: boolean): Uint8Array | undefined {
+  if (!on) return undefined;
+  const k = base64Decode(required("GIFT_LINK_SECRET"));
+  if (k.length < 32) throw new Error("GIFT_LINK_SECRET must be at least 32 bytes (base64)");
+  return k;
+}
+
 function required(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`missing env ${name}`);
@@ -86,6 +94,7 @@ export function readDeps(): CatalogReadDeps {
     shopGoodsEnabled: featureFlagsFromEnv(process.env).shopGoods,
     shopLotteryEnabled: featureFlagsFromEnv(process.env).shopLottery,
     shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
+    giftsEnabled: featureFlagsFromEnv(process.env).gifts,
   };
   return readCached;
 }
@@ -125,6 +134,8 @@ export function deps(): ApiDeps {
     shopGoodsEnabled: featureFlagsFromEnv(process.env).shopGoods,
     shopLotteryEnabled: featureFlagsFromEnv(process.env).shopLottery,
     shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
+    giftsEnabled: featureFlagsFromEnv(process.env).gifts,
+    giftLinkSecret: giftLinkSecret(featureFlagsFromEnv(process.env).gifts),
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {

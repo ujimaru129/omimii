@@ -205,6 +205,16 @@ mark.tbd { background: var(--warn-bg); color: #ffd9d5; border-radius: 4px; paddi
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .chips li, .chip { font-size: 13px; padding: 6px 14px; border-radius: var(--pill); background: var(--surface-2); color: var(--text); font-weight: 500; }
 .chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--text); color: var(--on-accent); }
+.chip.on { background: var(--text); color: var(--on-accent); }
+label.chip { cursor: pointer; }
+label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Gifts (ADR-0032): the card the recipient opens. */
+.gift-card { display: grid; gap: 14px; padding: 24px; border-radius: 16px; background: linear-gradient(160deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--border); }
+.gift-card-head { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
+.gift-card-msg { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 16px; line-height: 1.8; margin: 0; }
+.gift-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; }
+.gift-link { font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; background: var(--surface-2); border-radius: 6px; padding: 10px 12px; }
+.gift-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .center { display: grid; place-items: center; text-align: center; gap: 16px; padding: 48px 0; }
 .spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid var(--surface-2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

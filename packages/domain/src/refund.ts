@@ -46,17 +46,20 @@ export interface RefundFacts {
   /** Sum of the order's track lengths; 0 for a photobook-only order. */
   audioMs: number;
   hasPhotobook: boolean;
+  /** A gift that its recipient has received (ADR-0032): no refund on request after that. */
+  giftReceived?: boolean;
   /** The buyer's other refunded / revoked orders (Kindle refuses frequent returns). */
   pastRefunds: number;
 }
 
-export type RefundReason = "not_paid" | "store" | "past_window" | "files_saved" | "played";
+export type RefundReason = "not_paid" | "store" | "past_window" | "files_saved" | "played" | "gift_received";
 export const REFUND_REASON_LABEL: Record<RefundReason, string> = {
   not_paid: "支払い済みの注文ではない",
   store: "ストア（App Store / Google Play）の購入は、ストアが返金を判断する",
   past_window: "購入日を含めて 7 日を過ぎている",
   files_saved: "ファイルを保存している",
   played: "再生が 10% 以上",
+  gift_received: "プレゼントで、すでに相手が受け取っている（受け取り後は返金しない。ADR-0032）",
 };
 
 export interface RefundGuide {
@@ -86,6 +89,7 @@ export function refundGuide(f: RefundFacts, now: Date): RefundGuide {
   if (day !== null && day > REFUND_WINDOW_DAYS) reasons.push("past_window");
   if (f.filesSaved > 0) reasons.push("files_saved");
   if (playedRatio !== null && playedRatio >= REFUND_MAX_PLAYED_RATIO) reasons.push("played");
+  if (f.giftReceived) reasons.push("gift_received");
   return {
     handledBy: f.provider === "stripe" ? "operator" : "store",
     day,

@@ -146,3 +146,13 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **発送**：管理画面「ショップ」→「発送管理」（support / finance）。宛先はタブ区切りでコピーできる。発送したら「発送済みにする」（追跡番号はメモ欄に）。`要確認`（在庫切れ後の支払い・金額の不一致）の注文は連絡と返金を判断する
 - [ ] **規約**：フラグを ON にすると規約・特商法・プライバシーポリシーにショップの条項が出る（下書き。配送事業者・返送の扱いが【運営者確認待ち】）。専門家の確認（B37）
 - [ ] Stripe テストモード（C40）・アプリ内課金の sandbox（C41）の確認の後に `FEATURE_SHOP_GOODS` / `FEATURE_SHOP_LOTTERY`。アプリでくじを出す `FEATURE_SHOP_LOTTERY_IN_APP` はストア審査（C42）が通ってから
+
+## 15. デジタル作品のプレゼント（ADR-0032）
+`FEATURE_GIFTS`（`true` のときだけ有効）にするまで、Web・API のどこにも出ない（アプリには常に出さない）。
+- [ ] **migration**：`20261231001000_gifts.sql` を適用
+- [ ] **秘密値**：`GIFT_LINK_SECRET`（`head -c 32 /dev/urandom | base64`、サーバーだけ）。フラグが ON で未設定・短すぎると API がエラーになる。**変えると出したリンクがすべて使えなくなる**
+- [ ] **アプリで見る**（任意）：`APPLE_APP_STORE_ID`（数字。iOS の Smart App Banner）、`APP_STORE_URL`・`PLAY_STORE_URL`（https）、`ANDROID_PACKAGE`（例 `jp.example.app`）、`APP_SCHEME`（アプリの scheme）。未設定ならそのボタンを出さない
+- [ ] **Stripe**：追加の設定は不要（プレゼントの決済画面はカードだけ）
+- [ ] **取り消しの返金**：贈った人がプレゼントを取り消すと、注文が「要確認」（メモ `gift canceled before it was received`）になる。管理画面の注文から Stripe で返金する（返金の webhook で注文が返金済みになる）
+- [ ] **規約**：フラグを ON にすると規約・特商法・プライバシーポリシーにプレゼントの条項が出る（下書き）。資金決済法と規約の専門家の確認（B45）
+- [ ] Stripe テストモード（C53）と LINE の確認（C50・C54）の後に `FEATURE_GIFTS`

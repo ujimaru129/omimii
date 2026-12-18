@@ -28,3 +28,4 @@ export * from "./refund";
 export * from "./legal";
 export * from "./notifications";
 export * from "./shop";
+export * from "./gifts";

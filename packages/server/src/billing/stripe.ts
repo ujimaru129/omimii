@@ -51,6 +51,8 @@ export interface StripeGateway {
     successUrl: string;
     cancelUrl: string;
     idempotencyKey: string;
+    /** Gifts (ADR-0032 §7): cards only, no deferred or voucher payment methods. */
+    cardOnly?: boolean;
   }): Promise<{ id: string; url: string }>;
   createShopCheckoutSession(input: ShopCheckoutInput): Promise<{ id: string; url: string }>;
   createShopCartCheckoutSession(input: ShopCartCheckoutInput): Promise<{ id: string; url: string }>;
@@ -110,6 +112,7 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
           client_reference_id: input.userId,
           metadata: { order_id: input.orderId },
           payment_intent_data: { metadata: { order_id: input.orderId } },
+          ...(input.cardOnly ? { payment_method_types: ["card" as const] } : {}),
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
           locale: "ja",
