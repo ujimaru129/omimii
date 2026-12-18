@@ -308,4 +308,28 @@ describe("wording corrections on a product on sale (ADR-0039)", () => {
     expect((await call("POST", `products/${id}/correct`, ed, { from: { title: fix.title, description: fix.description }, title: fix.title, description: "", reason: "説明文を削除" })).status).toBe(200);
     expect((await db.query("select description from products where id = $1", [id])).rows[0].description).toBeNull();
   });
+
+  it("fixes a track title of a product on sale, keeps audio locked, and audits the change", async () => {
+    const { call } = makeAdmin();
+    const ed = await staff("editor");
+    const finance = await staff("finance");
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const slug = `tfix-${Date.now().toString(36)}`;
+    const product = (await call("POST", "products", ed, { slug, title: "トラック修正", castId: cast, kind: "short", priceJpy: 480 })).body.id;
+    const track = (await call("POST", "tracks", ed, { castId: cast, title: "膝枕耳かき（誤字", description: null })).body.id;
+    expect((await call("PUT", `products/${product}/tracks`, ed, { expectedVersion: 1, trackIds: [track] })).status).toBe(200);
+    const fix = { from: { title: "膝枕耳かき（誤字", description: null }, title: "膝枕耳かき", description: null, reason: "括弧の閉じ忘れ" };
+
+    expect((await call("POST", `tracks/${track}/correct`, ed, fix)).status).toBe(409); // draft product: use the normal edit
+    await db.query("update products set status = 'published' where id = $1", [product]);
+    expect((await call("PATCH", `tracks/${track}`, ed, { title: "x" })).status).toBe(409); // normal edit stays locked
+    expect((await call("POST", `tracks/${track}/correct`, finance, fix)).status).toBe(403);
+    expect((await call("POST", `tracks/${track}/correct`, ed, { ...fix, tags: ["x"] })).status).toBe(400); // only wording
+    expect((await call("POST", `tracks/${track}/correct`, ed, fix)).status).toBe(200);
+    expect((await db.query("select title from tracks where id = $1", [track])).rows[0].title).toBe("膝枕耳かき");
+    expect((await call("POST", `tracks/${track}/correct`, ed, { ...fix, title: "別の題名" })).status).toBe(409); // stale text
+    const log = (await db.query("select detail from audit_logs where action = 'track.correct' and entity_id = $1 and outcome = 'ok'", [track])).rows;
+    expect(log).toHaveLength(1);
+    expect(log[0].detail).toMatchObject({ from: { title: "膝枕耳かき（誤字" }, to: { title: "膝枕耳かき" }, reason: "括弧の閉じ忘れ" });
+  });
 });

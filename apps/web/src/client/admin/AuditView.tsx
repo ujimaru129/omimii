@@ -10,7 +10,7 @@ const ACTION_LABEL: Record<string, string> = {
   "cast.list": "キャスト一覧を表示", "cast.read": "キャストを表示", "cast.create": "キャストを作成", "cast.update": "キャストを編集",
   "cast.payment_contact": "キャストの支払い連絡先を変更", "contract.upsert": "契約を登録",
   "agency.read": "事務所を表示", "agency.create": "事務所を作成", "agency.update": "事務所を編集",
-  "track.read": "トラックを表示", "track.create": "トラックを作成", "track.update": "トラックを編集",
+  "track.read": "トラックを表示", "track.create": "トラックを作成", "track.update": "トラックを編集", "track.correct": "販売中のトラックの誤字・表記を修正",
   "track.block_playback": "再生を停止", "track.unblock_playback": "再生の停止を解除",
   "sku.create": "販売 ID（SKU）を登録", "sku.update": "販売 ID（SKU）を変更",
   // 音源・画像（QC = 公開前に聴いて・見て確認すること）

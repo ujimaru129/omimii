@@ -2,6 +2,7 @@
 import type { AdminAsset, AdminJob, AdminTrack } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { ChaptersPanel } from "./Chapters";
+import { TextCorrection } from "./Correction";
 import { ImageField } from "./ImageField";
 import { inspectMaster, type MasterCheck, putSigned, sha256OfFile } from "./upload";
 import { adm, fmtBytes, fmtDate, fmtDur, hasRole, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
@@ -215,13 +216,18 @@ function Qc({ asset, recut, onChanged }: { asset: AdminAsset; recut: AdminJob | 
 }
 
 function Meta({ t, locked, onSaved }: { t: AdminTrack; locked: boolean; onSaved: () => Promise<void> }) {
+  const onSale = t.products.some((p) => p.status === "published" || p.status === "delisted");
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const [f, setF] = useState({ title: t.title, description: t.description ?? "", tags: t.tags.join("、") });
+  useEffect(() => setF((cur) => ({ ...cur, title: t.title, description: t.description ?? "" })), [t.title, t.description]);
   return (
     <section className="panel" aria-labelledby="meta">
       <h2 id="meta">トラック情報</h2>
-      {locked ? <p className="note">承認・公開済みの作品に入っているため編集できません。</p> : null}
+      {locked ? (
+        <p className="note">承認・公開済みの作品に入っているため、音源・内訳・タグは編集できません。{onSale ? "タイトルと説明文の誤字・表記ゆれだけは、下の「誤字・表記を直す」から販売を止めずに直せます。" : ""}</p>
+      ) : null}
+      {onSale ? <TextCorrection path={`tracks/${t.id}/correct`} title={t.title} description={t.description} onSaved={onSaved} /> : null}
       <form className="form" onSubmit={(e) => { e.preventDefault(); void run("meta", async () => { await adm("PATCH", `tracks/${t.id}`, { title: f.title, description: f.description || null, tags: f.tags.split(/[,、\s]+/).map((s) => s.trim()).filter(Boolean) }); await onSaved(); }, "保存しました"); }}>
         <fieldset disabled={locked || busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
           <div className="field"><label htmlFor="tm-title">タイトル</label><input id="tm-title" className="input sm" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>

@@ -26,6 +26,7 @@ import {
   type AdminProductSummary,
   AdminProductTracks,
   AdminProductCorrection,
+  AdminTrackCorrection,
   AdminProductUpdate,
   AdminSkuCreate,
   AdminSkuUpdate,
@@ -949,6 +950,34 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           if (problems.length) throw new AppError("invalid_input", `chapters: ${problems.join("; ")}`);
           await c.query(`update public.tracks set ${sets.join(", ")}, updated_at = now() where id = $1`, [id, ...values]);
           await audit(c, user.id, "track.update", id, b);
+        });
+        return json({ ok: true });
+      },
+    },
+
+    {
+      // Wording fixes on a track of a product on sale or delisted (ADR-0039): title and description only.
+      // Audio, chapters and tags stay locked; the audit log keeps the old and new text and the reason.
+      method: "POST", pattern: ["tracks", ":id", "correct"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "track.correct");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminTrackCorrection);
+        const norm = (s: string | null) => (s == null || s.trim() === "" ? null : s.trim());
+        const to = { title: b.title, description: norm(b.description) };
+        const from = { title: b.from.title.trim(), description: norm(b.from.description) };
+        if (to.title === from.title && to.description === from.description) throw new AppError("invalid_input", "nothing to update");
+        await withTx(db, async (c) => {
+          const cur = (await c.query<{ title: string; description: string | null; on_sale: boolean }>(
+            `select t.title, t.description, exists (select 1 from public.product_tracks pt join public.products pr on pr.id = pt.product_id
+                                                     where pt.track_id = t.id and pr.status in ('published', 'delisted')) as on_sale
+               from public.tracks t where t.id = $1 for update of t`,
+            [id],
+          )).rows[0];
+          if (!cur) throw new AppError("not_found", "track");
+          if (!cur.on_sale) throw new AppError("conflict", "not_locked: edit tracks of draft products with PATCH");
+          if (cur.title !== from.title || norm(cur.description) !== from.description) throw new AppError("conflict", "text_changed: reload and try again");
+          await c.query("update public.tracks set title = $2, description = $3, updated_at = now() where id = $1", [id, to.title, to.description]);
+          await audit(c, user.id, "track.correct", id, { from: { title: cur.title, description: cur.description }, to, reason: b.reason });
         });
         return json({ ok: true });
       },

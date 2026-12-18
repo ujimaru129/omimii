@@ -47,12 +47,15 @@ export const AdminDelist = z.object({ reason: Text(500) }).strict();
  * notation only (ADR-0039). `from` is the text the editor saw; a different current text is a
  * conflict, so two people cannot overwrite each other. Price, kind, tracks and files stay locked.
  */
-export const AdminProductCorrection = z.object({
+export const AdminTextCorrection = z.object({
   from: z.object({ title: z.string(), description: z.string().nullable() }).strict(),
   title: Text(120),
   description: z.string().trim().max(4000).nullable(),
   reason: z.string().trim().min(5).max(300),
 }).strict();
+export const AdminProductCorrection = AdminTextCorrection;
+/** The same wording fix for a track in a product on sale (its title shows in buyers' libraries). */
+export const AdminTrackCorrection = AdminTextCorrection;
 
 export const SkuProvider = z.enum(["apple", "google", "stripe"]);
 export const AdminSkuCreate = z.object({
