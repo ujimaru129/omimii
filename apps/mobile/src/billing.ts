@@ -118,7 +118,11 @@ export async function purchaseConsumable(userId: string, sku: string, orderId: s
 }
 
 /** B02: poll the server; webhooks can lag. Never asks the user to pay again. */
-export async function confirmWithServer(onAttempt?: (n: number) => void): Promise<ConfirmOutcome> {
+/**
+ * `expectTrackIds`: the tracks this purchase must unlock. "verified" only once the server lists all of
+ * them as granted (a sync can come back "verified" before the store has reported this purchase).
+ */
+export async function confirmWithServer(onAttempt?: (n: number) => void, expectTrackIds?: readonly string[]): Promise<ConfirmOutcome> {
   if (previewMode && previewPurchase.outcome === "slow") {
     for (let i = 1; i <= 3; i++) {
       onAttempt?.(i);
@@ -130,7 +134,7 @@ export async function confirmWithServer(onAttempt?: (n: number) => void): Promis
     onAttempt?.(i);
     try {
       const r = await api.billingSync("revenuecat");
-      if (r.status === "verified") return "verified";
+      if (r.status === "verified" && (!expectTrackIds?.length || expectTrackIds.every((t) => r.grantedTrackIds.includes(t)))) return "verified";
     } catch {
       // network blips: keep trying within the window
     }

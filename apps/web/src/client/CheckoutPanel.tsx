@@ -17,14 +17,16 @@ export function CheckoutPanel({ product: p }: Props) {
   const [owned, setOwned] = useState<{ tracks: Set<string>; photobook: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const idempotencyKey = useMemo(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random()}`), []);
 
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
+    setError(null);
     api<ProductDetail>("GET", `/v1/products/${p.id}`).then((d) => live && setOwned({ tracks: new Set(d.ownedTrackIds), photobook: d.photobook?.owned === true })).catch((e) => live && setError(errorText(e)));
     return () => { live = false; };
-  }, [signedIn, p.id]);
+  }, [signedIn, p.id, reload]);
 
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) {
@@ -87,6 +89,9 @@ export function CheckoutPanel({ product: p }: Props) {
         <Icon name="lock" size={18} />{busy ? "決済画面を準備中…" : `${formatYen(p.price)}を支払う`}
       </button>
       {error ? <p className="error" role="alert">{error}</p> : null}
+      {error && owned === null ? (
+        <button className="btn ghost" type="button" onClick={() => setReload((n) => n + 1)}>購入状況を読み込み直す</button>
+      ) : null}
       <p className="sub">
         ボタンを押すと Stripe の決済画面に移動します。カード情報は当サービスでは保存しません。
         購入の前に<a href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>と<a href="/legal/tokushoho" style={{ textDecoration: "underline" }}>特定商取引法に基づく表記</a>をご確認ください。

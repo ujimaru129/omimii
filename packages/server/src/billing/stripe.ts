@@ -14,6 +14,12 @@ export interface ShopCheckoutInput {
   collectShipping: boolean;
   /** Return terms shown above Stripe's pay button (特商法 12 条の 6). */
   submitNote: string;
+  /**
+   * Lotteries: card (incl. Apple Pay / Google Pay) only. A delayed method (e.g. convenience-store
+   * payment) could complete after the reservation lapsed: drawing from a box that has moved on, and
+   * slipping past the minors' monthly cap (B37), which counts open reservations and paid orders.
+   */
+  cardOnly?: boolean;
   successUrl: string;
   cancelUrl: string;
   idempotencyKey: string;
@@ -134,6 +140,7 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
                 }],
               }
             : {}),
+          ...(input.cardOnly ? { payment_method_types: ["card" as const] } : {}),
           custom_text: { submit: { message: input.submitNote } },
           client_reference_id: input.userId,
           metadata: { shop_order_id: input.shopOrderId },
@@ -204,6 +211,26 @@ export type StripeAction =
   | { kind: "refund"; paymentIntentId: string; full: boolean }
   | { kind: "dispute_lost"; paymentIntentId: string }
   | { kind: "ignore"; reason: string };
+
+/**
+ * What the webhook inbox keeps of a Stripe event: only the fields processing reads (ids, status,
+ * metadata, amounts). Names, emails, phone numbers and addresses (customer_details,
+ * collected_information, shipping, billing_details) are never stored: the address the shop needs
+ * is read from the re-fetched Checkout Session into the order, which is erased on schedule (audit).
+ */
+const KEEP_OBJECT_FIELDS = [
+  "id", "object", "status", "payment_status", "payment_intent", "metadata", "client_reference_id", "mode",
+  "livemode", "currency", "amount", "amount_total", "amount_refunded", "refunded", "created",
+] as const;
+export function redactStripeEvent(ev: Stripe.Event): Record<string, unknown> {
+  const o = (ev.data?.object ?? {}) as unknown as Record<string, unknown>;
+  const kept: Record<string, unknown> = {};
+  for (const k of KEEP_OBJECT_FIELDS) if (k in o) kept[k] = o[k];
+  // payment_intent may be expanded into an object with billing details: keep its id only.
+  const pi = kept.payment_intent;
+  if (pi && typeof pi === "object") kept.payment_intent = (pi as { id?: unknown }).id ?? null;
+  return { id: ev.id, object: "event", type: ev.type, livemode: ev.livemode, created: ev.created, api_version: ev.api_version, data: { object: kept } };
+}
 
 export function classifyStripeEvent(ev: Stripe.Event): StripeAction {
   switch (ev.type) {

@@ -57,8 +57,16 @@ export interface LicenseContext {
   rollbackToleranceMs?: number;
 }
 
-export function evaluateOfflineLicense(license: string, publicKey: Uint8Array, ctx: LicenseContext): LicenseDecision {
-  return evaluateSigned(PREFIX, OfflineLicensePayload, license, publicKey, ctx);
+/**
+ * `trackId`: the track about to play. A license signed for another track (a stored license copied to
+ * another track's slot) is refused.
+ */
+export function evaluateOfflineLicense(
+  license: string, publicKey: Uint8Array, ctx: LicenseContext & { trackId?: string },
+): LicenseDecision | { ok: false; reason: "wrong_track" } {
+  const d = evaluateSigned(PREFIX, OfflineLicensePayload, license, publicKey, ctx);
+  if (d.ok && ctx.trackId !== undefined && d.payload.trk !== ctx.trackId) return { ok: false, reason: "wrong_track" };
+  return d;
 }
 
 /**

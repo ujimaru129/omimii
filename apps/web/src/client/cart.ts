@@ -40,6 +40,29 @@ export function removeFromCart(itemIds: string[]): void {
   writeCart(left);
 }
 
+const CLEARED = "shop.cart.cleared.v1";
+
+/**
+ * Removes a paid cart's items once per cart: opening an old order later must not take out items put
+ * in the cart again since.
+ */
+export function clearPaidCart(cartId: string, itemIds: string[]): void {
+  let done: string[] = [];
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(CLEARED) ?? "[]");
+    if (Array.isArray(raw)) done = raw.filter((x): x is string => typeof x === "string");
+  } catch {
+    done = [];
+  }
+  if (done.includes(cartId)) return;
+  removeFromCart(itemIds);
+  try {
+    window.localStorage.setItem(CLEARED, JSON.stringify([...done, cartId].slice(-50)));
+  } catch {
+    // Storage blocked: the items were removed this time.
+  }
+}
+
 /** The cart, kept in step across tabs and components. */
 export function useCart(): ShopCartLine[] | null {
   const [lines, setLines] = useState<ShopCartLine[] | null>(null);

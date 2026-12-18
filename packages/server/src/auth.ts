@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, type JWTPayload, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { AppError } from "./errors";
 import type { Db } from "./db";
+import { LIMITS } from "./ratelimit";
 
 export interface AuthUser {
   id: string;
@@ -35,7 +36,11 @@ export function createJwtVerifier(opts: {
         algorithms: ["ES256", "RS256", "EdDSA"],
         clockTolerance: 30,
       }));
-    } catch {
+    } catch (e) {
+      // The key set could not be fetched (auth provider down / slow): 503, so clients retry instead of
+      // signing the user out.
+      const code = (e as { code?: string }).code;
+      if (code === "ERR_JWKS_TIMEOUT" || (!code && e instanceof TypeError)) throw new AppError("unavailable", "sign-in check is unavailable");
       throw new AppError("unauthenticated", "invalid token");
     }
     if (!payload.sub || !UUID.test(payload.sub)) throw new AppError("unauthenticated", "invalid subject");
@@ -71,6 +76,12 @@ export async function requireStaff(db: Db, user: AuthUser, roles: StaffRole[], a
   const ok = allowed.rows[0]?.ok === true;
   const mfa = user.aal === "aal2";
   if (!ok || !mfa) {
+    // One row per refusal, up to a limit per caller: a signed-in user hammering the admin API must not
+    // fill the audit log (the refusal itself always happens).
+    const hit = await db.query<{ wait: number }>("select public.rate_limit_hit($1,$2,$3) as wait", [
+      `adminDeniedAudit:${user.id}`, LIMITS.adminDeniedAudit.windowSeconds, LIMITS.adminDeniedAudit.max,
+    ]);
+    if (Number(hit.rows[0]?.wait ?? 0) > 0) throw new AppError("forbidden", ok ? "MFA required" : "insufficient role");
     await db.query("select public.audit($1, $2, null, $3, 'denied')", [
       user.id,
       action,

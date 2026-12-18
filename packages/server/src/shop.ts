@@ -186,6 +186,7 @@ export function shopCheckout(deps: ApiDeps): Handler {
         shippingJpy: o.shipping_jpy,
         collectShipping: o.kind === "goods" || o.lottery_mode === "physical",
         submitNote: shopReturnSummary(o.kind === "lottery" ? "lottery" : "goods", o.kind === "goods" || o.lottery_mode === "physical"),
+        cardOnly: o.kind === "lottery",
         successUrl: `${deps.webBaseUrl}/shop/orders/${o.order_id}`,
         cancelUrl: `${deps.webBaseUrl}/shop/${it.slug}`,
         idempotencyKey: body.idempotencyKey,
@@ -193,8 +194,9 @@ export function shopCheckout(deps: ApiDeps): Handler {
         expiresAt: new Date(reservedUntil.getTime() - (SHOP_RESERVATION_MINUTES - SHOP_CHECKOUT_EXPIRES_MINUTES) * 60_000),
       });
     } catch (e) {
-      // Nothing to pay: give the stock back at once.
-      await deps.db.query("select public.close_unpaid_shop_order($1, 'failed')", [o.order_id]);
+      // Nothing to pay: give the stock back at once. Not on a retry: the session made the first time
+      // may still be open and paid (the reservation then lapses on its own).
+      if (!o.reused) await deps.db.query("select public.close_unpaid_shop_order($1, 'failed')", [o.order_id]);
       deps.log?.("shop checkout: stripe session failed", { shopOrderId: o.order_id, error: (e as Error).message });
       throw new AppError("unavailable", "checkout is not available right now");
     }
@@ -247,7 +249,7 @@ export function shopCartCheckout(deps: ApiDeps): Handler {
         expiresAt: new Date(reservedUntil.getTime() - (SHOP_RESERVATION_MINUTES - SHOP_CHECKOUT_EXPIRES_MINUTES) * 60_000),
       });
     } catch (e) {
-      await deps.db.query("select public.close_unpaid_shop_cart($1, 'failed')", [first.cart_id]);
+      if (!first.reused) await deps.db.query("select public.close_unpaid_shop_cart($1, 'failed')", [first.cart_id]);
       deps.log?.("shop cart checkout: stripe session failed", { shopCartId: first.cart_id, error: (e as Error).message });
       throw new AppError("unavailable", "checkout is not available right now");
     }

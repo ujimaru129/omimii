@@ -189,17 +189,20 @@ export const MediaTicketResponse = z.object({
   stream: z.object({ url: z.url(), headers: z.object({ authorization: z.string() }) }),
   expiresAt: z.iso.datetime(),
   assetVersion: z.int().positive(),
+  /** The server's clock when the ticket was signed: clients time renewals from it, not their own clock. */
+  serverTime: z.iso.datetime().optional(),
 });
 export type MediaTicketResponse = z.infer<typeof MediaTicketResponse>;
 
 export const MediaLicenseRequest = z.object({
   trackId: z.uuid(),
   deviceId: z.string().min(8).max(128),
-  assetVersion: z.int().positive(),
+  assetVersion: z.int().positive().max(2_147_483_647),
 }).strict();
 export const MediaLicenseResponse = z.object({ license: z.string(), expiresAt: z.iso.datetime(), serverTime: z.iso.datetime() });
 
-export const ProgressRequest = z.object({ positionMs: z.int().nonnegative() }).strict();
+// Database int columns: anything above is refused here (400), not by the database.
+export const ProgressRequest = z.object({ positionMs: z.int().nonnegative().max(2_147_483_647) }).strict();
 
 export const LibraryQuery = z.object({
   cursor: Cursor.optional(),

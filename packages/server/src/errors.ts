@@ -48,9 +48,22 @@ const DB_CODE_MAP: Record<string, ErrorCode> = {
   unknown_order: "invalid_input",
 };
 
+const INPUT_SQLSTATES: Record<string, string> = {
+  "22003": "number out of range",
+  "22P02": "malformed value",
+  "22007": "malformed date",
+  "22008": "date out of range",
+  "23514": "value not allowed",
+  "23503": "unknown reference",
+};
+
 export function fromDbError(err: unknown): AppError | null {
   if (typeof err !== "object" || err === null) return null;
   const e = err as { code?: string; message?: string };
+  // Input the database refused on its own (a number out of range, malformed text, a check or a
+  // reference that does not hold): the request was bad, not the server. No database text to the client.
+  const input = e.code ? INPUT_SQLSTATES[e.code] : undefined;
+  if (input) return new AppError("invalid_input", input);
   if (e.code !== "P0001" || !e.message) return null;
   const [prefix] = e.message.split(":", 1);
   const code = prefix ? DB_CODE_MAP[prefix.trim()] : undefined;

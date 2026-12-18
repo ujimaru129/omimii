@@ -2,7 +2,7 @@ import type { BillingEnvironment, ShopShipping } from "@mimii/domain";
 import type { Db } from "../db";
 import { AppError, dbErrorKey } from "../errors";
 import { classifyRevenueCatEvent, RevenueCatEvent, type RevenueCatVerifier } from "./revenuecat";
-import { classifyStripeEvent, type StripeGateway, type VerifiedCheckoutSession } from "./stripe";
+import { classifyStripeEvent, redactStripeEvent, type StripeGateway, type VerifiedCheckoutSession } from "./stripe";
 import type Stripe from "stripe";
 
 export interface BillingDeps {
@@ -31,7 +31,7 @@ export async function recordStripeEvent(db: Db, ev: Stripe.Event): Promise<boole
   const env: BillingEnvironment = ev.livemode ? "production" : "sandbox";
   const r = await db.query<{ inserted: boolean }>(
     "select public.record_billing_event('stripe', $1, $2, $3, $4, $5) as inserted",
-    [env, ev.id, ev.type, new Date(ev.created * 1000), JSON.stringify(ev)],
+    [env, ev.id, ev.type, new Date(ev.created * 1000), JSON.stringify(redactStripeEvent(ev))],
   );
   return r.rows[0]?.inserted === true;
 }
@@ -258,6 +258,9 @@ async function applyStripeSession(deps: BillingDeps, env: BillingEnvironment, s:
     orderId: s.orderId,
     sessionId: s.id,
   });
+  // A second payment of an already paid order: the order is flagged; the inbox lists the event for
+  // support (refund the second payment intent).
+  if (r.outcome === "duplicate_payment") return { ok: true, orderId: r.orderId, note: `rejected: duplicate payment ${s.paymentIntentId}` };
   return { ok: true, orderId: r.orderId, note: r.outcome };
 }
 
@@ -310,19 +313,22 @@ export async function drainBillingInbox(deps: BillingDeps, limit = 20): Promise<
       result = { ok: false, retry: true, error: err instanceof Error ? err.message : String(err) };
     }
     if (!result.ok) failed++;
-    await deps.db.query("select public.finish_billing_event($1,$2,$3,$4,$5,$6)", [
-      e.provider,
-      e.environment,
-      e.event_id,
-      result.ok,
-      result.ok ? result.note : result.error,
-      result.ok ? (result.orderId ?? null) : null,
-    ]);
+    const finish = (orderId: string | null) =>
+      deps.db.query("select public.finish_billing_event($1,$2,$3,$4,$5,$6)", [
+        e.provider, e.environment, e.event_id, result.ok, result.ok ? result.note : result.error, orderId,
+      ]);
+    try {
+      await finish(result.ok ? (result.orderId ?? null) : null);
+    } catch {
+      // An order id taken from event metadata that is not in this database (e.g. another
+      // environment sharing the Stripe account) must not block the inbox: finish without the link.
+      await finish(null);
+    }
     if (result.ok && result.shopOrderId) {
       await deps.db.query(
         "update public.billing_events set shop_order_id = $4 where provider = $1 and environment = $2 and event_id = $3",
         [e.provider, e.environment, e.event_id, result.shopOrderId],
-      );
+      ).catch(() => undefined); // a link for support lookups only (unknown order: leave it out)
     }
   }
   return { processed: claimed.rows.length, failed };
@@ -477,7 +483,7 @@ async function checkStripeOrder(deps: BillingDeps, env: BillingEnvironment, orde
   if (s.paymentStatus === "paid") {
     const r = await applyStripeSession(deps, env, s);
     if (!r.ok) return r.error;
-    return r.note === "granted" || r.note === "already_paid" ? "paid" : r.note;
+    return r.note === "granted" || r.note === "already_paid" || r.note.startsWith("rejected: duplicate payment") ? "paid" : r.note;
   }
   if (s.status === "expired") {
     const r = await deps.db.query<{ s: string }>("select public.close_unpaid_order($1, 'canceled') as s", [orderId]);

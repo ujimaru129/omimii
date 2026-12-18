@@ -22,7 +22,17 @@ if [[ ! "$TARGET_DB" =~ ^restore_drill_[a-z0-9_]+$ ]]; then
   exit 2
 fi
 TARGET_URL="${TARGET_ADMIN_URL%/*}/${TARGET_DB}"
-DUMP="$(mktemp -d)/drill.dump"
+DUMP_DIR="$(mktemp -d)"
+DUMP="${DUMP_DIR}/drill.dump"
+# Removed however the drill ends (a failed restore or check included), unless KEEP=1: a copy of the
+# source database must not be left behind on the drill machine.
+cleanup() {
+  if [[ "$KEEP" != "1" ]]; then
+    psql "$TARGET_ADMIN_URL" -qc "drop database if exists ${TARGET_DB} with (force)" >/dev/null 2>&1 || true
+    rm -rf "$DUMP_DIR"
+  fi
+}
+trap cleanup EXIT
 
 now_ms() { date +%s%3N; }
 t0=$(now_ms)
@@ -68,8 +78,4 @@ echo "  tables (rows / fingerprint, source = restored):"
 paste -d' ' <(echo "$src") <(echo "$dst") | awk -F'[| ]' '{ printf "    %-16s %8s  %s\n", $1, $2, ($3 == $6 ? "same" : "DIFFERENT") }'
 echo "  functions present: $functions, tables without forced RLS: $no_rls, client SELECT grants: $client_selects"
 
-if [[ "$KEEP" != "1" ]]; then
-  psql "$TARGET_ADMIN_URL" -qc "drop database if exists ${TARGET_DB} with (force)"
-  rm -f "$DUMP"
-fi
 [[ "$status" == "ok" ]]

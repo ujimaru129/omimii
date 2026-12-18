@@ -4,7 +4,14 @@ import { createReadStream } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 
-const run = promisify(execFile);
+const exec = promisify(execFile);
+/**
+ * A hung or runaway ffmpeg is killed before the job's 30-minute lease runs out, so the job fails
+ * (and is retried a bounded number of times) instead of being claimed again while still running.
+ */
+export const FFMPEG_TIMEOUT_MS = Number(process.env.FFMPEG_TIMEOUT_MS ?? 25 * 60_000);
+const run = (cmd: string, args: string[], opts: { maxBuffer?: number } = {}) =>
+  exec(cmd, args, { maxBuffer: 8 << 20, ...opts, timeout: FFMPEG_TIMEOUT_MS, killSignal: "SIGKILL" });
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
 
@@ -49,7 +56,8 @@ export async function probe(file: string): Promise<ProbeResult> {
     codec: s.codec_name,
     channels: s.channels,
     sampleRate: Number(s.sample_rate),
-    durationMs: Math.round(Number(j.format.duration) * 1000),
+    // No duration (NaN) reads as 0, which the callers refuse ("長さが分かりません").
+    durationMs: Number.isFinite(Number(j.format.duration)) ? Math.round(Number(j.format.duration) * 1000) : 0,
     bitRate: s.bit_rate ? Number(s.bit_rate) : j.format.bit_rate ? Number(j.format.bit_rate) : null,
     sampleFmt: s.sample_fmt ?? null,
     bitsPerRawSample: s.bits_per_raw_sample ? Number(s.bits_per_raw_sample) : null,
@@ -165,7 +173,9 @@ async function describe(file: string): Promise<DeliveryResult> {
 
 /** SPEC 6 delivery: AAC-LC 256 kbps stereo 48 kHz, faststart. Channel order preserved (-ac 2, no pan). */
 export async function transcodeDelivery(master: string, out: string): Promise<DeliveryResult> {
-  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", master, "-map", "0:a:0", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", out]);
+  await run(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-i", master, "-map", "0:a:0",
+    // No tags, chapters or encoder info from the master (recorder / DAW tags can carry real names).
+    "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", out]);
   const d = await describe(out);
   if (d.boxes.indexOf("moov") > d.boxes.indexOf("mdat")) throw new Error("faststart failed: moov after mdat");
   return d;
@@ -176,7 +186,7 @@ export async function makePreview(master: string, out: string, startSec: number,
   if (seconds < 30 || seconds > 90) throw new Error("preview must be 30–90 s");
   await run(FFMPEG, [
     "-hide_banner", "-loglevel", "error", "-y", "-ss", String(startSec), "-t", String(seconds), "-i", master,
-    "-map", "0:a:0", "-af", `afade=t=in:d=1,afade=t=out:st=${seconds - 2}:d=2`,
+    "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-af", `afade=t=in:d=1,afade=t=out:st=${seconds - 2}:d=2`,
     "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", out,
   ]);
   return describe(out);

@@ -1,8 +1,9 @@
 "use client";
-import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, PHOTOBOOK_PREPARING_POLL_MS, photoPositionLabel, type PhotoSource } from "@mimii/domain";
+import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
+import { usePreparingPoll } from "./poll";
 
 /** Tickets are renewed this long before they expire (the list is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -155,11 +156,7 @@ export function PhotobookViewer({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { if (signedIn) void refresh(); }, [signedIn, refresh]);
   // The buyer's watermarked copies are made after the purchase (ADR-0021): ask again until ready.
-  useEffect(() => {
-    if (book?.status !== "preparing") return;
-    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
-    return () => clearTimeout(t);
-  }, [book, refresh]);
+  usePreparingPoll(book?.status === "preparing", book, refresh);
   const images = useTicketedImages(refresh);
 
   const photos = book?.photos ?? [];

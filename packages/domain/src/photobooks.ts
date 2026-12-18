@@ -34,7 +34,7 @@ export const AdminPhotoAlt = z.object({ altText: Alt }).strict();
 export const AdminPhotoReview = z.object({ approved: z.boolean(), note: z.string().trim().max(500).optional() }).strict()
   .refine((b) => b.approved || (b.note ?? "").length >= 3, { message: "a reason is required to reject", path: ["note"] });
 export const AdminPhotoSample = z.object({ sample: z.boolean() }).strict();
-export const AdminPhotoReorder = z.object({ expectedVersion: z.int().positive(), photoIds: z.array(z.uuid()).min(1).max(PHOTOS_MAX) }).strict();
+export const AdminPhotoReorder = z.object({ expectedVersion: z.int().positive().max(2_147_483_647), photoIds: z.array(z.uuid()).min(1).max(PHOTOS_MAX) }).strict();
 export const AdminPhotoBlock = z.object({ basis: z.string().trim().min(10).max(1000) }).strict();
 export const AdminPhotoUnblock = z.object({ note: z.string().trim().min(3).max(1000) }).strict();
 export const AdminPhotoRightsInput = z.object({

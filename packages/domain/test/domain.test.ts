@@ -114,6 +114,10 @@ describe("offline license", () => {
     expect(evaluateOfflineLicense(lic, pk, { ...ctx, userId: T })).toEqual({ ok: false, reason: "wrong_user" });
     expect(evaluateOfflineLicense(lic, pk, { ...ctx, deviceId: "device-0002" })).toEqual({ ok: false, reason: "wrong_device" });
   });
+  it("is bound to its track when the player names one (audit W5)", () => {
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, trackId: T }).ok).toBe(true);
+    expect(evaluateOfflineLicense(lic, pk, { ...ctx, trackId: A })).toEqual({ ok: false, reason: "wrong_track" });
+  });
   it("expires and resists clock rollback", () => {
     const after = (payload.exp + 1) * 1000;
     expect(evaluateOfflineLicense(lic, pk, { ...ctx, nowMs: after, highWaterMs: after })).toMatchObject({ reason: "expired" });
@@ -194,6 +198,8 @@ describe("shop (ADR-0031)", () => {
     expect(odds.get("c")).toBe(0);
     expect(formatOdds(0.25)).toBe("25%");
     expect(formatOdds(1 / 3)).toBe("33.3%");
+    expect(formatOdds(0.9996)).toBe("99.9%超"); // never rounds up to a certain-looking 100% (audit W6)
+    expect(formatOdds(1)).toBe("100%");
     expect(formatOdds(0.0004)).toBe("0.1%未満");
     expect(formatOdds(0)).toBe("0%");
     expect(lotteryOdds([{ id: "a", quantityLeft: 0, lastOne: false }]).get("a")).toBe(0);

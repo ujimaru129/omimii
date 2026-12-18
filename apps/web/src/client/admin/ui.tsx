@@ -39,7 +39,12 @@ export function useAdmin<T>(path: string | null, poll?: (data: T) => boolean) {
   const shouldPoll = data != null && poll ? poll(data) : false;
   useEffect(() => {
     if (!shouldPoll) return;
-    const t = setInterval(() => void reload(), 3000);
+    // Every 3 s while the page is visible, for at most 10 minutes (a forgotten tab stops asking).
+    let n = 0;
+    const t = setInterval(() => {
+      if (++n > 200) return clearInterval(t);
+      if (typeof document === "undefined" || !document.hidden) void reload();
+    }, 3000);
     return () => clearInterval(t);
   }, [shouldPoll, reload]);
   return { data, error, reload, setData };

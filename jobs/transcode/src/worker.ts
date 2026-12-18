@@ -211,8 +211,20 @@ async function markJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<
       copies.push(s.photo_id ? { photoId: s.photo_id, viewKey } : { bonusId: id, viewKey });
     }
   };
-  await Promise.all(Array.from({ length: Math.min(MARK_CONCURRENCY, sources.length) }, one));
+  // Every runner stops before the result is decided; on a failure the copies uploaded by this run are
+  // removed again (they are not recorded, so a later refund could not find them to delete).
+  const runs = await Promise.allSettled(Array.from({ length: Math.min(MARK_CONCURRENCY, sources.length) }, one));
+  const failed = runs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) {
+    next = sources.length;
+    await removeUploaded(deps, copies.map((c) => c.viewKey));
+    throw failed.reason;
+  }
   return { code: m.code, copies };
+}
+
+async function removeUploaded(deps: WorkerDeps, keys: string[]): Promise<void> {
+  for (const k of keys) await deps.store.delete("private", k).catch(() => undefined);
 }
 
 async function processBonusJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Promise<Record<string, unknown>> {
@@ -279,16 +291,21 @@ async function shopMarkJob(deps: WorkerDeps, job: ClaimedJob, dir: string): Prom
     [job.shop_order_id],
   )).rows;
   const copies: Array<{ bonusId: string; viewKey: string }> = [];
-  for (const s of sources) {
-    const src = join(dir, `${s.bonus_id}.jpg`);
-    const out = join(dir, `${s.bonus_id}-m.jpg`);
-    await deps.store.download("private", s.media_key, src);
-    await watermarkPhoto(src, out, m.code);
-    const viewKey = `bonuses/${s.product_id}/${s.bonus_id}/s/${job.shop_order_id}.jpg`;
-    await deps.store.upload("private", viewKey, out, "image/jpeg");
-    await rm(src, { force: true });
-    await rm(out, { force: true });
-    copies.push({ bonusId: s.bonus_id, viewKey });
+  try {
+    for (const s of sources) {
+      const src = join(dir, `${s.bonus_id}.jpg`);
+      const out = join(dir, `${s.bonus_id}-m.jpg`);
+      await deps.store.download("private", s.media_key, src);
+      await watermarkPhoto(src, out, m.code);
+      const viewKey = `bonuses/${s.product_id}/${s.bonus_id}/s/${job.shop_order_id}.jpg`;
+      await deps.store.upload("private", viewKey, out, "image/jpeg");
+      await rm(src, { force: true });
+      await rm(out, { force: true });
+      copies.push({ bonusId: s.bonus_id, viewKey });
+    }
+  } catch (e) {
+    await removeUploaded(deps, copies.map((c) => c.viewKey));
+    throw e;
   }
   return { code: m.code, copies };
 }

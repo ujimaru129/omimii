@@ -1,8 +1,9 @@
 "use client";
-import { BONUS_KIND_LABEL, type BonusItem, type BonusListResponse, bonusFileName, PHOTOBOOK_PREPARING_POLL_MS } from "@mimii/domain";
+import { BONUS_KIND_LABEL, type BonusItem, type BonusListResponse, bonusFileName } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
+import { usePreparingPoll } from "./poll";
 
 /** Fetches the list again (fresh tickets); used by players and wallpapers when a ticket expired. */
 export type Refresh = () => Promise<{ items: BonusItem[] } | null>;
@@ -42,15 +43,11 @@ export function BonusViewer({ id }: { id: string }) {
 
   useEffect(() => { if (ready && signedIn) void refresh(); }, [ready, signedIn, refresh]);
   // Wallpaper copies are made right after the purchase: look again in a few seconds.
-  useEffect(() => {
-    if (data?.status !== "preparing") return;
-    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
-    return () => clearTimeout(t);
-  }, [data, refresh]);
+  usePreparingPoll(data?.status === "preparing", data, refresh);
   // Renew the tickets before they expire, so a paused player or a later save still works.
   useEffect(() => {
     if (!data) return;
-    const t = setTimeout(() => void refresh(), Math.max(5_000, Date.parse(data.expiresAt) - Date.now() - RENEW_BEFORE_MS));
+    const t = setTimeout(() => void refresh(), Math.max(60_000, Date.parse(data.expiresAt) - Date.now() - RENEW_BEFORE_MS));
     return () => clearTimeout(t);
   }, [data, refresh]);
 

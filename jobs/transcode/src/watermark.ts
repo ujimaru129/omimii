@@ -166,7 +166,11 @@ export async function watermarkPhoto(input: string, output: string, code: string
   const { width, height, channels } = info;
   const L = markLayout(width, height);
   const [first, last] = L.blocks;
-  if (!first || !last || first.x + L.width > width || first.y + L.height > height || last.x < first.x + L.width) {
+  // The blocks sit in opposite corners: on a tall or wide photo they may share columns or rows,
+  // which is fine; they only must not overlap (with a cell of soft edge around each).
+  const gap = L.cell * 2;
+  const apart = first && last && (last.x >= first.x + L.width + gap || last.y >= first.y + L.height + gap);
+  if (!first || !last || first.x + L.width > width || first.y + L.height > height || !apart) {
     throw new Error("photo too small for the mark");
   }
   for (const b of L.blocks) {

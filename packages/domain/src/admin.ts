@@ -12,7 +12,7 @@ const Text = (max: number) => z.string().trim().min(1).max(max);
 const OptText = (max: number) => z.string().trim().max(max).nullable().optional();
 const Tags = z.array(z.string().trim().min(1).max(20)).max(10);
 const When = z.iso.datetime({ offset: true }).nullable().optional();
-const Version = z.int().positive();
+const Version = z.int().positive().max(2_147_483_647);
 
 export const AdminCastCreate = z.object({ slug: Slug, name: Text(60), bio: OptText(2000) }).strict();
 export const AdminCastUpdate = z.object({ name: Text(60).optional(), bio: OptText(2000), published: z.boolean().optional() }).strict();

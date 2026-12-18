@@ -126,8 +126,14 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
     try {
       const key = keys.current.get(qty) ?? attemptKey();
       keys.current.set(qty, key);
-      const r = await api.shopCheckout(item.id, qty, key);
-      if (r.url) await Linking.openURL(r.url);
+      // The earlier checkout with this key has ended (paid, expired): start a new one.
+      const r = await api.shopCheckout(item.id, qty, key).catch((e: unknown) => {
+        if (!(e instanceof ApiError) || e.reason !== "checkout_closed") throw e;
+        const fresh = attemptKey();
+        keys.current.set(qty, fresh);
+        return api.shopCheckout(item.id, qty, fresh);
+      });
+      if (r.url?.startsWith("https://")) await Linking.openURL(r.url); // our server's Stripe link: https only
       router.push(`/shop/order/${r.orderId}`);
     } catch (e) {
       setErr(shopError(e));
@@ -203,6 +209,8 @@ function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; use
         setNote({ tone: "warn", text: r.message ?? "ストアで購入できませんでした。" });
       }
     } catch (e) {
+      // The hold for this key has lapsed: the next tap starts a new one.
+      if (e instanceof ApiError && e.reason === "checkout_closed") keys.current.delete(sku);
       setNote({ tone: "warn", text: shopError(e) });
     } finally {
       setBusy(null);

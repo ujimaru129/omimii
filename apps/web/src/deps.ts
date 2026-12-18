@@ -14,6 +14,19 @@ import {
   type PushSender,
 } from "@mimii/server";
 
+/** Media tickets are short-lived by design (ADR-0005): 60 s to 15 min. */
+function ticketTtl(raw: string | undefined): number {
+  const n = Number(raw ?? 300);
+  if (!Number.isInteger(n) || n < 60 || n > 900) throw new Error("MEDIA_TICKET_TTL_SECONDS must be an integer from 60 to 900");
+  return n;
+}
+
+/** The Ed25519 seed that signs offline licenses: exactly 32 bytes. */
+function signingKey(k: Uint8Array): Uint8Array {
+  if (k.length !== 32) throw new Error("LICENSE_SIGNING_KEY must be 32 bytes (base64)");
+  return k;
+}
+
 function required(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`missing env ${name}`);
@@ -98,8 +111,8 @@ export function deps(): ApiDeps {
     mediaBaseUrl: required("MEDIA_BASE_URL"),
     previewBaseUrl: required("PREVIEW_BASE_URL"),
     mediaTicketSecret: base64Decode(required("MEDIA_TICKET_SECRET")),
-    mediaTicketTtlSeconds: Number(process.env.MEDIA_TICKET_TTL_SECONDS ?? 300),
-    licenseSigningKey: base64Decode(required("LICENSE_SIGNING_KEY")),
+    mediaTicketTtlSeconds: ticketTtl(process.env.MEDIA_TICKET_TTL_SECONDS),
+    licenseSigningKey: signingKey(base64Decode(required("LICENSE_SIGNING_KEY"))),
     licenseTtlDays: Number(process.env.LICENSE_TTL_DAYS ?? OFFLINE_LICENSE_DAYS),
     revenueCatWebhookAuth: required("REVENUECAT_WEBHOOK_AUTH"),
     webBaseUrl: required("WEB_BASE_URL"),

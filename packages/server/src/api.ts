@@ -195,6 +195,7 @@ export function mediaTicket(deps: ApiDeps): Handler {
       stream: { url: `${deps.mediaBaseUrl}/m`, headers: { authorization: `Bearer ${ticket}` } },
       expiresAt: expiresAt.toISOString(),
       assetVersion: a.version,
+      serverTime: new Date().toISOString(),
     });
   }, deps.log);
 }
@@ -203,6 +204,7 @@ export function mediaLicense(deps: ApiDeps): Handler {
   return handle(async (req) => {
     const user = await requireUser(req, deps.verifyJwt);
     const body = await readJson(req, MediaLicenseRequest);
+    await rateLimit(deps.db, "license", user.id);
     const r = await deps.db.query<{ license_id: string; asset_id: string; asset_version: number; expires_at: Date; issued_at: Date }>(
       "select * from public.issue_device_license($1,$2,$3,$4,$5, make_interval(days => $6))",
       [user.id, body.trackId, body.deviceId, body.assetVersion, deps.environment, deps.licenseTtlDays],

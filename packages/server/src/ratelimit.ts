@@ -24,6 +24,10 @@ export const LIMITS = {
   /** Push token registration: once per app start / sign-in. */
   pushRegister: { windowSeconds: 60, max: 20 },
   notificationSettings: { windowSeconds: 60, max: 30 },
+  /** Offline licenses (audio, photobooks, bonuses): a whole library renewed at once stays below this. */
+  license: { windowSeconds: 60, max: 300 },
+  /** Audit rows for refused admin calls, per caller (the refusal itself is never limited). */
+  adminDeniedAudit: { windowSeconds: 60, max: 30 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
 } as const;

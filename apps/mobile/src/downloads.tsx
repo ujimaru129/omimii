@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { base64Decode, type Chapter, downloadPreflight, evaluateOfflineLicense } from "@mimii/domain";
 import { Directory, File, Paths } from "expo-file-system";
-import * as SecureStore from "expo-secure-store";
+import { secureDelete, secureGet, secureSet } from "./secure";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { api, ApiError } from "./api";
@@ -50,9 +50,9 @@ const fileFor = (userId: string, e: { trackId: string; assetVersion: number }) =
 
 /** Highest trusted time seen (device clock or server time), shared by every offline license (ADR-0007). */
 export async function highWater(update?: number): Promise<number> {
-  const current = Number((await SecureStore.getItemAsync("lic.highwater").catch(() => null)) ?? 0);
+  const current = Number((await secureGet("lic.highwater").catch(() => null)) ?? 0);
   const next = Math.max(current, update ?? 0, Date.now());
-  if (next > current && Platform.OS !== "web") await SecureStore.setItemAsync("lic.highwater", String(next));
+  if (next > current && Platform.OS !== "web") await secureSet("lic.highwater", String(next));
   return next;
 }
 
@@ -111,9 +111,19 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setEntries([]);
     if (!userId) return;
-    void AsyncStorage.getItem(indexKey(userId)).then((raw) => {
-      const list = raw ? (JSON.parse(raw) as DownloadEntry[]) : [];
-      setEntries(native ? list.filter((e) => fileFor(userId, e).exists) : list);
+    void AsyncStorage.getItem(indexKey(userId)).then(async (raw) => {
+      let list: DownloadEntry[];
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        list = Array.isArray(parsed) ? (parsed as DownloadEntry[]) : [];
+      } catch {
+        list = []; // an unreadable index: the files are listed again when downloaded
+      }
+      const kept = native ? list.filter((e) => fileFor(userId, e).exists) : list;
+      setEntries(kept);
+      // While the app is open (unlocked): bring licenses saved by older versions to the keychain
+      // setting that a locked phone can read (secure.ts).
+      if (native) for (const e of kept) await secureGet(licenseKey(e.trackId)).catch(() => null);
     });
   }, [userId]);
 
@@ -124,7 +134,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
         const f = fileFor(uid, e);
         if (f.exists) f.delete();
       }
-      await SecureStore.deleteItemAsync(licenseKey(e.trackId)).catch(() => undefined);
+      await secureDelete(licenseKey(e.trackId)).catch(() => undefined);
     }
   }, []);
 
@@ -143,7 +153,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
   }, [userId, deleteFiles]);
 
   const storeLicense = useCallback(async (trackId: string, lic: { license: string; expiresAt: string; serverTime: string }) => {
-    if (Platform.OS !== "web") await SecureStore.setItemAsync(licenseKey(trackId), lic.license);
+    if (Platform.OS !== "web") await secureSet(licenseKey(trackId), lic.license);
     await highWater(Date.parse(lic.serverTime));
   }, []);
 
@@ -259,10 +269,10 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       const left = e.licenseExpiresAt ? Date.parse(e.licenseExpiresAt) - Date.now() : 0;
       return left > 0 ? { ok: true, remainingMs: left } : { ok: false, reason: "expired" };
     }
-    const lic = await SecureStore.getItemAsync(licenseKey(trackId));
+    const lic = await secureGet(licenseKey(trackId));
     if (!lic || !LICENSE_PUBLIC_KEY) return { ok: false, reason: "malformed" };
     const d = evaluateOfflineLicense(lic, base64Decode(LICENSE_PUBLIC_KEY), {
-      userId, deviceId: await deviceId(), nowMs: Date.now(), highWaterMs: await highWater(),
+      userId, deviceId: await deviceId(), nowMs: Date.now(), highWaterMs: await highWater(), trackId,
     });
     return d.ok ? { ok: true, remainingMs: d.remainingMs } : { ok: false, reason: d.reason };
   }, [userId]);

@@ -1,6 +1,6 @@
 import { SLEEP_TIMER_MINUTES } from "@mimii/domain";
 import Constants from "expo-constants";
-import { Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { setAccessToken } from "../src/api";
@@ -9,8 +9,17 @@ import { FONT_JP, theme } from "../src/theme";
 import { useBillingPoc } from "../src/useBillingPoc";
 import { usePocPlayer } from "../src/usePocPlayer";
 
-/** Phase0 PoC screen. Not a product screen; see docs/phase0/verification.md for the procedure. */
-export default function PocScreen() {
+/**
+ * Phase0 PoC screen. Not a product screen; see docs/phase0/verification.md for the procedure.
+ * Development builds only: a release build sends a deep link to it back to the home screen (it can
+ * set an access token by hand and start test purchases).
+ */
+export default function PocRoute() {
+  if (!__DEV__) return <Redirect href="/" />;
+  return <PocScreen />;
+}
+
+function PocScreen() {
   const [lines, setLines] = useState<string[]>([]);
   const log = useCallback((line: string) => {
     const stamp = new Date().toISOString().slice(11, 19);

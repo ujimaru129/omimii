@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
@@ -29,6 +29,13 @@ type Phase =
   | { kind: "unconfirmed"; supportId: string }
   | { kind: "failed"; message: string };
 
+/** This platform's store product only: an Apple id never goes to Google Play (and the other way round). */
+function storeSku(ids: { apple: string | null; google: string | null }): string | null {
+  if (Platform.OS === "ios") return ids.apple;
+  if (Platform.OS === "android") return ids.google;
+  return ids.apple ?? ids.google; // browser preview (no store)
+}
+
 export default function PurchaseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { userId, signedIn } = useAuth();
@@ -47,7 +54,7 @@ export default function PurchaseScreen() {
         const p = await api.product(String(id));
         if (!alive) return;
         setProduct(p);
-        const sku = p.skuIds.apple ?? p.skuIds.google;
+        const sku = storeSku(p.skuIds);
         setPrice(await storePriceFor(userId, sku).catch(() => null));
       } catch (e) {
         if (alive) setLoadError(errorMessage(e));
@@ -65,7 +72,7 @@ export default function PurchaseScreen() {
 
   const owned = new Set(product.ownedTrackIds);
   const ownedCount = product.tracks.filter((t) => owned.has(t.id)).length;
-  const sku = product.skuIds.apple ?? product.skuIds.google;
+  const sku = storeSku(product.skuIds);
 
   async function buy() {
     if (!userId || !sku || !product) return;
@@ -82,13 +89,13 @@ export default function PurchaseScreen() {
     if (r.outcome === "pending") return setPhase({ kind: "payment_pending" });
     if (r.outcome === "failed") return setPhase({ kind: "failed", message: r.message ?? "ストアで購入を完了できませんでした。" });
     setPhase({ kind: "confirming", attempt: 1 });
-    const c = await confirmWithServer((n) => setPhase({ kind: "confirming", attempt: n }));
+    const c = await confirmWithServer((n) => setPhase({ kind: "confirming", attempt: n }), product?.tracks.map((t) => t.id));
     setPhase(c === "verified" ? { kind: "done" } : { kind: "unconfirmed", supportId: supportId(userId) });
   }
 
   async function retryConfirm() {
     setPhase({ kind: "confirming", attempt: 1 });
-    const c = await confirmWithServer((n) => setPhase({ kind: "confirming", attempt: n }));
+    const c = await confirmWithServer((n) => setPhase({ kind: "confirming", attempt: n }), product?.tracks.map((t) => t.id));
     setPhase(c === "verified" ? { kind: "done" } : { kind: "unconfirmed", supportId: supportId(userId) });
   }
 

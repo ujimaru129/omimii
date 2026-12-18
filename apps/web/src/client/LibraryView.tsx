@@ -209,17 +209,26 @@ function usePlayer() {
     void api("PUT", `/v1/progress/${item.trackId}`, { positionMs: Math.round(Math.min(item.durationMs, Math.max(0, sec * 1000))) }).catch(() => undefined);
   }, []);
 
+  const attachSeq = useRef(0);
   const attach = useCallback(async (item: LibraryItem, startSec: number, autoplay: boolean) => {
     const a = audio.current;
     if (!a) return;
+    // Only the latest request may touch the player: a slow ticket for the previous track must not
+    // replace the one the listener has just switched to.
+    const n = ++attachSeq.current;
     setError(null);
     try {
       const t = await api<MediaTicketResponse>("POST", "/v1/media/ticket", { trackId: item.trackId, purpose: "stream" });
-      expiresAt.current = Date.parse(t.expiresAt);
+      if (n !== attachSeq.current) return;
+      // Remaining lifetime by the server's clock, counted on this device's clock (they may differ).
+      expiresAt.current = Date.now() + (Date.parse(t.expiresAt) - (t.serverTime ? Date.parse(t.serverTime) : Date.now()));
       a.src = t.url;
       if (startSec > 0) a.addEventListener("loadedmetadata", () => { a.currentTime = startSec; }, { once: true });
       if (autoplay) await a.play();
     } catch (e) {
+      if (n !== attachSeq.current) return;
+      // play() refused without a tap (autoplay policy) or interrupted by the next load: not an error.
+      if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError")) return;
       setError(e instanceof ApiError && e.status === 403 ? "再生できません（返金済み・配信停止の可能性があります）。" : e instanceof ApiError ? errorText(e) : "再生を開始できませんでした。");
     }
   }, []);
@@ -284,7 +293,7 @@ function usePlayer() {
     toggle: () => {
       const a = audio.current;
       if (!a || !current) return;
-      if (a.paused) void a.play();
+      if (a.paused) a.play().catch(() => setError("再生を開始できませんでした。もう一度押してください。"));
       else {
         a.pause();
         save(current, a.currentTime);

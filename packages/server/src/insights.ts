@@ -20,8 +20,16 @@ export interface EventDeps {
 }
 
 /** First hop of X-Forwarded-For (set by the platform's proxy), else X-Real-IP. */
-function clientAddress(req: Request): string {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+/**
+ * The address the hosting proxy saw. The first X-Forwarded-For entry is whatever the client sent, so
+ * it is never used: the proxy's own header (x-real-ip), else the entry the nearest proxy appended (the
+ * last one). Which header the production host sets is checked at deployment (verification.md).
+ */
+export function clientAddress(req: Request): string {
+  const real = req.headers.get("x-real-ip")?.trim();
+  if (real) return real;
+  const xff = req.headers.get("x-forwarded-for")?.split(",").map((s) => s.trim()).filter(Boolean);
+  return xff?.[xff.length - 1] || "unknown";
 }
 
 /**

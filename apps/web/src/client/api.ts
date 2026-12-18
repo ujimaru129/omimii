@@ -18,8 +18,19 @@ async function send(url: string, init: RequestInit, ms?: number): Promise<Respon
   }
 }
 
+/**
+ * Ids from the page URL end up in API paths. A segment such as ".." or one with an encoded slash would
+ * send the user's token to another endpoint than the one meant: refused here as "not found".
+ */
+export function safeApiPath(path: string): boolean {
+  const [p = ""] = path.split("?", 1);
+  if (!p.startsWith("/v1/") || /[\\#]/.test(p)) return false;
+  return p.split("/").slice(1).every((seg) => seg !== "" && seg !== "." && seg !== ".." && !/%2f|%5c|%2e/i.test(seg));
+}
+
 /** Browser → our API (same origin). Adds the user's JWT; never sends prices or grants. */
 export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (!safeApiPath(path)) throw new ApiError(404, "not_found", "not found");
   const token = await accessToken();
   const res = await send(`/api${path}`, {
     method,
@@ -36,6 +47,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 /** Authenticated download (CSV): fetches with the JWT and saves the response as a file. */
 export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  if (!safeApiPath(path)) throw new ApiError(404, "not_found", "not found");
   const token = await accessToken();
   const res = await send(`/api${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, cache: "no-store" }, 60_000);
   if (!res.ok) {

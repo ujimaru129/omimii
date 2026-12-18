@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { rm, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import sharp from "sharp";
-import { probe, sha256File, topLevelBoxes, transcodeDelivery } from "./media";
+import { FFMPEG_TIMEOUT_MS, probe, sha256File, topLevelBoxes, transcodeDelivery } from "./media";
 
 /**
  * Purchase bonus processing (ADR-0022). Every output carries no metadata from the master (camera
@@ -13,7 +13,9 @@ import { probe, sha256File, topLevelBoxes, transcodeDelivery } from "./media";
  *   video      H.264 (High, yuv420p) up to 1920 px long edge + AAC 160 kbps, MP4 faststart, and a
  *              poster JPEG. Played in the app / site only.
  */
-const run = promisify(execFile);
+const exec = promisify(execFile);
+const run = (cmd: string, args: string[], opts: { maxBuffer?: number } = {}) =>
+  exec(cmd, args, { maxBuffer: 8 << 20, ...opts, timeout: FFMPEG_TIMEOUT_MS, killSignal: "SIGKILL" });
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
 
@@ -86,7 +88,7 @@ export async function processBonusAudio(master: string, files: { media: string }
     throw new BonusError(`音声として読めません（${(e as Error).message}）`);
   }
   if (!["wav", "flac"].some((f) => p.formatName.split(",").includes(f))) throw new BonusError(`対応していない形式です（${p.formatName}）。WAV・FLAC を使ってください`);
-  if (p.durationMs <= 0) throw new BonusError("長さが分かりません");
+  if (!(p.durationMs > 0)) throw new BonusError("長さが分かりません");
   if (p.durationMs > BONUS_LIMITS.maxMinutes * 60_000) throw new BonusError(`長すぎます（${BONUS_LIMITS.maxMinutes} 分まで）`);
   const d = await transcodeDelivery(master, files.media);
   const warnings: string[] = [];
@@ -106,7 +108,7 @@ async function probeVideo(file: string): Promise<VideoProbe> {
   if (!v?.width || !v.height) throw new BonusError("映像が入っていません");
   return {
     width: v.width, height: v.height,
-    durationMs: Math.round(Number(j.format.duration ?? 0) * 1000),
+    durationMs: Number.isFinite(Number(j.format.duration)) ? Math.round(Number(j.format.duration) * 1000) : 0,
     hasAudio: j.streams.some((s) => s.codec_type === "audio"),
     formatName: j.format.format_name,
   };
@@ -126,7 +128,7 @@ export async function processBonusVideo(master: string, files: { media: string; 
     throw new BonusError(`動画として読めません（${(e as Error).message}）`);
   }
   if (!p.formatName.split(",").some((f) => ["mov", "mp4"].includes(f))) throw new BonusError(`対応していない形式です（${p.formatName}）。MP4・MOV を使ってください`);
-  if (p.durationMs <= 0) throw new BonusError("長さが分かりません");
+  if (!(p.durationMs > 0)) throw new BonusError("長さが分かりません");
   if (p.durationMs > BONUS_LIMITS.maxMinutes * 60_000) throw new BonusError(`長すぎます（${BONUS_LIMITS.maxMinutes} 分まで）`);
   try {
     await run(FFMPEG, [

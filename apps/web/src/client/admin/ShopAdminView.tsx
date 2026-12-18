@@ -101,7 +101,10 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
   const casts = useAdmin<{ items: AdminCast[] }>("casts");
   const products = useAdmin<{ items: AdminProductSummary[] }>("products");
   const [f, setF] = useState<Form>(formOf(item));
-  useEffect(() => setF(formOf(item)), [item]);
+  // Reset only when the saved values themselves change (a save, another item): a reload for the stock
+  // or the prizes must not throw away what is being typed.
+  const saved = JSON.stringify(formOf(item));
+  useEffect(() => setF(JSON.parse(saved) as Form), [saved]);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
   const live = item != null && item.status !== "draft";
   const digital = f.kind === "lottery" && f.lotteryMode === "digital";

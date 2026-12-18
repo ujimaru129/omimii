@@ -1,6 +1,7 @@
 "use client";
 import { AuthClient } from "@supabase/auth-js";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { safeRedirectPath } from "@mimii/domain";
 
 /**
  * Web sign-in (same Supabase account as the app, email OTP). Only the public anon key is used in
@@ -81,10 +82,8 @@ export function useAuth() {
   return { ...s, signedIn: Boolean(s.userId) };
 }
 
-/** Only same-site relative paths are accepted as a post-login destination (no open redirect). */
-export function safeNext(next: string | null | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
-}
+/** Only same-site paths are accepted as a post-login destination (no open redirect). */
+export const safeNext = safeRedirectPath;
 
 // ------------------------------------------------------------------------------------- staff MFA
 /**
@@ -121,6 +120,12 @@ export function qrDataUrl(qr: string): string {
 export async function mfaEnroll(): Promise<{ factorId: string; qrSvg: string; secret: string } | null> {
   const a = auth();
   if (!a) return null;
+  // A setup that was never finished (page closed before the code was entered) is removed first, so
+  // each visit does not leave another unverified factor on the account.
+  const { data: factors } = await a.mfa.listFactors();
+  for (const f of factors?.all ?? []) {
+    if (f.factor_type === "totp" && f.status === "unverified") await a.mfa.unenroll({ factorId: f.id });
+  }
   const { data, error } = await a.mfa.enroll({ factorType: "totp", friendlyName: `cms-${Date.now()}` });
   if (error || !data || data.type !== "totp") return null;
   return { factorId: data.id, qrSvg: qrDataUrl(data.totp.qr_code), secret: data.totp.secret };

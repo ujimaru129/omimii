@@ -43,8 +43,13 @@ export default function ShopCartScreen() {
     const key = keys.current.get(sig) ?? attemptKey();
     keys.current.set(sig, key);
     try {
-      const r = await api.shopCartCheckout(body, key);
-      if (r.url) await Linking.openURL(r.url);
+      const r = await api.shopCartCheckout(body, key).catch((e: unknown) => {
+        if (!(e instanceof ApiError) || e.reason !== "checkout_closed") throw e;
+        const fresh = attemptKey(); // that cart's checkout has ended (paid, expired): a new one
+        keys.current.set(sig, fresh);
+        return api.shopCartCheckout(body, fresh);
+      });
+      if (r.url?.startsWith("https://")) await Linking.openURL(r.url); // our server's Stripe link: https only
       const first = r.orderIds[0];
       if (first) router.push(`/shop/order/${first}`);
     } catch (e) {

@@ -34,7 +34,8 @@ export const MediaTicketPayload = z.object({
   key: z.string().min(1).max(512).regex(/^(delivery|photos|bonuses)\/[A-Za-z0-9/_.-]+$/),
   pur: TicketPurpose,
   /** Attachment file name (purpose "file" only). */
-  fn: z.string().min(1).max(200).regex(FILE_NAME).optional(),
+  // 150 characters (safeFileName) can be 300 UTF-16 units when they are emoji.
+  fn: z.string().min(1).max(320).regex(FILE_NAME).optional(),
   iat: z.int(),
   exp: z.int(),
 }).strict()

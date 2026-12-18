@@ -151,6 +151,7 @@ export function photobookLicense(deps: PhotobookDeps): (req: Request, productId:
       enabled(deps);
       const user = await requireUser(req, deps.verifyJwt);
       const body = await readJson(req, PhotobookLicenseRequest);
+      await rateLimit(deps.db, "license", user.id);
       if (!uuid.safeParse(productId).success) throw new AppError("forbidden", "no entitlement");
       const r = await deps.db.query<{ license_id: string; expires_at: Date; issued_at: Date }>(
         "select * from public.issue_photobook_license($1,$2,$3,$4, make_interval(days => $5))",

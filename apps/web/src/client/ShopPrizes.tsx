@@ -1,9 +1,10 @@
 "use client";
-import { PHOTOBOOK_PREPARING_POLL_MS, type ShopPrizeListResponse } from "@mimii/domain";
+import { type ShopPrizeListResponse } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
 import { Bonus } from "./Bonuses";
+import { usePreparingPoll } from "./poll";
 
 const RENEW_BEFORE_MS = 30_000;
 
@@ -26,14 +27,10 @@ export function ShopPrizes() {
   }, []);
   useEffect(() => { if (ready && signedIn) void refresh(); }, [ready, signedIn, refresh]);
   // Wallpapers are the winner's own copies (purchase code), made right after the draw: look again soon.
-  useEffect(() => {
-    if (data?.status !== "preparing") return;
-    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
-    return () => clearTimeout(t);
-  }, [data, refresh]);
+  usePreparingPoll(data?.status === "preparing", data, refresh);
   useEffect(() => {
     if (!data) return;
-    const t = setTimeout(() => void refresh(), Math.max(5_000, Date.parse(data.expiresAt) - Date.now() - RENEW_BEFORE_MS));
+    const t = setTimeout(() => void refresh(), Math.max(60_000, Date.parse(data.expiresAt) - Date.now() - RENEW_BEFORE_MS));
     return () => clearTimeout(t);
   }, [data, refresh]);
 

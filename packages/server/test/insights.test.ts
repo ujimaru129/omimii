@@ -35,7 +35,7 @@ async function staff(role: string) {
 }
 
 const send = (body: unknown, ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.7`) =>
-  events(new Request("https://api.test/v1/events", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `${ip}, 172.16.0.1` }, body: JSON.stringify(body) }));
+  events(new Request("https://api.test/v1/events", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.66, ${ip}` }, body: JSON.stringify(body) }));
 
 const countOf = async (event: string, productId: string) =>
   Number(

@@ -17,7 +17,7 @@ describe("file downloads (ADR-0023)", () => {
   it("every generated name is accepted by a file ticket", async () => {
     const secret = new Uint8Array(32).fill(3);
     const base = { sub: "11111111-1111-4111-8111-111111111111", trk: "22222222-2222-4222-8222-222222222222", ast: "33333333-3333-4333-8333-333333333333", ver: 1, pur: "file" as const };
-    for (const fn of [audioFileName("A/B: C?", 1, 'x"y\\z<>|*'), photoFileName("..\u0007", 1)]) {
+    for (const fn of [audioFileName("A/B: C?", 1, 'x"y\\z<>|*'), photoFileName("..\u0007", 1), audioFileName("🌙".repeat(200), 1, "x") /* emoji: 2 UTF-16 units each (audit W7) */]) {
       await expect(signMediaTicket({ ...base, key: "delivery/22222222-2222-4222-8222-222222222222/v1/audio.m4a", fn }, secret, { ttlSeconds: 60 })).resolves.toBeTruthy();
     }
   });

@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { useNetworkState } from "expo-network";
-import * as SecureStore from "expo-secure-store";
+import { secureGet, secureSet } from "./secure";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 
@@ -60,10 +60,10 @@ let deviceIdPromise: Promise<string> | null = null;
 export function deviceId(): Promise<string> {
   deviceIdPromise ??= (async () => {
     if (Platform.OS === "web") return "web-preview-device";
-    const existing = await SecureStore.getItemAsync("device-id");
+    const existing = await secureGet("device-id");
     if (existing) return existing;
     const id = randomUUID();
-    await SecureStore.setItemAsync("device-id", id);
+    await secureSet("device-id", id);
     return id;
   })();
   return deviceIdPromise;

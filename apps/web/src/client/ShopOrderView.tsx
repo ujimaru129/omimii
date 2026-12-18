@@ -1,10 +1,10 @@
 "use client";
-import { formatYen, type ShopOrderListResponse, type ShopOrderView } from "@mimii/domain";
+import { formatYen, isUuid, type ShopOrderListResponse, type ShopOrderView } from "@mimii/domain";
 import { useEffect, useState } from "react";
 import { FULFILMENT_LABEL, ORDER_STATUS_LABEL } from "../shop";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
-import { removeFromCart } from "./cart";
+import { clearPaidCart } from "./cart";
 
 const DELAYS = [800, 1500, 2000, 3000, 3000, 5000, 5000, 8000, 8000, 10000, 10000, 15000];
 
@@ -22,6 +22,7 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
   useEffect(() => {
     if (!ready) return;
     if (!signedIn) return setError("ログインが必要です。購入したアカウントでログインすると確認できます。");
+    if (!isUuid(orderId)) return setError("このご注文は見つかりませんでした。");
     let live = true;
     (async () => {
       for (let i = 0; i <= DELAYS.length && live; i++) {
@@ -44,7 +45,7 @@ export function ShopOrderDetail({ orderId }: { orderId: string }) {
 
   // Bought from the cart and paid: those items leave the cart on this browser.
   useEffect(() => {
-    if (order?.cart && order.status === "paid") removeFromCart(order.cart.orders.map((o) => o.itemId));
+    if (order?.cart && order.status === "paid") clearPaidCart(order.cart.cartId, order.cart.orders.map((o) => o.itemId));
   }, [order]);
 
   if (error) return <div className="panel"><p>{error}</p></div>;

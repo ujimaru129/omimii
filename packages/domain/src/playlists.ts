@@ -23,7 +23,7 @@ export const PlaylistCreate = z.object({ name: PlaylistName, trackIds: TrackIds.
 export type PlaylistCreate = z.infer<typeof PlaylistCreate>;
 
 /** Full replacement (rename, reorder, remove) guarded by the version the client last read. */
-export const PlaylistUpdate = z.object({ name: PlaylistName, trackIds: TrackIds, expectedVersion: z.int().positive() }).strict();
+export const PlaylistUpdate = z.object({ name: PlaylistName, trackIds: TrackIds, expectedVersion: z.int().positive().max(2_147_483_647) }).strict();
 export type PlaylistUpdate = z.infer<typeof PlaylistUpdate>;
 
 /** Appends one track; adding a track that is already in the list is a no-op. */

@@ -4,7 +4,7 @@ import {
   evaluatePrizeLicense, type ShopPrizeListResponse,
 } from "@mimii/domain";
 import { Directory, File, Paths } from "expo-file-system";
-import * as SecureStore from "expo-secure-store";
+import { secureDelete, secureGet, secureSet } from "./secure";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { api, ApiError } from "./api";
@@ -154,7 +154,7 @@ export function BonusOfflineProvider({ children }: { children: ReactNode }) {
     if (part.exists) part.delete();
   }, []);
   const dropLicense = useCallback(async (uid: string, productId: string, source: BonusSource) => {
-    await SecureStore.deleteItemAsync(licenseKey(uid, productId, source)).catch(() => undefined);
+    await secureDelete(licenseKey(uid, productId, source)).catch(() => undefined);
   }, []);
 
   // Sign-out: files, licenses and the index of this account leave the device (T21).
@@ -173,7 +173,7 @@ export function BonusOfflineProvider({ children }: { children: ReactNode }) {
   }, [userId, deleteFile, dropLicense]);
 
   const storeLicense = useCallback(async (uid: string, productId: string, source: BonusSource, lic: BonusLicenseResponse) => {
-    await SecureStore.setItemAsync(licenseKey(uid, productId, source), lic.license);
+    await secureSet(licenseKey(uid, productId, source), lic.license);
     await highWater(Date.parse(lic.serverTime));
   }, []);
 
@@ -278,7 +278,7 @@ export function BonusOfflineProvider({ children }: { children: ReactNode }) {
   const licenseState = useCallback(async (productId: string, source: BonusSource = "product"): Promise<LicenseState> => {
     if (!userId) return { ok: false, reason: "signed_out" };
     if (!entriesRef.current.some((x) => sameGroup(x, productId, source) && x.status === "done")) return { ok: false, reason: "not_saved" };
-    const lic = await SecureStore.getItemAsync(licenseKey(userId, productId, source)).catch(() => null);
+    const lic = await secureGet(licenseKey(userId, productId, source)).catch(() => null);
     if (!lic || !LICENSE_PUBLIC_KEY) return { ok: false, reason: "malformed" };
     const ctx = { userId, deviceId: await deviceId(), nowMs: Date.now(), highWaterMs: await highWater() };
     const pk = base64Decode(LICENSE_PUBLIC_KEY);

@@ -84,6 +84,15 @@ describe("purchase-code watermark (ADR-0021)", () => {
     expect(L.width).toBeLessThan(1707 * 0.3); // small: under a third of the short edge, in two corners
   });
 
+  it("marks a tall 21:9 phone wallpaper and a tall photobook page (audit)", async () => {
+    for (const [w, h, name] of [[1284, 3000, "tall-wallpaper"], [1067, 2560, "tall-page"]] as const) {
+      const src = await photo(`${name}.jpg`, w, h);
+      const out = join(dir, `${name}-marked.jpg`);
+      await watermarkPhoto(src, out, "K7Q2M9XD");
+      expect((await readMark(out))?.code).toBe("K7Q2M9XD");
+    }
+  });
+
   it("survives a smaller re-compressed copy (a typical repost), and a landscape photo", async () => {
     const src = await photo("landscape.jpg", 2560, 1707);
     const out = join(dir, "landscape-marked.jpg");

@@ -1,8 +1,9 @@
 "use client";
-import { buildZip, type DownloadFile, type FileDownloadRequest, type FileDownloadResponse, type FileProductSummary, PHOTOBOOK_PREPARING_POLL_MS, type ProductFiles, REFUND_FILE_NOTE } from "@mimii/domain";
+import { buildZip, type DownloadFile, type FileDownloadRequest, type FileDownloadResponse, type FileProductSummary, type ProductFiles, REFUND_FILE_NOTE } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
+import { usePreparingPoll } from "./poll";
 
 const fmtLen = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const fmtSize = (n: number | null) => (n == null ? "" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
@@ -46,11 +47,7 @@ export function FileDownloads({ id }: { id: string }) {
   }, [id]);
   useEffect(() => { if (ready && signedIn) void refresh(); }, [ready, signedIn, refresh]);
   // The buyer's marked photo copies are made right after the purchase: look again in a few seconds.
-  useEffect(() => {
-    if (!data?.photos.allowed || data.photos.status !== "preparing") return;
-    const t = setTimeout(() => void refresh(), PHOTOBOOK_PREPARING_POLL_MS);
-    return () => clearTimeout(t);
-  }, [data, refresh]);
+  usePreparingPoll(data?.photos.allowed === true && data.photos.status === "preparing", data, refresh);
 
   const tickets = (req: FileDownloadRequest) => api<FileDownloadResponse>("POST", `/v1/products/${id}/files/download`, req);
 

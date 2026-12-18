@@ -149,6 +149,7 @@ export function bonusLicense(deps: BonusLicenseDeps): (req: Request, productId: 
       if (!deps.bonusEnabled) throw new AppError("not_found", "bonuses are not enabled", undefined, "feature_disabled");
       const user = await requireUser(req, deps.verifyJwt);
       const body = await readJson(req, BonusLicenseRequest);
+      await rateLimit(deps.db, "license", user.id);
       await ownedProduct(deps, user.id, productId);
       const r = await deps.db.query<{ license_id: string; expires_at: Date; issued_at: Date }>(
         "select * from public.issue_bonus_license($1,$2,$3,$4, make_interval(days => $5))",

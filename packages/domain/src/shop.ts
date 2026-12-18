@@ -75,7 +75,8 @@ export const ShopCheckoutRequest = z.object({
 
 /** Cart (B41, ADR-0031 §11): goods only, one payment, one shipping fee. */
 export const SHOP_CART_MAX_LINES = 10;
-export const ShopCartLine = z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(50) }).strict();
+// Lower case, so the same item in another letter case is still "the same item" (the server checks too).
+export const ShopCartLine = z.object({ itemId: z.uuid().transform((s) => s.toLowerCase()), quantity: z.int().min(1).max(50) }).strict();
 export type ShopCartLine = z.infer<typeof ShopCartLine>;
 export const ShopCartCheckoutRequest = z.object({
   lines: z.array(ShopCartLine).min(1).max(SHOP_CART_MAX_LINES)
@@ -268,6 +269,7 @@ export function formatOdds(p: number): string {
   if (p <= 0) return "0%";
   const pct = p * 100;
   if (pct < 0.1) return "0.1%未満";
+  if (p < 1 && pct > 99.9) return "99.9%超"; // never "100%" for something that is not certain (景品表示法)
   const r = Math.round(pct * 10) / 10;
   return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)}%`;
 }
