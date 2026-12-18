@@ -222,7 +222,12 @@ describe("audit: licenses, jobs, accounts (S1, W3, S3, D8)", () => {
     await db.query("insert into royalty_closings(environment, month, closed_by, settings) values ('sandbox', $1::date, $2, '{}')", [month, s]);
     await db.query("delete from staff_roles where user_id = $1", [s]);
     await db.query("delete from auth.users where id = $1", [s]);
-    expect((await db.query("select closed_by from royalty_closings where environment = 'sandbox' and month = $1::date", [month])).rows[0].closed_by).toBeNull();
+    try {
+      expect((await db.query("select closed_by from royalty_closings where environment = 'sandbox' and month = $1::date", [month])).rows[0].closed_by).toBeNull();
+    } finally {
+      // A closing is global for the environment: leaving it would move sandbox's first open month for the royalties tests.
+      await db.query("delete from royalty_closings where environment = 'sandbox' and month = $1::date", [month]);
+    }
   });
 });
 

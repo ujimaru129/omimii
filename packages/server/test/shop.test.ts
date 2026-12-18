@@ -1080,8 +1080,11 @@ describe("shop: shipped notices (ADR-0031 §7)", () => {
   const notices = async (orderId: string) =>
     (await db.query<{ state: string; reason: string | null; scheduled_at: Date; attempts: number }>(
       "select state, reason, scheduled_at, attempts from shop_notifications where order_id = $1", [orderId])).rows;
+  // The DB stamps a queued notice with now() in microseconds, the worker's clock is a JS Date in milliseconds:
+  // a run started right after the event can see the notice as due a fraction of a millisecond later and skip it.
+  // The real worker picks it up five minutes later; tests run one second ahead so the result does not depend on timing.
   const run = (sender: PushSender, over: { now?: Date; shopEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
-    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, shopEnabled: over.shopEnabled ?? true, pushSender: sender }, over.now ? { now: over.now } : {});
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, shopEnabled: over.shopEnabled ?? true, pushSender: sender }, { now: over.now ?? new Date(Date.now() + 1_000) });
 
   it("sends one generic push per shipment to the buyer's devices, never again (tracking edits included)", async () => {
     const b = await buyer();

@@ -448,8 +448,11 @@ describe("gifts: notices to the buyer (ADR-0032 §8)", () => {
   const notices = async (orderId: string) =>
     (await db.query<{ kind: string; state: string; reason: string | null }>(
       "select kind, state, reason from gift_notifications where order_id = $1 order by created_at", [orderId])).rows;
+  // The DB stamps a queued notice with now() in microseconds, the worker's clock is a JS Date in milliseconds:
+  // a run started right after the event can see the notice as due a fraction of a millisecond later and skip it.
+  // The real worker picks it up five minutes later; tests run one second ahead so the result does not depend on timing.
   const run = (sender: PushSender, over: { giftsEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
-    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, pushSender: sender });
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, pushSender: sender }, { now: new Date(Date.now() + 1_000) });
 
   it("tells the buyer once when the gift is received, naming neither the recipient nor (by default) the work", async () => {
     const ctx = nctx();
