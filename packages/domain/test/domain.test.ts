@@ -29,9 +29,10 @@ describe("config", () => {
     expect(brandFromEnv({ BRAND_NAME: "yoin." }).name).toBe("yoin.");
     expect(brandFromEnv({})).toMatchObject({ name: "memimi", nameKana: "メミミ" });
     expect(Object.values(featureFlagsFromEnv({})).every((v) => v === false)).toBe(true);
-    expect(Object.keys(featureFlagsFromEnv({}))).toHaveLength(14);
+    expect(Object.keys(featureFlagsFromEnv({}))).toHaveLength(15);
     expect(featureFlagsFromEnv({ FEATURE_GIFTS: "true" }).gifts).toBe(true);
     expect(featureFlagsFromEnv({ FEATURE_EMAIL_NOTICES: "true" }).emailNotices).toBe(true);
+    expect(featureFlagsFromEnv({ FEATURE_REVIEW_LOGIN: "true" }).reviewLogin).toBe(true);
     expect(featureFlagsFromEnv({ FEATURE_SHOP_GOODS: "true" })).toMatchObject({ shopGoods: true, shopLottery: false, shopLotteryInApp: false });
     expect(featureFlagsFromEnv({ FEATURE_SHOP_LOTTERY: "yes", FEATURE_SHOP_LOTTERY_IN_APP: "true" })).toMatchObject({ shopLottery: false, shopLotteryInApp: true });
     expect(featureFlagsFromEnv({}).bonusContent).toBe(false);

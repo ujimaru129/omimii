@@ -23,6 +23,7 @@
 | POST /v1/webhooks/revenuecat | Authorization 一致必須（401）。`{received, duplicate}` |
 | POST /v1/webhooks/stripe | `Stripe-Signature` 検証（400） |
 | DELETE /v1/account | 直近 5 分以内の認証が必要（403）。202 `{deletionId}` |
+| POST /v1/auth/review-login | 認証不要。ストア審査用（ADR-0035）。`{email, code}` → `{tokenHash}`（アプリが `verifyOtp({token_hash, type: "magiclink"})` でセッションにする）。`FEATURE_REVIEW_LOGIN` が OFF か `REVIEW_LOGIN_UNTIL` を過ぎたら 404 `reason: feature_disabled`。アドレス・コードの違いはどちらも 401、staff のアカウントは 403、回数制限 429（接続元ごとに 10 分で 10 回、全体で 1 時間に 30 回） |
 | GET /v1/catalog | 認証不要。キャストの契約が有効な作品だけ（契約終了で自動的に販売停止）。`cursor, limit(1–50), kind, cast, tags(カンマ区切り・いずれか一致), q, duration(lte15\|16to60\|gt60)`。未知のパラメータは 400。公開中かつ販売期間内のみ、新しい順。`q` は作品名・キャスト名の部分一致（`%` `_` は文字として扱う）とタグ完全一致。`{items, nextCursor}`。`kind` は `short\|story\|sleep\|premium\|photobook`（写真集の 2 種類は `FEATURE_PHOTOBOOK_VIEWER` が ON で写真の権利が有効なときだけ）。写真集のみの item は `trackCount: 0`・`durationMs: 0`・`photoCount`（審査済みの写真の数。写真集の 2 種類のみ）で、`duration` の絞り込みには出ない。`artworkUrl` が無い写真集は 1 枚目の見本 |
 | GET /v1/casts | 認証不要。公開キャスト一覧（H01/H02 用）。画像は承認済みのみ |
 | GET /v1/casts/:slug | 認証任意。プロフィール＋販売中作品。`following` はトークンがある時だけ true になり得る |

@@ -40,6 +40,10 @@ export const LIMITS = {
   giftClaim: { windowSeconds: 600, max: 20 },
   /** Anonymous funnel events, per (HMAC'd) client address. A page sends a batch every few seconds. */
   events: { windowSeconds: 60, max: 60 },
+  /** Store review sign-in (ADR-0035), per (HMAC'd) client address: a reviewer signs in a few times. */
+  reviewLogin: { windowSeconds: 600, max: 10 },
+  /** ...and for everyone together, so spreading guesses over many addresses gains nothing. */
+  reviewLoginAll: { windowSeconds: 3600, max: 30 },
 } as const;
 export type LimitName = keyof typeof LIMITS;
 

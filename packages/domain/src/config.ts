@@ -77,6 +77,11 @@ export interface FeatureFlags {
    * people the app's push does not reach. Off: nothing is queued or sent, the settings API answers 404.
    */
   emailNotices: boolean;
+  /**
+   * Store review sign-in (ADR-0035): one review account may sign in with a fixed code, because the
+   * reviewer cannot read the e-mailed code. Off (always, outside a review): the endpoint answers 404.
+   */
+  reviewLogin: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -97,5 +102,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     shopLotteryInApp: on("FEATURE_SHOP_LOTTERY_IN_APP"),
     gifts: on("FEATURE_GIFTS"),
     emailNotices: on("FEATURE_EMAIL_NOTICES"),
+    reviewLogin: on("FEATURE_REVIEW_LOGIN"),
   };
 }

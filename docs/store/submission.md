@@ -88,7 +88,7 @@ memimi は、キャストの声を 1 作品ずつ購入して楽しむ、ASMR・
 
 ## 5. 審査メモ（App Review Information / アプリのアクセス権）
 
-**審査のログイン方法は未決定**（ログインはメールに届く 6 桁のコードだけ。担当者はそのメールを受け取れない）。案：(1) 審査用アカウントだけ決まったコードでログインできるようにする（推奨。既定 OFF、管理画面の権限なし、回数制限）、(2) 審査用のメール受信箱のログイン情報を渡す。決まるまで下書きの【】は空のまま。open-questions B47。
+**審査のログイン**：審査用アカウントだけ、決まった 10 桁のコードで入れる（ADR-0035）。申請の前にサーバーで `FEATURE_REVIEW_LOGIN=true`・`REVIEW_LOGIN_EMAIL`・`REVIEW_LOGIN_CODE`・`REVIEW_LOGIN_UNTIL` を入れる（operator-setup 1.5）。【】は申請のときに運営者が書く。担当者が「退会」を試すとアカウントが消えるので、次の審査の前に作り直す。
 
 ```
 Thank you for reviewing memimi.
@@ -98,7 +98,8 @@ in-app purchase. There is no subscription.
 
 Sign in
 - Email: 【review account email】
-- Code: 【how the reviewer gets the 6-digit code】
+- Code: 【the 10-digit review code】 (enter the email, tap "コードを送信", then enter this code
+  instead of the emailed one; it works only for this review account)
 
 What to try
 1. Home → open any work → play the short preview (no sign-in needed).

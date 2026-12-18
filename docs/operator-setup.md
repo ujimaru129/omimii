@@ -21,6 +21,7 @@
 - [ ] Supabase Auth：メールの OTP（コード）ログインを有効化し、メールテンプレートに `{{ .Token }}` を表示する（マジックリンクではなくコード入力にするため）。文面は `BRAND_NAME=… WEB_BASE_URL=https://… pnpm auth:email-templates` で `dist/auth-email/` に書き出し、Authentication → Emails → Templates の「Confirm signup」（`confirmation.*`）と「Magic link」（`magic_link.*`）に件名と HTML を貼る。Email OTP expiration は 600 秒（10 分。変えるときは `AUTH_OTP_EXPIRY_MINUTES` も同じに）（ADR-0034、C58）
 - [ ] 送信元メール（独自 SMTP）を設定。Supabase 標準の送信は回数制限が厳しく本番には使えない
 - [ ] アプリには公開用（anon / publishable）キーだけを設定する。service role キーは入れない
+- [ ] **ストア審査用のログイン**（ADR-0035）：審査用アドレス（運営者が受信できるもの）でアプリから一度ログインしてアカウントを作り、sandbox で作品を購入済みにする。審査に出す前に、サーバーの環境変数 `REVIEW_LOGIN_EMAIL`・`REVIEW_LOGIN_CODE`（ランダムな 10 桁）・`REVIEW_LOGIN_UNTIL`（審査が終わりそうな日時）を入れて `FEATURE_REVIEW_LOGIN=true`。コードは審査メモにだけ書く。審査が通ったら `false` に戻す。このアカウントに staff の役割を付けない（付いていると拒否される）
 
 ## 2. ストアアカウント（sandbox 用）
 - [ ] Apple Developer Program（法人）／App Store Connect：アプリ作成（Bundle ID）、有料アプリ契約、**非消費型**アプリ内課金を PoC 用に 2 件（単品・セット）作成、Sandbox テスター作成

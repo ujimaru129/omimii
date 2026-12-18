@@ -1,5 +1,6 @@
 import "react-native-url-polyfill/auto";
 import { AuthClient, type SupportedStorage } from "@supabase/auth-js";
+import { ReviewLoginResponse } from "@mimii/domain";
 import { secureDelete, secureGet, secureSet } from "./secure";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { AppState, Platform } from "react-native";
@@ -85,7 +86,33 @@ export async function verifyCode(email: string, code: string): Promise<AuthResul
     return { ok: true };
   }
   const { error } = await supabase.verifyOtp({ email, token: code, type: "email" });
-  return error ? { ok: false, reason: "invalid_code" } : { ok: true };
+  if (!error) return { ok: true };
+  return reviewSignIn(supabase, email, code);
+}
+
+/**
+ * Store review sign-in (ADR-0035). Only when the e-mailed code was refused: the server answers 404
+ * unless the operator turned review sign-in on, and 401 for every address but the review account.
+ * A success is a token hash that Supabase turns into an ordinary session.
+ */
+async function reviewSignIn(client: NonNullable<typeof supabase>, email: string, code: string): Promise<AuthResult> {
+  if (!/^\d{10}$/.test(code) || !config.apiBaseUrl) return { ok: false, reason: "invalid_code" };
+  let res: Response;
+  try {
+    res = await fetch(`${config.apiBaseUrl}/v1/auth/review-login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, code }),
+    });
+  } catch {
+    return { ok: false, reason: "invalid_code" };
+  }
+  if (res.status === 429) return { ok: false, reason: "rate_limited" };
+  if (!res.ok) return { ok: false, reason: "invalid_code" };
+  const parsed = ReviewLoginResponse.safeParse(await res.json().catch(() => null));
+  if (!parsed.success) return { ok: false, reason: "failed" };
+  const { error } = await client.verifyOtp({ token_hash: parsed.data.tokenHash, type: "magiclink" });
+  return error ? { ok: false, reason: "failed" } : { ok: true };
 }
 
 /** Current access token for API calls, or null when signed out. */

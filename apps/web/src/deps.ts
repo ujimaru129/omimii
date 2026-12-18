@@ -13,8 +13,11 @@ import {
   type EmailSender,
   createRevenueCatRestVerifier,
   createStripeGateway,
+  createSupabaseLinkGenerator,
   objectStoreFromEnv,
   type PushSender,
+  type ReviewLoginDeps,
+  reviewLoginConfigFromEnv,
 } from "@mimii/server";
 
 /** Media tickets are short-lived by design (ADR-0005): 60 s to 15 min. */
@@ -185,3 +188,30 @@ export function emailSender(): EmailSender | undefined {
   if (kind) throw new Error(`EMAIL_SENDER must be resend|log, got ${JSON.stringify(kind)}`);
   return undefined;
 }
+
+let reviewCached: ReviewLoginDeps | null = null;
+/**
+ * Store review sign-in (ADR-0035). With the flag off nothing else is required, and the handler answers
+ * 404. With it on, a missing or malformed setting fails loudly rather than letting anyone in.
+ */
+export function reviewLoginDeps(): ReviewLoginDeps {
+  if (reviewCached) return reviewCached;
+  const config = reviewLoginConfigFromEnv(process.env);
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  const db = cached?.db ?? readCached?.db ?? createDb(required("DATABASE_URL"));
+  const key = process.env.EVENTS_RATE_LIMIT_KEY ?? process.env.MEDIA_TICKET_SECRET;
+  if (config && !key) throw new Error("missing env EVENTS_RATE_LIMIT_KEY");
+  reviewCached = {
+    db,
+    config,
+    rateLimitKey: new TextEncoder().encode(key ?? "off"),
+    generateLink: config
+      ? createSupabaseLinkGenerator({ supabaseUrl: required("SUPABASE_URL"), serviceRoleKey: required("SUPABASE_SERVICE_ROLE_KEY") })
+      : async () => {
+          throw new Error("review sign-in is off");
+        },
+    log,
+  };
+  return reviewCached;
+}
+

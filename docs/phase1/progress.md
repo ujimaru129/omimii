@@ -1021,3 +1021,21 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 | 見た目を確認 | 直した画面をプレビューで撮り直し（スマホ幅、合成音源で再生中のプレイヤーも） |
 | 開発用の行 | マイページの「Phase0 PoC 画面（開発用）」は `__DEV__` のときだけ（本番ビルドには出ない） |
 
+## ストア審査用のログイン（ADR-0035、2026-12-18）
+
+運営者が「審査用アカウントだけ固定コード」を選択（B47 決定）。
+
+| 項目 | 内容 |
+|---|---|
+| サーバー | `POST /v1/auth/review-login`（`packages/server/src/review-login.ts`）：`FEATURE_REVIEW_LOGIN` と期限（`REVIEW_LOGIN_UNTIL`）の間だけ。審査用アドレス・10 桁のコードをハッシュで時間差なく照合 → Supabase の `generate_link`（magiclink）のトークンのハッシュを返す。staff は 403、回数制限（接続元・全体）、監査ログ `auth.review_login` |
+| アプリ | メールのコードが通らず 10 桁のときだけ呼び、`verifyOtp({token_hash, type: "magiclink"})` でログイン。退会の再確認も同じ |
+| 設定 | `.env.example`・operator-setup 1.5・store-checklist・`docs/store/submission.md` の審査メモ |
+
+### 確認したこと
+| 項目 | 結果 |
+|---|---|
+| テスト | `review-login.test.ts` 11 件（OFF・期限切れ・成功と監査・違うコードと違うアドレスが同じ 401・入力の形・staff の拒否・接続元ごとと全体の回数制限・設定の読み取り） |
+
+### 未検証
+- C60：実際の Supabase での `generate_link` の応答と `verifyOtp` の token_hash、実機での流れ
+

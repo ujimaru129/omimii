@@ -232,3 +232,17 @@ export const LibraryItem = z.object({
 export type LibraryItem = z.infer<typeof LibraryItem>;
 export const LibraryResponse = z.object({ items: z.array(LibraryItem), nextCursor: z.string().nullable() });
 export type LibraryResponse = z.infer<typeof LibraryResponse>;
+
+/**
+ * POST /v1/auth/review-login (ADR-0035): the store reviewer's sign-in. The code is the 10-digit one the
+ * operator writes in the review notes; ordinary sign-in codes never reach this endpoint's success path.
+ */
+export const ReviewLoginRequest = z.object({
+  email: z.string().trim().min(3).max(254),
+  code: z.string().regex(/^\d{6,10}$/),
+});
+export type ReviewLoginRequest = z.infer<typeof ReviewLoginRequest>;
+/** Supabase Auth token hash: the app exchanges it for a session with verifyOtp({ token_hash, type: "magiclink" }). */
+export const ReviewLoginResponse = z.object({ tokenHash: z.string().min(1).max(512) });
+export type ReviewLoginResponse = z.infer<typeof ReviewLoginResponse>;
+
