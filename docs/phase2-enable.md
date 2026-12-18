@@ -23,6 +23,7 @@ Phase2 の 7 機能は実装済みで、**どれも機能フラグが既定 OFF*
 | 推しの新作のお知らせ | `FEATURE_NOTIFICATIONS` | EAS・APNs・FCM の設定、`PUSH_SENDER=expo`・`EXPO_ACCESS_TOKEN`、実機での送受信（C29）、ストアの申告とプライバシーポリシー（C30、B24・B25） | 環境変数。push 設定を入れた**アプリのビルド**が先に必要 | §13 |
 | グッズ・くじ（ショップ） | `FEATURE_SHOP_GOODS`（グッズ）、`FEATURE_SHOP_LOTTERY`（くじ。デジタル特典のくじは `FEATURE_BONUS_CONTENT` も ON のとき）、`FEATURE_SHOP_LOTTERY_IN_APP`（アプリでくじを表示） | Stripe のテストモード（C40）、アプリ内課金の消耗型（C41）、ストア審査（C42、B42）、法的な確認（B37）、配送の方法（B40）、分配（B36）。規約・特商法・プライバシーポリシーの条項はフラグが ON のときに表示される | migration → API の順。定期の処理（`/api/internal/billing-drain`）が確保の戻しと住所の削除も行うので動いていること。アプリはショップの画面を入れた新しいビルドが必要。`FEATURE_SHOP_LOTTERY_IN_APP` は審査が通ってから | ADR-0031 |
 | デジタル作品のプレゼント（Web だけ） | `FEATURE_GIFTS`（写真集のプレゼントは `FEATURE_PHOTOBOOK_VIEWER` も ON のとき） | `GIFT_LINK_SECRET`（32 バイト以上）、Stripe のテストモード（C53）、LINE のアプリ内ブラウザ（C50）・アプリで見る（C51・C52）・LINE で送る（C54）、ストア審査（C55）、資金決済法と規約の確認（B45）。規約・特商法・プライバシーポリシーの条項はフラグが ON のとき Web 版に出る | migration → `GIFT_LINK_SECRET` を入れて API → フラグ。アプリの更新は不要（アプリには入口を出さない）。`GIFT_LINK_SECRET` を変えると、出したリンクがすべて使えなくなる | ADR-0032 |
+| ご注文のお知らせメール | `FEATURE_EMAIL_NOTICES`（送るのは `FEATURE_GIFTS`・ショップのフラグが ON の種類だけ） | 送信事業者と差出人ドメイン（B46）、実際の送信と迷惑メールの判定（C57） | migration → `EMAIL_SENDER`・`RESEND_API_KEY`・`EMAIL_FROM` → cron `email-run` → フラグ。アプリの更新は不要 | ADR-0033 |
 | 支払レポートの照合 | なし（finance / admin の管理画面） | 実物のレポートでの初回確認（C26）、税の扱い（B15） | migration の適用だけ | §11 |
 
 **おすすめの順番**：

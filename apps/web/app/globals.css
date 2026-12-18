@@ -202,6 +202,10 @@ mark.tbd { background: var(--warn-bg); color: #ffd9d5; border-radius: 4px; paddi
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; margin: 0; font-size: 14px; }
 .kv dt { color: var(--sub); }
 .kv dd { margin: 0; }
+.mail-pref { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); }
+.mail-pref h2 { font-size: 16px; margin: 0; }
+.switch-row { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.switch-row input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
 .price { font-size: 32px; font-weight: 700; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .chips li, .chip { font-size: 13px; padding: 6px 14px; border-radius: var(--pill); background: var(--surface-2); color: var(--text); font-weight: 500; }

@@ -47,6 +47,8 @@
 | POST /v1/products/:id/files/download | 認証必須。`{kind: "audio", trackId}` / `{kind: "photo", photoId}` / `{kind: "photos"}` → `{files: [{url, expiresAt, name}], expiresAt}`。URL はメディアチケット（目的 `file`、15 分、Worker が `Content-Disposition: attachment` を付ける）。音声は配信用 AAC、写真は購入コード入りのコピーだけ（透かしの無い閲覧用は渡さない）。写真の準備中は 409 `reason: not_ready`。配信停止のものは 403（まとめて保存では外す）。1 分 30 回・1 日 500 回（429）。保存は `file_downloads` に記録 |
 | GET /v1/notifications/settings | 認証必須。Phase2 推しの新作のお知らせ（ADR-0019、`FEATURE_NOTIFICATIONS`。OFF の間は settings・push の API が 404 `reason: feature_disabled`）。`{enabled, quietStart, quietEnd, timeZone, showDetails, shopUpdates, giftUpdates, gifts, devices, notifyingCasts}`（`shopUpdates`：グッズの発送のお知らせ、既定オン。`giftUpdates`：贈ったプレゼントが受け取られた・戻ってきたお知らせ、既定オン（ADR-0032 §8）。`gifts`：`FEATURE_GIFTS` が ON で、この人がプレゼントを贈ったことがあるとき true。アプリはこのときだけプレゼントのスイッチを出す）。未保存なら既定（オフ、22:00〜08:00、Asia/Tokyo、作品名を出さない） |
 | PUT /v1/notifications/settings | `{enabled, quietStart, quietEnd, timeZone, showDetails, shopUpdates?, giftUpdates?}` の置き換え（`shopUpdates`・`giftUpdates` 以外は必須、未知のキーは 400。`shopUpdates`・`giftUpdates` を省くと保存済みの値のまま。`false` にするとそれぞれの送信待ちを取り消す）。時刻は `HH:MM` の 15 分単位、開始と終了は別（おやすみ時間は必ずある）。`timeZone` は IANA 名（DB の一覧にないものは 400）。オフにすると送信待ちを取り消す。30 回／分 |
+| GET /v1/account/email-settings | 認証必須。ご注文のお知らせメール（ADR-0033、`FEATURE_EMAIL_NOTICES`。OFF の間は 404 `reason: feature_disabled`）。`{updates, hasAddress}`（`updates` 既定 true） |
+| PUT /v1/account/email-settings | `{updates: boolean}`（未知のキーは 400）。`false` にすると送信待ちのメールを取り消す。30 回／分 → 保存後の設定 |
 | PUT /v1/push/devices | `{token: "ExponentPushToken[...]", platform: ios\|android}` → `{registered: true}`。同じトークンが別のアカウントにあれば移す。1 アカウント 10 台まで（古いものから消す）。20 回／分 |
 | DELETE /v1/push/devices | `{token}`。自分のトークンだけを外す。常に 204 |
 | POST /internal/billing-drain | `Authorization: Bearer CRON_SECRET`（非公開・運用用） |
@@ -171,6 +173,7 @@
 | GET /api/health | 認証なし（外形監視用、ADR-0014）。`{ok, checks: {database: {ok, ms}}}`、異常時 503。版数・ホスト・エラー文は返さない |
 | GET /api/internal/ops-status | `Authorization: Bearer <CRON_SECRET>`。`{ok, environment, alerts: [{code, severity: page\|ticket, count, message}], counts}`。`page` があれば 503。対応は `docs/runbook.md` |
 | POST /api/internal/notifications-run | `Authorization: Bearer <CRON_SECRET>`。5 分ごと（ADR-0019）。新作の配信先作成 → 時刻になったものを利用者ごとに 1 通にまとめて送信 → グッズの発送のお知らせ（ショップのフラグが ON のときだけ。ADR-0031 §7）→ Expo の受領確認 → 古い履歴の削除。`{enabled, fannedOut, users, shopUsers, sent, retried, failed, devicesDisabled, receiptsChecked}`。フラグ OFF なら送らずに `enabled: false`。フラグ ON で `PUSH_SENDER` 未設定なら 500 |
+| POST /api/internal/email-run | `Authorization: Bearer <CRON_SECRET>`。5 分ごと（ADR-0033）。時刻になったお知らせメールを、送る前の確認（出来事が成り立つ・止めていない・プッシュが送られていない）の後、利用者ごとに 1 通にまとめて送る → 古い履歴の削除。`{enabled, emails, sent, retried, failed}`。フラグ OFF なら送らずに送信待ちを取り消す。フラグ ON で `EMAIL_SENDER` 未設定なら 500 |
 | POST /api/internal/billing-drain | `Authorization: Bearer <CRON_SECRET>`。毎分。受信箱の再処理（50 件）と照合（`reconcileBilling`：10 分以上動きのない Stripe 注文を Session から読み直し、支払い済みは付与・期限切れは閉じる。セッションのない注文は 24 時間で閉じる。再確認の依頼を実行）。`{drain, reconcile}`。停止した通知・エラーがあればログに `billing needs attention` |
 
 ## 未実装（Phase1）

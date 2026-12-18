@@ -125,6 +125,8 @@ export default function NotificationSettingsScreen() {
   }
 
   const s0 = settings;
+  // Sub-switches (shop, gifts) only matter while notifications reach this device.
+  const on = s0.enabled && registered;
   // What else the main switch covers besides new releases (only features that are on).
   const extras = [shop ? "グッズの発送" : null, s0.gifts ? "贈ったプレゼントの受け取り" : null].filter((x): x is string => x !== null);
   const examples = [
@@ -154,7 +156,7 @@ export default function NotificationSettingsScreen() {
 
       <View style={{ gap: theme.space(1) }}>
         <Text style={[s.h2, { fontFamily: FONT_JP, fontSize: 18 }]} accessibilityRole="header">おやすみ時間</Text>
-        <Sub>この時間はお知らせしません。この間に出た新作は、おやすみ時間が終わってからお知らせします。</Sub>
+        <Sub>この時間はお知らせしません。この間のお知らせは、おやすみ時間が終わってから届きます。</Sub>
         <Text style={s.sub} nativeID="quiet-start">開始</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }} accessibilityLabelledBy="quiet-start">
           {withValue(STARTS, s0.quietStart).map((t) => (
@@ -185,6 +187,7 @@ export default function NotificationSettingsScreen() {
             label="グッズの発送のお知らせ"
             detail="ショップのご注文を発送したときにお知らせします（おやすみ時間は避けます）"
             value={s0.shopUpdates}
+            disabled={!on}
             onChange={(v) => void save({ shopUpdates: v }, s0)}
           />
         </Card>
@@ -196,6 +199,7 @@ export default function NotificationSettingsScreen() {
             label="プレゼントのお知らせ"
             detail="贈ったプレゼントが受け取られたとき・相手がすでに持っていて戻ってきたときにお知らせします（おやすみ時間は避けます）"
             value={s0.giftUpdates}
+            disabled={!on}
             onChange={(v) => void save({ giftUpdates: v }, s0)}
           />
         </Card>

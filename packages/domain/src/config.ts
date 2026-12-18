@@ -72,6 +72,11 @@ export interface FeatureFlags {
    * the gift API answers 404 `feature_disabled`.
    */
   gifts: boolean;
+  /**
+   * Order e-mails (ADR-0033): "your gift was received / sent back" and "your goods have shipped", for
+   * people the app's push does not reach. Off: nothing is queued or sent, the settings API answers 404.
+   */
+  emailNotices: boolean;
 }
 
 /** Phase1 exclusions default to OFF; only the literal string "true" enables a flag. */
@@ -91,5 +96,6 @@ export function featureFlagsFromEnv(env: EnvLike): FeatureFlags {
     shopLottery: on("FEATURE_SHOP_LOTTERY"),
     shopLotteryInApp: on("FEATURE_SHOP_LOTTERY_IN_APP"),
     gifts: on("FEATURE_GIFTS"),
+    emailNotices: on("FEATURE_EMAIL_NOTICES"),
   };
 }

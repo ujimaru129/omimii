@@ -136,13 +136,16 @@ export function Row(props: { label: string; detail?: string; icon?: IconName; on
   );
 }
 
-export function SwitchRow({ label, detail, value, onChange }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void }) {
+/** `disabled`: shown dimmed and cannot be changed (e.g. a sub-setting while its main switch is off). */
+export function SwitchRow({ label, detail, value, onChange, disabled }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <Row
-      label={label}
-      {...(detail ? { detail } : {})}
-      trailing={<Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={value ? theme.onAccent : theme.sub} {...({ activeThumbColor: theme.onAccent } as object)} />}
-    />
+    <View style={disabled ? { opacity: 0.45 } : undefined}>
+      <Row
+        label={label}
+        {...(detail ? { detail } : {})}
+        trailing={<Switch value={value} onValueChange={onChange} disabled={disabled === true} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={value ? theme.onAccent : theme.sub} {...({ activeThumbColor: theme.onAccent } as object)} />}
+      />
+    </View>
   );
 }
 

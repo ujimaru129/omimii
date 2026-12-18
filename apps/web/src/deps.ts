@@ -7,7 +7,10 @@ import {
   createDb,
   createExpoPushSender,
   createJwtVerifier,
+  createLogEmailSender,
   createLogPushSender,
+  createResendEmailSender,
+  type EmailSender,
   createRevenueCatRestVerifier,
   createStripeGateway,
   objectStoreFromEnv,
@@ -136,6 +139,7 @@ export function deps(): ApiDeps {
     shopLotteryInAppEnabled: featureFlagsFromEnv(process.env).shopLotteryInApp,
     giftsEnabled: featureFlagsFromEnv(process.env).gifts,
     giftLinkSecret: giftLinkSecret(featureFlagsFromEnv(process.env).gifts),
+    emailNoticesEnabled: featureFlagsFromEnv(process.env).emailNotices,
     log,
     async deleteAuthUser(userId) {
       const res = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
@@ -166,5 +170,18 @@ export function pushSender(): PushSender | undefined {
     return createLogPushSender(log);
   }
   if (kind) throw new Error(`PUSH_SENDER must be expo|log, got ${JSON.stringify(kind)}`);
+  return undefined;
+}
+
+/** EMAIL_SENDER=resend|log (ADR-0033). The API key stays on the server; the log sender is refused in prod. */
+export function emailSender(): EmailSender | undefined {
+  const kind = process.env.EMAIL_SENDER ?? "";
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  if (kind === "resend") return createResendEmailSender({ apiKey: required("RESEND_API_KEY"), from: required("EMAIL_FROM") });
+  if (kind === "log") {
+    if (parseAppEnv(process.env.APP_ENV) === "prod") throw new Error("EMAIL_SENDER=log is not allowed in prod");
+    return createLogEmailSender(log);
+  }
+  if (kind) throw new Error(`EMAIL_SENDER must be resend|log, got ${JSON.stringify(kind)}`);
   return undefined;
 }

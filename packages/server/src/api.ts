@@ -56,6 +56,8 @@ export interface ApiDeps extends BillingDeps {
   giftsEnabled?: boolean;
   /** HMAC key of gift links (GIFT_LINK_SECRET, >= 32 bytes). Required while gifts are on. */
   giftLinkSecret?: Uint8Array | undefined;
+  /** Order e-mails (FEATURE_EMAIL_NOTICES, ADR-0033). Off unless set. */
+  emailNoticesEnabled?: boolean;
   /** Process the inbox right after persisting (best effort). A scheduled drain retries failures. */
   processInline?: boolean;
   log?: (msg: string, fields: Record<string, unknown>) => void;

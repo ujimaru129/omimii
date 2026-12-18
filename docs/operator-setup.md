@@ -157,3 +157,11 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **規約**：フラグを ON にすると規約・特商法・プライバシーポリシーにプレゼントの条項が出る（下書き）。資金決済法と規約の専門家の確認（B45）
 - [ ] **お知らせ**：受け取られた・戻ってきたときのアプリのお知らせは `FEATURE_NOTIFICATIONS` も ON のときだけ（設定は推しの新作のお知らせと共通。C56）
 - [ ] Stripe テストモード（C53）と LINE の確認（C50・C54）の後に `FEATURE_GIFTS`
+
+## 16. ご注文のお知らせメール（ADR-0033）
+`FEATURE_EMAIL_NOTICES`（`true` のときだけ有効）にするまで送らない。送るのは発送（ショップ）とプレゼントの受け取り・戻り（プレゼント）だけ。アプリのお知らせが届いた人には送らない。
+- [ ] **migration**：`20261231001200_email_notices.sql` を適用
+- [ ] **送信事業者**：契約（B46）。差出人のドメインを事業者で確認し、DNS に SPF・DKIM（・DMARC）を入れる
+- [ ] **サーバーの環境変数**：`EMAIL_SENDER=resend`、`RESEND_API_KEY`（**サーバーのみ**、`EXPO_PUBLIC_*` に入れない）、`EMAIL_FROM`（例 `memimi <no-reply@mail.example.com>`）、`WEB_BASE_URL`（本文のリンクに使う https の Web のアドレス）。`EMAIL_SENDER=log` は開発用で、本番では拒否する
+- [ ] **cron**：`POST https://<api>/api/internal/email-run` を **5 分ごと**、`Authorization: Bearer <CRON_SECRET>` 付きで呼ぶ。フラグ OFF の間も呼んでよい（送らずに片付ける）
+- [ ] テスト用の鍵で実際に届くこと・迷惑メールに入らないことを確認（C57）してから `FEATURE_EMAIL_NOTICES`

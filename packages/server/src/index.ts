@@ -22,3 +22,4 @@ export * from "./files";
 export * from "./notifications";
 export * from "./shop";
 export * from "./gifts";
+export * from "./email";

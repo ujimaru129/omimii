@@ -3,8 +3,8 @@ import { evaluatePrizeLicense, publicKeyFromSecret, SHOP_MINOR_MONTHLY_LIMITS, v
 import { describe, expect, it } from "vitest";
 import {
   adminApi, drainBillingInbox, getShopOrder, listShopItems, listShopOrders, listShopPrizes, loadBonusTeasers, putNotificationSettings,
-  registerPushDevice, revenueCatWebhook, runNotifications, shopBuyer, shopCartCheckout, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve,
-  stripeWebhook, syncRevenueCat, type PushMessage, type PushSender,
+  registerPushDevice, revenueCatWebhook, runEmailNotices, runNotifications, shopBuyer, shopCartCheckout, shopCheckout, shopPrizeLicense, shopHousekeeping, shopReserve,
+  stripeWebhook, syncRevenueCat, type EmailMessage, type PushMessage, type PushSender,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
 import { db, makeDeps, newUser as newAccount, post, rcEvent, tokenFor } from "./helpers";
@@ -1188,6 +1188,36 @@ describe("shop: shipped notices (ADR-0031 §7)", () => {
     expect(await notices(b.orderId)).toHaveLength(1);
     await db.query("insert into account_deletions(user_id) values ($1)", [b.u]);
     expect(await notices(b.orderId)).toEqual([]);
+  });
+
+  it("e-mails a buyer without a push (ADR-0033): item and order link only, never the address or tracking number", async () => {
+    const sent: EmailMessage[] = [];
+    const mail = { name: "test", send: async (m: EmailMessage) => (sent.push(m), { status: "ok" as const, id: `m-${randomUUID()}` }) };
+    const mailRun = (now: Date, shopEnabled = true) =>
+      runEmailNotices({ db, emailEnabled: true, giftsEnabled: true, shopEnabled, sender: mail, webBaseUrl: "https://web.test", brandName: "テストブランド" }, { now });
+    const emails = async (orderId: string) =>
+      (await db.query<{ state: string; reason: string | null }>("select state, reason from email_notifications where kind = 'shop_shipped' and ref_id = $1", [orderId])).rows;
+    const web = await buyer({ notify: null, device: false });
+    const app = await buyer();
+    await ship(web.orderId);
+    await ship(app.orderId);
+    await run(new Sender());
+    await mailRun(new Date(Date.now() + 11 * 60_000));
+    const got = sent.filter((m) => m.to === `${web.u}@test.invalid`);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.subject).toBe("【テストブランド】ご注文の商品を発送しました");
+    expect(got[0]!.text).toContain(`https://web.test/shop/orders/${web.orderId}`);
+    expect(got[0]!.text).toContain("「テスト用アクリルスタンド」を発送しました");
+    expect(got[0]!.text).not.toMatch(/千代田|テスト 太郎|123456789012|yamato/);
+    expect(sent.filter((m) => m.to === `${app.u}@test.invalid`)).toEqual([]);
+    expect(await emails(app.orderId)).toMatchObject([{ state: "cancelled", reason: "pushed" }]);
+    // Tracking edits queue nothing more; while the shop is off nothing is sent.
+    await db.query("select public.admin_set_tracking($1,$2,'sagawa','999988887777')", [SUPPORT, web.orderId]);
+    expect(await emails(web.orderId)).toMatchObject([{ state: "sent" }]);
+    const off = await buyer({ notify: null, device: false });
+    await ship(off.orderId);
+    await mailRun(new Date(Date.now() + 11 * 60_000), false);
+    expect(await emails(off.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
   });
 });
 

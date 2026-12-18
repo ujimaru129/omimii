@@ -137,6 +137,16 @@ describe("legal texts (ADR-0025)", () => {
     }
   });
 
+  it("privacy policy: order e-mails (ADR-0033) are named on both; the app's version mentions neither gifts nor the Web", () => {
+    const app = texts(renderPrivacy("app", "テスト", EMPTY, { shop: true, gifts: true })).join("\n");
+    expect(app).toContain("ご注文についてのお知らせをメールで送るため");
+    expect(app).toContain("広告のメールは送りません");
+    expect(app).not.toMatch(/プレゼント|アカウントのページ|Web サイトでの/);
+    const web = texts(renderPrivacy("web", "テスト", EMPTY, { shop: true, gifts: true })).join("\n");
+    expect(web).toContain("アカウントのページで止められます");
+    expect(web).toContain("ログインの確認コードと、ご注文のお知らせのメールの送信");
+  });
+
   it("privacy policy states what the app does not collect and what sign-out / account deletion remove", () => {
     const p = renderPrivacy("app", "テスト", EMPTY);
     const body = (h: string) => p.articles.find((x) => x.heading === h)!.paras.map((x) => [x.text, ...x.items].join()).join();

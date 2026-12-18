@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { signGiftToken, verifyGiftToken } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
-  checkout, claimGift, createGift, drainBillingInbox, getLibrary, getSentGift, giftAction, listSentGifts, loadOrder, openGift, returnGift,
-  putNotificationSettings, registerPushDevice, runNotifications, searchOrders, stripeWebhook, type PushMessage, type PushSender,
+  checkout, claimGift, createGift, drainBillingInbox, getEmailSettings, getLibrary, getSentGift, giftAction, listSentGifts, loadOrder, openGift,
+  putEmailSettings, putNotificationSettings, registerPushDevice, returnGift, runEmailNotices, runNotifications, searchOrders, stripeWebhook,
+  type EmailMessage, type EmailSender, type EmailSendResult, type PushMessage, type PushSender,
 } from "../src/index";
 import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
 
@@ -496,5 +497,218 @@ describe("gifts: notices to the buyer (ADR-0032 §8)", () => {
     expect((await settings(ctx, g.buyer, {})).gifts).toBe(true);
     const offCtx = makeDeps({ notificationsEnabled: true });
     expect((await settings(offCtx, g.buyer, {})).gifts).toBe(false);
+  });
+});
+
+describe("gifts: order e-mails to the buyer (ADR-0033)", () => {
+  class Mail implements EmailSender {
+    readonly name = "test";
+    sent: EmailMessage[] = [];
+    constructor(private result: () => EmailSendResult = () => ({ status: "ok", id: `m-${randomUUID()}` })) {}
+    async send(m: EmailMessage) {
+      this.sent.push(m);
+      return this.result();
+    }
+  }
+  class Push implements PushSender {
+    readonly name = "log" as const;
+    async send(messages: PushMessage[]) {
+      return messages.map(() => ({ status: "ok" as const, id: `t-${randomUUID()}` }));
+    }
+    async receipts() {
+      return {};
+    }
+  }
+  const later = (min: number) => new Date(Date.now() + min * 60_000);
+  const ectx = (over: Record<string, unknown> = {}) => makeDeps({ giftsEnabled: true, giftLinkSecret: SECRET, emailNoticesEnabled: true, notificationsEnabled: true, ...over });
+  const mailRun = (sender: EmailSender | undefined, now: Date, over: { emailEnabled?: boolean; giftsEnabled?: boolean } = {}) =>
+    runEmailNotices({ db, emailEnabled: over.emailEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, shopEnabled: true, webBaseUrl: "https://web.test/", brandName: "テストブランド", ...(sender ? { sender } : {}) }, { now });
+  const addr = (u: string) => `${u}@test.invalid`;
+  const mine = (m: Mail, u: string) => m.sent.filter((x) => x.to === addr(u));
+  const emails = async (orderId: string) =>
+    (await db.query<{ kind: string; state: string; reason: string | null; attempts: number }>(
+      "select kind, state, reason, attempts from email_notifications where ref_id = $1 order by created_at", [orderId])).rows;
+  async function emailSettings(ctx: ReturnType<typeof makeDeps>, u: string, body?: Record<string, unknown>) {
+    const req = body
+      ? new Request("https://api.test/v1/account/email-settings", { method: "PUT", headers: { ...(await auth(u)), "content-type": "application/json" }, body: JSON.stringify(body) })
+      : await get("/v1/account/email-settings", u);
+    return (body ? putEmailSettings : getEmailSettings)(ctx.deps)(req);
+  }
+  /** A buyer who bought on the Web (no app settings, no device) with a paid gift waiting. */
+  async function webGift(ctx: ReturnType<typeof makeDeps>, productId = SEED.story(4)) {
+    const buyer = await newUser();
+    const { orderId } = await buyGift(ctx, buyer, productId);
+    await pay(ctx, buyer, orderId);
+    return { buyer, orderId, link: (await linkOf(ctx, buyer, orderId)).token };
+  }
+
+  it("e-mails a Web-only buyer once, after a short delay, when the gift is received; nothing about the recipient", async () => {
+    const ctx = ectx();
+    const g = await webGift(ctx);
+    const friend = await newUser();
+    expect((await claim(ctx, friend, g.link)).outcome).toBe("claimed");
+    expect(await emails(g.orderId)).toMatchObject([{ kind: "gift_claimed", state: "queued" }]);
+    const early = new Mail();
+    await mailRun(early, new Date());
+    expect(mine(early, g.buyer)).toEqual([]);
+    const mail = new Mail();
+    const r = await mailRun(mail, later(11));
+    expect(r.sent).toBeGreaterThanOrEqual(1);
+    const [m] = mine(mail, g.buyer);
+    expect(m!.subject).toBe("【テストブランド】プレゼントが受け取られました");
+    expect(m!.text).toContain(`https://web.test/gifts/${g.orderId}`);
+    expect(m!.text).toContain("https://web.test/account");
+    expect(m!.text).toMatch(/「.+」が受け取られました/);
+    expect(m!.text).not.toContain(friend);
+    expect(m!.text).not.toContain(addr(g.buyer));
+    expect(m!.idempotencyKey).toMatch(/^notice-[0-9a-f]{48}$/);
+    expect(await emails(g.orderId)).toMatchObject([{ state: "sent", attempts: 1 }]);
+    const again = new Mail();
+    await claim(ctx, friend, g.link);
+    await mailRun(again, later(30));
+    expect(mine(again, g.buyer)).toEqual([]);
+  });
+
+  it("push goes first: the e-mail waits while the push is queued, is dropped once it is sent, and goes if the push failed", async () => {
+    const ctx = ectx();
+    const pad = (n: number) => String(((n % 24) + 24) % 24).padStart(2, "0");
+    const h = new Date().getUTCHours();
+    const pushed = async () => {
+      const buyer = await newUser();
+      const s = await putNotificationSettings(ctx.deps)(new Request("https://api.test/v1/notifications/settings", {
+        method: "PUT", headers: { ...(await auth(buyer)), "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true, showDetails: false, quietStart: `${pad(h + 3)}:00`, quietEnd: `${pad(h + 6)}:00`, timeZone: "UTC" }),
+      }));
+      expect(s.status).toBe(200);
+      const t = `ExponentPushToken[${randomUUID().replace(/-/g, "").slice(0, 22)}]`;
+      await registerPushDevice(ctx.deps)(new Request("https://api.test/v1/push/devices", {
+        method: "PUT", headers: { ...(await auth(buyer)), "content-type": "application/json" }, body: JSON.stringify({ token: t, platform: "ios" }),
+      }));
+      const { orderId } = await buyGift(ctx, buyer);
+      await pay(ctx, buyer, orderId);
+      await claim(ctx, await newUser(), (await linkOf(ctx, buyer, orderId)).token);
+      return { buyer, orderId };
+    };
+    const sent = await pushed();
+    const failed = await pushed();
+    // The push worker has not run yet: the e-mail waits for it.
+    const first = new Mail();
+    await mailRun(first, later(11));
+    expect(mine(first, sent.buyer)).toEqual([]);
+    expect(await emails(sent.orderId)).toMatchObject([{ state: "queued" }]);
+    // The push goes out for one; the other's push failed (as if the service refused it).
+    await runNotifications({ db, notificationsEnabled: true, giftsEnabled: true, pushSender: new Push() }, { now: later(12) });
+    const failNow = await db.query("update gift_notifications set state = 'failed', reason = 'rejected' where order_id = $1 returning id", [failed.orderId]);
+    expect(failNow.rowCount).toBe(1);
+    const second = new Mail();
+    await mailRun(second, later(23));
+    expect(mine(second, sent.buyer)).toEqual([]);
+    expect(await emails(sent.orderId)).toMatchObject([{ state: "cancelled", reason: "pushed" }]);
+    expect(mine(second, failed.buyer)).toHaveLength(1);
+    expect(await emails(failed.orderId)).toMatchObject([{ state: "sent" }]);
+  });
+
+  it("a gift sent back is e-mailed with what the buyer can do; two events for one buyer make one e-mail", async () => {
+    const ctx = ectx();
+    const buyer = await newUser();
+    const a = await buyGift(ctx, buyer, SEED.story(5));
+    await pay(ctx, buyer, a.orderId);
+    const b = await buyGift(ctx, buyer, SEED.story(4));
+    await pay(ctx, buyer, b.orderId);
+    const owner = await newUser();
+    const own = await checkout(ctx.deps)(post("/v1/checkout", { productId: SEED.story(5), idempotencyKey: `idem-${randomUUID()}` }, await auth(owner)));
+    await pay(ctx, owner, (await own.json()).orderId);
+    expect((await (await returnGift(ctx.deps)(post("/v1/gifts/return", { token: (await linkOf(ctx, buyer, a.orderId)).token }, await auth(owner)))).json()).outcome).toBe("returned");
+    expect((await claim(ctx, await newUser(), (await linkOf(ctx, buyer, b.orderId)).token)).outcome).toBe("claimed");
+    const mail = new Mail();
+    await mailRun(mail, later(11));
+    const got = mine(mail, buyer);
+    expect(got).toHaveLength(1);
+    expect(got[0]!.subject).toBe("【テストブランド】プレゼントのお知らせ");
+    expect(got[0]!.text).toContain("戻ってきました（相手がすでに持っていました）");
+    expect(got[0]!.text).toContain("受け取られました");
+    expect(got[0]!.text).toContain(`/gifts/${a.orderId}`);
+    expect(got[0]!.text).toContain(`/gifts/${b.orderId}`);
+    expect(await emails(a.orderId)).toMatchObject([{ kind: "gift_returned", state: "sent" }]);
+  });
+
+  it("the buyer can turn e-mails off (queued ones are dropped); a refund before sending drops it; deletion removes it", async () => {
+    const ctx = ectx();
+    const off = await webGift(ctx);
+    expect(await (await emailSettings(ctx, off.buyer)).json()).toEqual({ updates: true, hasAddress: true });
+    expect(await (await emailSettings(ctx, off.buyer, { updates: false })).json()).toEqual({ updates: false, hasAddress: true });
+    await claim(ctx, await newUser(), off.link);
+    expect(await emails(off.orderId)).toEqual([]);
+    expect((await emailSettings(ctx, off.buyer, { updates: "no" })).status).toBe(400);
+
+    const turned = await webGift(ctx);
+    await claim(ctx, await newUser(), turned.link);
+    await emailSettings(ctx, turned.buyer, { updates: false });
+    expect(await emails(turned.orderId)).toMatchObject([{ state: "cancelled", reason: "disabled" }]);
+
+    const refunded = await webGift(ctx);
+    await claim(ctx, await newUser(), refunded.link);
+    const pi = (await db.query("select external_tx_id from orders where id = $1", [refunded.orderId])).rows[0].external_tx_id;
+    await refund(ctx, pi);
+    const mail = new Mail();
+    await mailRun(mail, later(11));
+    expect(mine(mail, refunded.buyer)).toEqual([]);
+    expect(await emails(refunded.orderId)).toMatchObject([{ state: "cancelled", reason: "not_wanted" }]);
+
+    const gone = await webGift(ctx);
+    await claim(ctx, await newUser(), gone.link);
+    await db.query("insert into account_deletions(user_id) values ($1)", [gone.buyer]);
+    expect(await emails(gone.orderId)).toEqual([]);
+    expect((await db.query("select count(*)::int as n from email_prefs where user_id = $1", [gone.buyer])).rows[0].n).toBe(0);
+
+    const noAddress = await webGift(ctx);
+    await db.query("update auth.users set email = null where id = $1", [noAddress.buyer]);
+    await claim(ctx, await newUser(), noAddress.link);
+    expect(await emails(noAddress.orderId)).toEqual([]);
+  });
+
+  it("nothing is sent while e-mails or gifts are off; the settings API is hidden while off; on without a sender fails loudly", async () => {
+    const ctx = ectx();
+    const a = await webGift(ctx);
+    await claim(ctx, await newUser(), a.link);
+    await mailRun(new Mail(), later(11), { emailEnabled: false });
+    expect(await emails(a.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+    const b = await webGift(ctx);
+    await claim(ctx, await newUser(), b.link);
+    await mailRun(new Mail(), later(11), { giftsEnabled: false });
+    expect(await emails(b.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+    const offCtx = ectx({ emailNoticesEnabled: false });
+    const res = await emailSettings(offCtx, a.buyer);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error.reason).toBe("feature_disabled");
+    expect((await emailSettings(offCtx, a.buyer, { updates: false })).status).toBe(404);
+    await expect(mailRun(undefined, later(11))).rejects.toThrow(/EMAIL_SENDER/);
+  });
+
+  it("retries a failed hand-over with backoff, gives up after three tries, never retries a refusal, and never resends a lost one", async () => {
+    const ctx = ectx();
+    const flaky = await webGift(ctx);
+    await claim(ctx, await newUser(), flaky.link);
+    const down = new Mail(() => ({ status: "unsent", error: "503" }));
+    await mailRun(down, later(11));
+    expect(await emails(flaky.orderId)).toMatchObject([{ state: "queued", reason: "retry", attempts: 1 }]);
+    await mailRun(down, later(17));
+    await mailRun(down, later(28));
+    expect(mine(down, flaky.buyer)).toHaveLength(3);
+    expect(new Set(mine(down, flaky.buyer).map((m) => m.idempotencyKey)).size).toBe(1);
+    expect(await emails(flaky.orderId)).toMatchObject([{ state: "failed", reason: "unsent", attempts: 3 }]);
+
+    const refused = await webGift(ctx);
+    await claim(ctx, await newUser(), refused.link);
+    await mailRun(new Mail(() => ({ status: "rejected", error: "422 validation_error" })), later(11));
+    expect(await emails(refused.orderId)).toMatchObject([{ state: "failed", reason: "rejected", attempts: 1 }]);
+
+    const lost = await webGift(ctx);
+    await claim(ctx, await newUser(), lost.link);
+    await db.query("update email_notifications set state = 'sending', updated_at = now() - interval '1 hour' where ref_id = $1", [lost.orderId]);
+    const mail = new Mail();
+    await mailRun(mail, later(11));
+    expect(mine(mail, lost.buyer)).toEqual([]);
+    expect(await emails(lost.orderId)).toMatchObject([{ state: "unknown", reason: "worker_lost" }]);
   });
 });

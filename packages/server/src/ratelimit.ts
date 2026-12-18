@@ -24,6 +24,8 @@ export const LIMITS = {
   /** Push token registration: once per app start / sign-in. */
   pushRegister: { windowSeconds: 60, max: 20 },
   notificationSettings: { windowSeconds: 60, max: 30 },
+  /** Order e-mail on/off (ADR-0033). */
+  emailSettings: { windowSeconds: 60, max: 30 },
   /** Offline licenses (audio, photobooks, bonuses): a whole library renewed at once stays below this. */
   license: { windowSeconds: 60, max: 300 },
   /** Audit rows for refused admin calls, per caller (the refusal itself is never limited). */
