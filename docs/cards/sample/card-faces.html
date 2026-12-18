@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>ダウンロードカード 表裏（塗り足し込み 60×92mm）</title>
+<!-- 生成元: ダウンロードカード入稿見本（ADR-0040 / docs/cards/card-print-text.md）。見本の文字・QR・シリアルコードは架空。 -->
+<style>
+@page { size: 297mm 210mm; margin: 0; }
+@page faces { size: 60mm 92mm; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Noto Sans JP", sans-serif; font-weight: 400; color: #1F1D24; background: #fff; }
+.en { font-family: "Jost", "Noto Sans JP", sans-serif; }
+b, strong { font-weight: 400; }
+
+/* sheet pages */
+.sheet { width: 297mm; height: 210mm; position: relative; overflow: hidden; page-break-after: always; background: #fff; }
+.sheet:last-child { page-break-after: auto; }
+.shead { position: absolute; left: 14mm; top: 11mm; right: 14mm; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 0.2mm solid #1F1D24; padding-bottom: 2.5mm; }
+.shead h1 { font-size: 13pt; font-weight: 400; letter-spacing: 0.04em; }
+.shead .meta { font-size: 7.5pt; color: #6B675F; }
+.sfoot { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; font-size: 7pt; color: #6B675F; display: flex; justify-content: space-between; }
+.cap { position: absolute; font-size: 8pt; color: #1F1D24; text-align: center; }
+.cap small { display: block; color: #6B675F; font-size: 6.5pt; margin-top: 0.6mm; }
+svg.marks { position: absolute; left: 0; top: 0; width: 297mm; height: 210mm; }
+svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
+
+/* face */
+.face { width: 60mm; height: 92mm; position: relative; overflow: hidden; background: #F6F4EF; }
+.place { position: absolute; }
+.zoom { transform-origin: 0 0; }
+
+.front .jacket { position: absolute; left: 0; top: 0; width: 60mm; height: 58mm; }
+.front .jk-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.front .jk-label { position: absolute; left: 6mm; bottom: 4.2mm; display: flex; flex-direction: column; gap: 0.6mm; color: #F6F4EF; font-size: 4.6pt; opacity: 0.72; }
+.front .jk-label .en { font-size: 6pt; letter-spacing: 0.22em; }
+.front .ftext { position: absolute; left: 6mm; right: 6mm; top: 61mm; bottom: 6mm; display: flex; flex-direction: column; }
+.front .kind { font-size: 5.6pt; letter-spacing: 0.06em; display: flex; align-items: center; gap: 1.3mm; }
+.front .kind i { display: inline-block; width: 3.2mm; height: 0.7mm; background: #DDE768; border-radius: 0.35mm; }
+.front .title { font-size: 11.5pt; margin-top: 1.6mm; line-height: 1.25; letter-spacing: 0.03em; }
+.front .cast { font-size: 7pt; margin-top: 0.8mm; color: #4A4650; }
+.front .fnote { font-size: 5pt; color: #6B675F; margin-top: auto; }
+.front .frow { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 1.6mm; }
+.front .wm { height: 3.3mm; width: auto; display: block; }
+.front .ddc { font-size: 4.8pt; letter-spacing: 0.2em; color: #4A4650; }
+
+.back .bin { position: absolute; left: 6mm; right: 6mm; top: 6mm; bottom: 6mm; display: flex; flex-direction: column; }
+.back .bhead { display: flex; justify-content: space-between; align-items: center; padding-bottom: 1.4mm; border-bottom: 0.15mm solid #1F1D24; }
+.back .bh { font-size: 8pt; letter-spacing: 0.08em; }
+.back .wm-s { height: 2.6mm; width: auto; display: block; }
+.back .qrrow { display: flex; gap: 2.8mm; margin-top: 3mm; align-items: center; }
+.back .qr { width: 17mm; height: 17mm; flex: none; }
+.back .qr-svg { width: 17mm; height: 17mm; display: block; }
+.back .qrside { display: flex; flex-direction: column; gap: 1.1mm; min-width: 0; }
+.back .lbl { font-size: 5pt; color: #4A4650; line-height: 1.4; }
+.back .url { font-size: 6.6pt; letter-spacing: 0.01em; line-height: 1.3; display: flex; flex-wrap: wrap; }
+.back .nw { white-space: nowrap; }
+.back .exp { font-size: 5.4pt; display: flex; flex-direction: column; line-height: 1.35; }
+.back .exp .k { font-size: 4.8pt; color: #4A4650; }
+.back .serial { margin-top: 3.2mm; }
+.back .serial .lbl { margin-bottom: 0.8mm; }
+.back .scratch { height: 8.6mm; border-radius: 1.2mm; display: flex; align-items: center; justify-content: center;
+  background: repeating-linear-gradient(135deg, #BDBDB6 0 0.5mm, #B1B1AA 0.5mm 1mm); }
+.back .scratch .hint { font-size: 5.4pt; color: #55554F; letter-spacing: 0.1em; }
+.back .scratch.is-open { background: #fff; border: 0.15mm dashed #9A968C; }
+.back .scratch .code { font-family: "JetBrains Mono", monospace; font-size: 8.6pt; letter-spacing: 0.06em; }
+.back .steps { list-style: none; margin-top: 3mm; display: flex; flex-direction: column; gap: 0.9mm; font-size: 5.5pt; line-height: 1.45; }
+.back .steps li { display: flex; gap: 1.3mm; }
+.back .steps b { flex: none; width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 0.15mm solid #1F1D24; font-family: "Jost", sans-serif; font-size: 4.6pt; display: flex; align-items: center; justify-content: center; margin-top: 0.15mm; }
+.back .notes { margin-top: auto; font-size: 4.6pt; line-height: 1.5; color: #4A4650; }
+.back .bfoot { margin-top: 1.4mm; padding-top: 1.2mm; border-top: 0.1mm solid #9A968C; display: flex; justify-content: space-between; font-size: 4.6pt; color: #4A4650; }
+
+/* guides */
+.guides { position: absolute; inset: 0; pointer-events: none; }
+.g-bleed { position: absolute; inset: 0; border: 3mm solid rgba(184, 50, 47, 0.16); }
+.g-trim { position: absolute; inset: 3mm; border: 0.12mm solid #B8322F; }
+.g-safe { position: absolute; inset: 6mm; border: 0.12mm dashed #2F7FA0; }
+.guided .scratch { outline: 0.3mm dashed #1F1D24; outline-offset: 0.7mm; box-shadow: 0 0 0 0.7mm rgba(221, 231, 104, 0.75); }
+.guided [data-pin] { position: relative; }
+.guided .jacket[data-pin] { position: absolute; }
+.guided [data-pin]::before, .guided [data-pin-r]::after { position: absolute; top: 50%; width: 3.4mm; height: 3.4mm; margin-top: -1.7mm; border-radius: 50%; background: #1F1D24; color: #F6F4EF; font-family: "Jost", sans-serif; font-size: 4.8pt; line-height: 3.4mm; text-align: center; z-index: 2; }
+.guided [data-pin]::before { content: attr(data-pin); left: -4.9mm; }
+.guided [data-pin-r]::after { content: attr(data-pin-r); right: -4.9mm; }
+.guided .jacket[data-pin]::before { left: 1.6mm; top: 6mm; background: #F6F4EF; color: #1F1D24; }
+.pin { position: absolute; width: 3.6mm; height: 3.6mm; margin: -1.8mm 0 0 -1.8mm; border-radius: 50%; background: #1F1D24; color: #F6F4EF; font-family: "Jost", sans-serif; font-size: 5pt; display: flex; align-items: center; justify-content: center; }
+
+/* legend on page 2 */
+.legend { position: absolute; left: 218mm; top: 24mm; right: 12mm; font-size: 6.8pt; line-height: 1.5; }
+.legend h2 { font-size: 8pt; font-weight: 400; margin: 3mm 0 1.6mm; letter-spacing: 0.06em; }
+.legend dl { display: grid; grid-template-columns: 4.4mm 1fr; gap: 1.5mm 1.6mm; margin-bottom: 4mm; }
+.legend dt .pin { position: static; margin: 0; }
+.legend .sw { display: inline-block; width: 6mm; height: 0; vertical-align: middle; margin-right: 1.5mm; }
+.legend .lines div { margin-bottom: 1.2mm; display: grid; grid-template-columns: 7.5mm 1fr; align-items: start; }
+.legend .lines .sw { margin: 1.2mm 0 0; }
+
+/* spec page */
+.spec { position: absolute; left: 14mm; right: 14mm; top: 24mm; display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; font-size: 7.4pt; line-height: 1.55; }
+.spec h2 { font-size: 8.4pt; font-weight: 400; letter-spacing: 0.06em; margin: 0 0 1.6mm; padding-left: 2mm; border-left: 0.8mm solid #DDE768; }
+.spec table { width: 100%; border-collapse: collapse; margin-bottom: 4.5mm; }
+.spec th, .spec td { text-align: left; vertical-align: top; font-weight: 400; padding: 1mm 1.6mm; border-bottom: 0.1mm solid #D8D4CA; }
+.spec th { width: 27mm; color: #6B675F; }
+.spec .mono { font-family: "JetBrains Mono", monospace; font-size: 7pt; }
+.spec ul { list-style: none; margin-bottom: 4.5mm; }
+.spec li { padding: 0.8mm 0 0.8mm 4.4mm; position: relative; border-bottom: 0.1mm solid #EEEBE3; }
+.spec li::before { content: ""; position: absolute; left: 0.6mm; top: 2mm; width: 2mm; height: 2mm; border: 0.15mm solid #1F1D24; border-radius: 0.4mm; }
+.swatch { display: inline-block; width: 3mm; height: 3mm; border-radius: 0.5mm; vertical-align: -0.5mm; margin-right: 1.2mm; border: 0.1mm solid #9A968C; }
+
+/* faces-only file */
+.faces-only .face { page: faces; page-break-after: always; }
+.faces-only .face:last-child { page-break-after: auto; }
+</style></head><body class="faces-only">
+<div class="face front">
+  <div class="jacket" data-pin="A">
+    <svg class="jk-art" viewBox="0 0 60 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><linearGradient id="jg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3B3842"/><stop offset="1" stop-color="#1F1D24"/></linearGradient></defs>
+      <rect width="60" height="58" fill="url(#jg)"/>
+      <circle cx="42" cy="22" r="8" fill="none" stroke="#F6F4EF" stroke-opacity="0.160" stroke-width="0.35"/><circle cx="42" cy="22" r="14" fill="none" stroke="#F6F4EF" stroke-opacity="0.138" stroke-width="0.35"/><circle cx="42" cy="22" r="20" fill="none" stroke="#F6F4EF" stroke-opacity="0.116" stroke-width="0.35"/><circle cx="42" cy="22" r="26" fill="none" stroke="#F6F4EF" stroke-opacity="0.094" stroke-width="0.35"/><circle cx="42" cy="22" r="32" fill="none" stroke="#F6F4EF" stroke-opacity="0.072" stroke-width="0.35"/><circle cx="42" cy="22" r="38" fill="none" stroke="#F6F4EF" stroke-opacity="0.050" stroke-width="0.35"/>
+      <circle cx="42" cy="22" r="2.2" fill="#DDE768"/>
+    </svg>
+    <div class="jk-label"><span class="en">JACKET ARTWORK</span><span>作品のジャケット画像（作品ごとに差し替え）</span></div>
+  </div>
+  <div class="ftext">
+    <div class="kind" data-pin="B"><i></i>デジタル作品 ダウンロードカード</div>
+    <div class="title">〔作品名〕</div>
+    <div class="cast">〔キャスト名〕</div>
+    <div class="fnote">この作品は Web とアプリで聴く・見るデジタル作品です</div>
+    <div class="frow" data-pin="C"><svg class="wm" xmlns="http://www.w3.org/2000/svg" viewBox="-2 10 279.2 75.2" role="img" aria-label="memimi"><path d="M5.25 80V52A12 12 0 0 1 29.25 52V80M29.25 52A12 12 0 0 1 53.25 52V80 M66.25 60H106.25A20 20 0 1 0 100.39 74.14 M119.25 80V52A12 12 0 0 1 143.25 52V80M143.25 52A12 12 0 0 1 167.25 52V80 M183.25 44V80 M199.25 80V52A12 12 0 0 1 223.25 52V80M223.25 52A12 12 0 0 1 247.25 52V80 M263.25 44V80" fill="none" stroke="#1F1D24" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M174.25 24Q183.25 34 192.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path><path d="M254.25 24Q263.25 34 272.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path></svg><span class="en ddc">DIGITAL DOWNLOAD CARD</span></div>
+  </div>
+  
+</div>
+<div class="face back">
+  <div class="bin">
+    <div class="bhead"><span class="bh">受け取り方</span><svg class="wm-s" xmlns="http://www.w3.org/2000/svg" viewBox="-2 10 279.2 75.2" role="img" aria-label="memimi"><path d="M5.25 80V52A12 12 0 0 1 29.25 52V80M29.25 52A12 12 0 0 1 53.25 52V80 M66.25 60H106.25A20 20 0 1 0 100.39 74.14 M119.25 80V52A12 12 0 0 1 143.25 52V80M143.25 52A12 12 0 0 1 167.25 52V80 M183.25 44V80 M199.25 80V52A12 12 0 0 1 223.25 52V80M223.25 52A12 12 0 0 1 247.25 52V80 M263.25 44V80" fill="none" stroke="#1F1D24" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M174.25 24Q183.25 34 192.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path><path d="M254.25 24Q263.25 34 272.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path></svg></div>
+    <div class="qrrow" data-pin="D" data-pin-r="E">
+      <div class="qr"><svg class="qr-svg" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><path stroke="#1F1D24" d="M0 0.5h7m1 0h2m1 0h1m2 0h1m3 0h7M0 1.5h1m5 0h1m1 0h1m1 0h2m4 0h1m1 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h1m4 0h2m1 0h1m1 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m2 0h1m2 0h2m2 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h4m1 0h2m1 0h1m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m2 0h4m1 0h1m1 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M10 7.5h1m1 0h2m1 0h2M0 8.5h1m2 0h6m1 0h1m1 0h1m3 0h2m2 0h1m1 0h3M0 9.5h2m6 0h3m2 0h5m1 0h5M0 10.5h2m3 0h6m2 0h1m1 0h3m1 0h3m2 0h1M0 11.5h1m3 0h1m4 0h1m1 0h2m1 0h1m2 0h3m1 0h4M1 12.5h2m1 0h1m1 0h1m2 0h1m2 0h1m2 0h2m1 0h2m4 0h1M0 13.5h1m1 0h3m3 0h1m3 0h2m1 0h2m3 0h1m2 0h1M0 14.5h2m1 0h2m1 0h2m1 0h1m5 0h2m1 0h1m1 0h5M0 15.5h1m1 0h2m1 0h1m2 0h1m1 0h1m3 0h1m2 0h3m1 0h2m1 0h1M0 16.5h1m1 0h1m2 0h3m1 0h2m1 0h2m2 0h5m1 0h2M8 17.5h2m6 0h1m3 0h1m1 0h2M0 18.5h7m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h1m3 0h1M0 19.5h1m5 0h1m1 0h1m4 0h1m1 0h2m3 0h1M0 20.5h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h7M0 21.5h1m1 0h3m1 0h1m1 0h1m1 0h2m2 0h1m1 0h3m4 0h2M0 22.5h1m1 0h3m1 0h1m2 0h1m1 0h1m3 0h1m1 0h1m2 0h5M0 23.5h1m5 0h1m2 0h1m1 0h1m3 0h1m3 0h2m1 0h3M0 24.5h7m1 0h1m1 0h3m3 0h1m1 0h1m2 0h1m2 0h1"/></svg>
+</div>
+      <div class="qrside">
+        <div class="lbl">QR コードを読み取るか、こちらを開いてください</div>
+        <div class="url en"><span>〔サイトのアドレス〕</span><span class="nw">/redeem</span></div>
+        <div class="exp"><span class="k">有効期限</span><span>〔YYYY 年 M 月 D 日〕まで</span></div>
+      </div>
+    </div>
+    <div class="serial" data-pin="F">
+      <div class="lbl">シリアルコード</div>
+      <div class="scratch ">
+        <span class="hint">ここを削ってください</span>
+      </div>
+    </div>
+    <ol class="steps" data-pin="G">
+      <li><b>1</b>QR コードを読み取るか、上のアドレスを開く</li>
+      <li><b>2</b>スクラッチを削り、シリアルコードを入力する</li>
+      <li><b>3</b>メールアドレスでログインして「受け取る」を押す（初めての方もそのまま登録できます）。アプリ「memimi」でも同じアカウントで楽しめます</li>
+    </ol>
+    <div class="notes" data-pin="H">
+      1 枚につき 1 アカウント・1 回だけ受け取れます。紛失・盗難・破損による再発行・返金はできません。受け取るまでシリアルコードを人に見せないでください。ご利用には利用規約（〔サイトのアドレス〕/legal/terms）への同意が必要です。通信料はお客様のご負担です。
+    </div>
+    <div class="bfoot"><span>お問い合わせ：〔問い合わせ窓口〕</span><span>〔運営者名〕</span></div>
+  </div>
+  
+</div></body></html>
