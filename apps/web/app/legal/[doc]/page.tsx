@@ -11,7 +11,7 @@ const isDoc = (id: string): id is LegalDocId => Object.hasOwn(LEGAL_TITLES, id);
 /** Shop clauses (ADR-0031) appear only while the shop is switched on. */
 const features = () => {
   const f = featureFlagsFromEnv(process.env);
-  return { shop: f.shopGoods || f.shopLottery, gifts: f.gifts };
+  return { shop: f.shopGoods || f.shopLottery, gifts: f.gifts, cards: f.downloadCards };
 };
 
 /** Terms, privacy policy and 特商法 are full texts (legal.ts, ADR-0025); final only once filled in and approved. */

@@ -77,10 +77,10 @@ interface Ctx {
 type Txt = string | ((c: Ctx) => string);
 /** Per-variant text; `null` leaves the paragraph or item out of that variant. */
 type VTxt = Txt | { web: Txt | null; app: Txt | null };
-/** Text that exists only while the shop (goods / lotteries, ADR-0031) or gifts (ADR-0032) are on. */
-type FTxt = VTxt | { shop: VTxt } | { gift: VTxt };
-interface ParaSrc { id?: string; text: VTxt; items?: FTxt[]; shop?: boolean; gift?: boolean }
-interface ArticleSrc { id: string; heading: string; only?: LegalVariant; shop?: boolean; gift?: boolean; paras: ParaSrc[] }
+/** Text that exists only while the shop (ADR-0031), gifts (ADR-0032) or download cards (ADR-0040) are on. */
+type FTxt = VTxt | { shop: VTxt } | { gift: VTxt } | { card: VTxt };
+interface ParaSrc { id?: string; text: VTxt; items?: FTxt[]; shop?: boolean; gift?: boolean; card?: boolean }
+interface ArticleSrc { id: string; heading: string; only?: LegalVariant; shop?: boolean; gift?: boolean; card?: boolean; paras: ParaSrc[] }
 
 /** Optional parts of the service the documents describe only while they are switched on. */
 export interface LegalFeatures {
@@ -88,6 +88,8 @@ export interface LegalFeatures {
   shop?: boolean;
   /** FEATURE_GIFTS (ADR-0032). Gifts are bought and received on the Web: the app documents do not describe them. */
   gifts?: boolean;
+  /** FEATURE_DOWNLOAD_CARDS (ADR-0040). Cards are redeemed on the Web only: the app documents never mention them (App Store 3.1.1). */
+  cards?: boolean;
 }
 
 /** Days after delivery within which defective / wrong goods are exchanged or refunded. */
@@ -125,6 +127,7 @@ const TERMS: ArticleSrc[] = [
     { text: "「購入特典」：作品の購入者に提供する壁紙・ボイス・動画など。" },
     { shop: true, text: "「グッズ」「くじ」：本サービスで販売する物品と、ボックス式のオンラインくじ（作品とは別に販売します）。" },
     { gift: true, text: { web: "「プレゼント」：Web サイトで作品を購入し、受け取り用のリンクで他の利用者に贈るもの。", app: null } },
+    { card: true, text: { web: "「ダウンロードカード」：作品を受け取るためのコードを印刷したカード。", app: null } },
   ] },
   { id: "change", heading: "規約の変更", paras: [
     { text: "運営者は、民法の定型約款の定めに従い、この規約を変更できます。" },
@@ -198,6 +201,14 @@ const TERMS: ArticleSrc[] = [
     { text: (c) => `受け取られたプレゼントは、取り消し・返金できません。ただし、作品に不具合がある場合は${c.ref("refund")}によります。受け取られたプレゼントは、誤って購入した場合の返金（${c.ref("refund", "accidental")}）の対象外です。` },
     { text: (c) => `購入者が入力した送り主の名前とメッセージは、リンクを開いた人に表示されます。他人の権利を侵害する内容や、${c.ref("prohibited")}にあたる内容を書いてはいけません。` },
     { text: "運営者は、不正な利用を防ぐため、一度に購入できるプレゼントの数を制限することがあります。" },
+  ] },
+  { id: "card", heading: "ダウンロードカード", only: "web", card: true, paras: [
+    { text: "運営者または運営者が認めた販売店が販売・配布するダウンロードカード（以下「カード」）のコードを Web サイトで入力すると、カードに対応する作品を受け取れます。受け取りにはログインが必要で、受け取った時点で作品がその利用者のライブラリに追加されます。1 枚のカードで受け取れるのは、1 つのアカウントで 1 回だけです。" },
+    { text: (c) => `受け取った作品は、購入した作品と同じ条件（${c.ref("use")}から${c.ref("photobook")}まで）で利用できます。` },
+    { text: "カードの有効期限は、カードまたは受け取りのページに表示します。期限を過ぎたカードは使えません。すでに持っている作品のカードのコードを入力しても、カードは使われません。" },
+    { text: "カードの紛失・盗難・破損や、コードを他人に知られたことにより作品を受け取れなくなった場合、運営者はカードの再発行・返金をしません（運営者の責めに帰すべき事由による場合を除きます）。使われる前にカード番号をお問い合わせ窓口に知らせていただければ、そのカードを使えなくすることができます。印刷の不備でコードが読めない場合は、カード番号を知らせてください。確認のうえ対応します。" },
+    { text: "盗難・偽造その他不正な方法で入手されたカードは、運営者が使えなくすることがあります。そのカードで受け取った作品は、受け取った後でも利用の権利を取り消すことがあります。" },
+    { text: (c) => `カードの代金の返品・返金は、カードを販売した事業者の定めによります。受け取った作品は、作品に不具合がある場合（${c.ref("refund")}）を除き、返金の対象になりません。` },
   ] },
   { id: "withdraw-work", heading: "作品の配信停止と販売終了", paras: [
     { text: "運営者は、権利者との契約の終了、法令や権利上の問題その他やむを得ない理由があるときは、作品または購入特典の販売・配信を停止できます。" },
@@ -277,6 +288,7 @@ const PRIVACY: ArticleSrc[] = [
       "端末：アプリが端末の中で作る識別子（オフライン再生・表示の権利の確認に使います。広告用の識別子ではありません）、お知らせを受け取る設定にしたときの通知用トークン、端末の種類（iOS / Android）。",
       { shop: "グッズ・くじ：注文の内容、くじの結果、支払いの記録。グッズとグッズの賞のお届け先（氏名・住所・電話番号）は、決済代行会社の決済画面で入力されたものを受け取ります。くじを購入する方の生まれた年と月（ご本人の申告。日は取得しません）。" },
       { gift: { web: "プレゼント：贈った方が入力した送り主の名前とメッセージ、カードの種類、受け取った利用者と受け取りの日時。贈る相手の連絡先・住所は取得しません。", app: null } },
+      { card: { web: "ダウンロードカード：受け取ったカードの番号、作品、受け取った利用者と日時。カードのコードは、照合のための値だけを保存し、コードそのものは保存しません。", app: null } },
       "お問い合わせ：お問い合わせの内容、お知らせいただいたサポート ID・注文番号、やりとりの記録。",
       "通信の記録：IP アドレス、ブラウザ・アプリの種類、アクセスの日時など、サーバーとホスティング事業者が自動的に記録する情報。",
     ] },
@@ -293,6 +305,7 @@ const PRIVACY: ArticleSrc[] = [
       { shop: "グッズ・くじの販売、グッズの発送、お届けについてのご連絡のため" },
       { shop: "18 歳未満の方のくじの購入金額の上限を守るため（生まれた年と月だけを使います）" },
       { gift: { web: "プレゼントを相手に届け、受け取りの状況を贈った方にお知らせするため", app: null } },
+      { card: { web: "ダウンロードカードで作品を届け、カードの不正な利用を防ぐため（コードの確認の回数を、接続元ごとに数えて制限します）", app: null } },
       "お問い合わせへの対応、本人の確認のため",
       "フォローしたキャストの新作のお知らせのため（利用者がお知らせをオンにした場合だけ）",
       { shop: "ご注文のグッズを発送したことのお知らせのため（利用者がお知らせをオンにした場合だけ）" },
@@ -397,7 +410,8 @@ const pick = (t: VTxt, v: LegalVariant): Txt | null =>
 const pickF = (t: FTxt, v: LegalVariant, f: LegalFeatures): Txt | null =>
   typeof t === "object" && t !== null && "shop" in t ? (f.shop ? pick(t.shop, v) : null)
     : typeof t === "object" && t !== null && "gift" in t ? (f.gifts ? pick(t.gift, v) : null)
-      : pick(t as VTxt, v);
+      : typeof t === "object" && t !== null && "card" in t ? (f.cards ? pick(t.card, v) : null)
+        : pick(t as VTxt, v);
 const run = (t: Txt, c: Ctx) => (typeof t === "function" ? t(c) : t);
 
 function unfilledIn(texts: string[]): string[] {
@@ -408,9 +422,9 @@ function unfilledIn(texts: string[]): string[] {
 /** Article documents (terms, privacy policy): numbering, per-variant clauses, cross references. */
 function renderArticles(src: ArticleSrc[], variant: LegalVariant, brand: string, op: LegalOperator, title: string, supplement: string, f: LegalFeatures): RenderedTerms {
   // Pass 1: what this variant (and the features switched on) keeps, and the numbers it ends up with.
-  const kept = src.filter((a) => (!a.only || a.only === variant) && (!a.shop || f.shop) && (!a.gift || f.gifts)).map((a) => ({
+  const kept = src.filter((a) => (!a.only || a.only === variant) && (!a.shop || f.shop) && (!a.gift || f.gifts) && (!a.card || f.cards)).map((a) => ({
     a,
-    paras: a.paras.filter((p) => pick(p.text, variant) !== null && (!p.shop || f.shop) && (!p.gift || f.gifts)),
+    paras: a.paras.filter((p) => pick(p.text, variant) !== null && (!p.shop || f.shop) && (!p.gift || f.gifts) && (!p.card || f.cards)),
   }));
   const numbers = new Map<string, { no: number; paras: Map<string, number> }>();
   kept.forEach(({ a, paras }, i) => {

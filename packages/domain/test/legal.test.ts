@@ -275,4 +275,41 @@ describe("legal texts (ADR-0025)", () => {
       expect(JSON.stringify(renderPrivacy("web", "テスト", EMPTY))).not.toContain("プレゼント");
     });
   });
+  describe("download card clauses (ADR-0040)", () => {
+    const CARD = { cards: true };
+    it("web only, and only while cards are on; numbering and references still hold", () => {
+      const off = renderTerms("web", "テスト", EMPTY);
+      const on = renderTerms("web", "テスト", EMPTY, CARD);
+      expect(texts(off).join()).not.toContain("ダウンロードカード");
+      expect(on.articles).toHaveLength(off.articles.length + 1);
+      expect(on.articles.map((a) => a.no)).toEqual(Array.from({ length: on.articles.length }, (_, i) => i + 1));
+      const card = on.articles.find((a) => a.heading === "ダウンロードカード")!;
+      const all = card.paras.map((p) => p.text).join();
+      expect(all).toContain("1 つのアカウントで 1 回だけ");
+      expect(all).toContain("カードは使われません");
+      expect(all).toContain("再発行・返金をしません");
+      expect(all).toContain("受け取った後でも利用の権利を取り消す");
+      expect(all).not.toMatch(/undefined|第NaN/);
+      for (const h of ["作品の利用の範囲", "デジタル写真集と購入特典", "返品・返金"]) {
+        expect(all).toContain(`第${on.articles.find((a) => a.heading === h)!.no}条`);
+      }
+      expect(on.articles.find((a) => a.heading === "用語")!.paras.map((p) => p.text).join()).toContain("「ダウンロードカード」");
+      expect(on.unfilled).toEqual(off.unfilled);
+      // With gifts and the shop on as well, every reference still resolves.
+      expect(() => renderTerms("web", "テスト", EMPTY, { shop: true, gifts: true, cards: true })).not.toThrow();
+    });
+    it("the app never mentions cards (App Store 3.1.1); 特商法 is unchanged (cards are sold face to face)", () => {
+      expect(renderTerms("app", "テスト", EMPTY, CARD)).toEqual(renderTerms("app", "テスト", EMPTY));
+      expect(renderPrivacy("app", "テスト", EMPTY, CARD)).toEqual(renderPrivacy("app", "テスト", EMPTY));
+      expect(renderTokushoho("web", FULL, CARD)).toEqual(renderTokushoho("web", FULL));
+      expect(renderTokushoho("app", FULL, CARD)).toEqual(renderTokushoho("app", FULL));
+    });
+    it("the web privacy policy names what a redemption records, and that the code itself is not kept", () => {
+      const p = JSON.stringify(renderPrivacy("web", "テスト", EMPTY, CARD));
+      expect(p).toContain("受け取ったカードの番号");
+      expect(p).toContain("コードそのものは保存しません");
+      expect(p).toContain("カードの不正な利用を防ぐため");
+      expect(JSON.stringify(renderPrivacy("web", "テスト", EMPTY))).not.toContain("ダウンロードカード");
+    });
+  });
 });

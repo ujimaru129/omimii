@@ -178,7 +178,7 @@ export function CardRedeem({ links }: { links: AppLinks }) {
           <button className="btn block" type="button" disabled={busy} onClick={() => void receive()}>
             <Icon name="check" size={18} />{busy ? "受け取っています…" : "受け取る"}
           </button>
-          <p className="sub">受け取るとカードは使用済みになり、ほかのアカウントでは使えません。</p>
+          <p className="sub">受け取るとカードは使用済みになり、ほかのアカウントでは使えません。受け取る前に<a href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>をご確認ください。</p>
           <button className="btn ghost small" type="button" disabled={busy} onClick={() => void switchAccount()}>別のアカウントで受け取る</button>
         </>
       )}
