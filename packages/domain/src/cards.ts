@@ -80,7 +80,12 @@ export async function cardCodeHash(code: string): Promise<string> {
 
 /** The QR link: the code rides in the fragment, so it never reaches a server log or a Referer. */
 export function cardRedeemUrl(webBaseUrl: string, code: string): string {
-  return `${webBaseUrl.replace(/\/+$/, "")}/redeem#${formatCardCode(code)}`;
+  return `${cardRedeemPageUrl(webBaseUrl)}#${formatCardCode(code)}`;
+}
+
+/** The redeem page itself: the same on every card, printed as text and as the shared QR code. */
+export function cardRedeemPageUrl(webBaseUrl: string): string {
+  return `${webBaseUrl.replace(/\/+$/, "")}/redeem`;
 }
 
 // ----------------------------------------------------------------------------- public API
@@ -109,7 +114,7 @@ export const CARD_STATE_TEXT: Record<CardState, string> = {
   void: "このカードは使えなくなっています。お心当たりがない場合はお問い合わせください。",
   expired: "期限を過ぎたため、このカードでは受け取れません。",
   not_available: "この作品はまだ受け取れません。公開をお待ちください。",
-  not_found: "入力に間違いがないか確かめてください。英字の O と数字の 0、I と 1 は、どちらで入れても大丈夫です。",
+  not_found: "シリアルコードに間違いがないか確かめてください。英字の O と数字の 0、I と 1 は、どちらで入れても大丈夫です。",
 };
 
 // ----------------------------------------------------------------------------- admin

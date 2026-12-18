@@ -36,7 +36,7 @@ const HEADING: Record<Exclude<CardState, "ready" | "redeemed_by_you">, string> =
   void: "このカードは使えません",
   expired: "有効期限が切れています",
   not_available: "まだ受け取れません",
-  not_found: "コードが見つかりません",
+  not_found: "シリアルコードが見つかりません",
 };
 
 function cardErrorText(e: unknown): string {
@@ -83,7 +83,7 @@ export function CardRedeem({ links }: { links: AppLinks }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     const c = normalizeCardCode(typed);
-    if (!c) return setView({ kind: "enter", error: "コードは英数字16文字です（ハイフンはあってもなくても大丈夫です）。" });
+    if (!c) return setView({ kind: "enter", error: "シリアルコードは英数字16文字です（ハイフンはあってもなくても大丈夫です）。" });
     sessionStorage.setItem(KEY, c);
     setView({ kind: "loading" });
     setCode(c);
@@ -133,10 +133,10 @@ export function CardRedeem({ links }: { links: AppLinks }) {
   if (view.kind === "enter") {
     return (
       <div className="panel">
-        <h1 className="gift-h" ref={heading} tabIndex={-1}>ダウンロードカードのコード</h1>
-        <p>カードの QR コードを読み取るか、カードに書かれた16文字のコードを入力してください。</p>
+        <h1 className="gift-h" ref={heading} tabIndex={-1}>シリアルコードの入力</h1>
+        <p>ダウンロードカードに書かれた16文字のシリアルコードを入力してください。</p>
         <form className="redeem-form" onSubmit={submit} noValidate>
-          <label htmlFor="card-code">コード</label>
+          <label htmlFor="card-code">シリアルコード</label>
           <input id="card-code" className="input redeem-code" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters"
             spellCheck={false} inputMode="text" placeholder="XXXX-XXXX-XXXX-XXXX" aria-describedby={view.error ? "card-code-error" : undefined} aria-invalid={view.error ? true : undefined} />
           {view.error ? <p id="card-code-error" className="error" role="alert">{view.error}</p> : null}
@@ -155,10 +155,10 @@ export function CardRedeem({ links }: { links: AppLinks }) {
         <h1 className="gift-h" ref={heading} tabIndex={-1}>{HEADING[state]}</h1>
         {c.product ? <CardProduct product={c.product} /> : null}
         <p>{CARD_STATE_TEXT[state]}</p>
-        {state === "not_found" && typedCode ? <p className="sub">{`入力したコード：${typedCode}`}</p> : null}
+        {state === "not_found" && typedCode ? <p className="sub">{`入力したシリアルコード：${typedCode}`}</p> : null}
         <div className="gift-actions">
           {state === "already_owned" ? <a className="btn ghost" href="/library">ライブラリを見る</a> : null}
-          <button className="btn ghost" type="button" onClick={another}>別のコードを入力する</button>
+          <button className="btn ghost" type="button" onClick={another}>別のシリアルコードを入力する</button>
         </div>
       </div>
     );

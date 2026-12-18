@@ -307,7 +307,7 @@ describe("legal texts (ADR-0025)", () => {
     it("the web privacy policy names what a redemption records, and that the code itself is not kept", () => {
       const p = JSON.stringify(renderPrivacy("web", "テスト", EMPTY, CARD));
       expect(p).toContain("受け取ったカードの番号");
-      expect(p).toContain("コードそのものは保存しません");
+      expect(p).toContain("シリアルコードそのものは保存しません");
       expect(p).toContain("カードの不正な利用を防ぐため");
       expect(JSON.stringify(renderPrivacy("web", "テスト", EMPTY))).not.toContain("ダウンロードカード");
     });

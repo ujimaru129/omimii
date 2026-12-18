@@ -119,7 +119,7 @@ describe("download cards: issuing (ADR-0040)", () => {
     expect((await cms("POST", "cards/batches", fin, { productId: p, label: "x", quantity: 1, unitPriceJpy: 0, expiresAt: null }, adminOf({ cardCodeSecret: undefined }))).status).toBe(503);
 
     const list = await cms("GET", "cards", sup);
-    expect(list.body).toMatchObject({ enabled: false, configured: true });
+    expect(list.body).toMatchObject({ enabled: false, configured: true, redeemPageUrl: "https://web.test/redeem" });
     expect(list.body.batches.some((x: AdminCardBatch) => x.id === b.id)).toBe(true);
   });
 });

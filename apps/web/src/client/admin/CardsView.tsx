@@ -5,7 +5,7 @@ import { apiDownload } from "../api";
 import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 /** Download cards (ADR-0040): a card is sold offline; the buyer redeems its code on the Web. */
-interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[] }
+interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[]; redeemPageUrl: string | null }
 interface CardProduct { id: string; title: string; kind: string; status: string; priceJpy: number; castName: string; cardOnly: boolean }
 
 const CARD_STATE: Record<string, string> = { active: "未使用", redeemed: "使用済み", voided: "無効", revoked: "取り消し" };
@@ -28,8 +28,8 @@ export function CardsView() {
     <>
       <PageHead title="ダウンロードカード" />
       <p className="sub">
-        カードやチェキに印刷するコードを発行します。買った人は Web の引き換えページでコードを入れると、作品がライブラリに入ります（アプリでも見られます）。
-        アプリにはコード入力もカードの案内も出しません。
+        カードやチェキに印刷するシリアルコードを発行します。買った人は Web の受け取りページでシリアルコードを入れると、作品がライブラリに入ります（アプリでも見られます）。
+        アプリにはシリアルコードの入力もカードの案内も出しません。
       </p>
       {!d.configured ? (
         <p className="note warn">カード用の秘密鍵（CARD_CODE_SECRET）がサーバーに設定されていないため、発行・書き出しができません。</p>
@@ -42,7 +42,12 @@ export function CardsView() {
       <section className="panel" aria-labelledby="card-batches">
         <h2 id="card-batches">発行したロット</h2>
         {finance && d.configured && d.batches.length > 0 ? (
-          <p className="sub">「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、カード番号・ロット・連番・コード・QR 用の URL・有効期限を英数字だけで書き出します（InDesign のデータ結合では「#qr」の列から QR コードを作れます）。「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
+          <>
+            <p className="sub">「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、英数字だけで書き出します。カードに差し込むのは「code」の列（シリアルコード）だけです。「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
+            {d.redeemPageUrl ? (
+              <p className="sub">全カード共通で版に入れるもの：受け取りページのアドレスと、そのアドレスの QR コード <span className="mono">{d.redeemPageUrl}</span></p>
+            ) : null}
+          </>
         ) : null}
         {d.batches.length === 0 ? <p className="empty">まだ発行していません。</p> : (
           <div className="table-scroll">
@@ -252,11 +257,11 @@ function LookupPanel({ finance }: { finance: boolean }) {
     <section className="panel" aria-labelledby={`${id}-h`}>
       {toast.node}
       <h2 id={`${id}-h`}>カードを調べる</h2>
-      <p className="sub">お問い合わせのときに使います。カード番号（例 K7Q2M9-0042）か、カードに印刷されたコードを入れてください。</p>
+      <p className="sub">お問い合わせのときに使います。カードに印刷されたシリアルコードか、カード番号（例 K7Q2M9-0042。一覧 CSV にあります）を入れてください。</p>
       <form className="form" onSubmit={(e) => { e.preventDefault(); if (q.trim()) void search(); }}>
         <div className="field">
-          <label htmlFor={`${id}-q`} className="visually-hidden">カード番号またはコード</label>
-          <input id={`${id}-q`} className="input" value={q} autoComplete="off" spellCheck={false} placeholder="カード番号またはコード"
+          <label htmlFor={`${id}-q`} className="visually-hidden">シリアルコードまたはカード番号</label>
+          <input id={`${id}-q`} className="input" value={q} autoComplete="off" spellCheck={false} placeholder="シリアルコードまたはカード番号"
             onChange={(e) => setQ(e.target.value)} />
         </div>
         <div className="btn-row"><button className="btn" disabled={!q.trim() || busy != null}>調べる</button></div>

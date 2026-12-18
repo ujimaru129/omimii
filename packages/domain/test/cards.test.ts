@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CARD_CODE_LENGTH, cardCodeHash, cardNumber, cardRedeemUrl, deriveCardCode, formatCardCode, normalizeCardCode, parseCardNumber,
+  CARD_CODE_LENGTH, cardCodeHash, cardNumber, cardRedeemPageUrl, cardRedeemUrl, deriveCardCode, formatCardCode, normalizeCardCode, parseCardNumber,
 } from "../src/cards";
 
 const SECRET = new Uint8Array(32).fill(7);
@@ -47,6 +47,8 @@ describe("download card codes (ADR-0040)", () => {
     const url = cardRedeemUrl("https://web.test/", code);
     expect(url).toBe(`https://web.test/redeem#${formatCardCode(code)}`);
     expect(new URL(url).search).toBe("");
+    // The shared QR code and the printed address: the same page on every card.
+    expect(cardRedeemPageUrl("https://web.test//")).toBe("https://web.test/redeem");
   });
 
   it("card numbers are printed as REF-0042 and read back from what support types", () => {

@@ -13,6 +13,7 @@ import {
   type StaffRole,
   cardCodeHash,
   cardNumber,
+  cardRedeemPageUrl,
   cardRedeemUrl,
   csvText,
   deriveCardCode,
@@ -207,7 +208,10 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
       // Batches can be issued and printed before the feature is switched on.
       method: "GET", pattern: ["cards"], run: async (req) => {
         await staff(req, S, "card.read");
-        return json({ enabled: !!deps.downloadCardsEnabled, configured: configured(), batches: await loadBatches(db, env) });
+        return json({
+          enabled: !!deps.downloadCardsEnabled, configured: configured(), batches: await loadBatches(db, env),
+          redeemPageUrl: deps.webBaseUrl ? cardRedeemPageUrl(deps.webBaseUrl) : null,
+        });
       },
     },
     {
