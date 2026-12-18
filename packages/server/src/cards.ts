@@ -41,6 +41,9 @@ type CardDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "environment" | "prev
 const uuid = z.uuid();
 const iso = (d: Date | string | null | undefined) => (d == null ? null : new Date(d).toISOString());
 
+/** The calendar day in Japan (YYYY-MM-DD) of an instant: expiry is "until the end of this day" in JST. */
+const jstDate = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+
 function enabled(deps: CardDeps): Uint8Array {
   if (!deps.downloadCardsEnabled) throw new AppError("not_found", "download cards are not enabled", undefined, "feature_disabled");
   return secretOf(deps.cardCodeSecret);
@@ -250,22 +253,35 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         const codes = (await db.query<{ serial: number; code_hash: string; state: string }>(
           "select serial, code_hash, state from public.card_codes where batch_id = $1 order by serial", [batch.id],
         )).rows;
-        const rows: (string | number | null)[][] = [["カード番号", "コード", "引き換えURL（QR）", "作品", "ロット", "有効期限", "状態"]];
+        // format=print: the printer's variable-data file. ASCII only and no BOM, so it reads the same in any
+        // encoding (InDesign data merge and the like); unused cards only; "#qr" makes InDesign draw the QR code.
+        const print = new URL(req.url).searchParams.get("format") === "print";
+        const voided = (state: string) => state === "active" && batch.voidedAt != null;
         const STATE: Record<string, string> = { active: "未使用", redeemed: "使用済み", voided: "無効", revoked: "取り消し" };
-        const expires = batch.expiresAt ? batch.expiresAt.slice(0, 10) : "期限なし";
+        const rows: (string | number | null)[][] = print
+          ? [["card_no", "lot", "serial", "code", "url", "#qr", "expires"]]
+          : [["カード番号", "コード", "引き換えURL（QR）", "作品", "ロット", "有効期限", "状態"]];
+        const day = batch.expiresAt ? jstDate(batch.expiresAt) : null;
+        let n = 0;
         for (const c of codes) {
+          if (print && (c.state !== "active" || voided(c.state))) continue;
           const code = await deriveCardCode(secret, batch.id, c.serial);
           if ((await cardCodeHash(code)) !== c.code_hash) {
             throw new AppError("conflict", "CARD_CODE_SECRET differs from the one used at issue", undefined, "secret_changed");
           }
-          rows.push([cardNumber(batch.ref, c.serial), formatCardCode(code), cardRedeemUrl(deps.webBaseUrl, code), batch.productTitle,
-            batch.label, expires, batch.voidedAt && c.state === "active" ? "無効" : (STATE[c.state] ?? c.state)]);
+          const url = cardRedeemUrl(deps.webBaseUrl, code);
+          rows.push(print
+            ? [cardNumber(batch.ref, c.serial), batch.ref, String(c.serial).padStart(4, "0"), formatCardCode(code), url, url, day ? day.replace(/-/g, "/") : ""]
+            : [cardNumber(batch.ref, c.serial), formatCardCode(code), url, batch.productTitle, batch.label, day ?? "期限なし",
+              voided(c.state) ? "無効" : (STATE[c.state] ?? c.state)]);
+          n++;
         }
-        await audit(db, user.id, "card.export", batch.id, { ref: batch.ref, rows: codes.length, environment: env });
-        return new Response(csvText(rows), {
+        await audit(db, user.id, "card.export", batch.id, { ref: batch.ref, rows: n, format: print ? "print" : "list", environment: env });
+        const text = csvText(rows);
+        return new Response(print ? text.slice(1) : text, {
           headers: {
             "content-type": "text/csv; charset=utf-8",
-            "content-disposition": `attachment; filename="cards-${batch.ref}.csv"`,
+            "content-disposition": `attachment; filename="cards-${batch.ref}${print ? "-print" : ""}.csv"`,
             "cache-control": "private, no-store",
           },
         });

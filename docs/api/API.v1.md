@@ -173,7 +173,7 @@
 | GET cards | support・finance。`{enabled, configured, batches[]}`（ロットごとに枚数・使用済み・無効・取り消しの数） |
 | GET cards/products | finance。発行できる作品（販売中が先、500 件まで） |
 | POST cards/batches | finance。`{productId, label (1〜60), quantity (1〜5000), unitPriceJpy, expiresAt (ISO\|null)}` → 201 ロット。過去の期限は 400。カード用の SKU（`card-<作品ID>`）を自動で作る。監査 `card.issue` |
-| GET cards/batches/:id/csv | finance。印刷用 CSV（UTF-8 BOM）：カード番号・コード・引き換え URL（QR）・作品・ロット・有効期限・状態。秘密鍵が発行時と違えば 409 `secret_changed`。`WEB_BASE_URL` がなければ 503。監査 `card.export`（コードは残さない） |
+| GET cards/batches/:id/csv | finance。一覧 CSV（UTF-8 BOM）：カード番号・コード・引き換え URL（QR）・作品・ロット・有効期限（日本時間の日付）・状態。`?format=print` は入稿用（バリアブル印刷）：BOM なし・英数字だけ、未使用のカードだけ 1 行 1 枚、列は `card_no,lot,serial,code,url,#qr,expires`（`serial` は 4 桁、`#qr` は url と同じ値で InDesign のデータ結合が QR を作る列名、`expires` は `YYYY/MM/DD`、期限なしは空）。無効にしたロットは見出しだけ。秘密鍵が発行時と違えば 409 `secret_changed`。`WEB_BASE_URL` がなければ 503。監査 `card.export`（コードは残さない） |
 | POST cards/batches/:id/void | support・finance。`{reason}`（5〜300 文字）。未使用のカードをすべて無効に。すでに無効は 409 `already_void`。監査 `card.batch_void` |
 | GET cards/lookup?q= | support・finance。カード番号（`K7Q2M9-0042`）かコードで 1 枚を調べる |
 | POST cards/:id/void | support・finance。`{reason}`。未使用のカードだけ（ほかは 409 `not_active`）。監査 `card.void` |

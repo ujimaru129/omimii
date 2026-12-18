@@ -41,6 +41,9 @@ export function CardsView() {
 
       <section className="panel" aria-labelledby="card-batches">
         <h2 id="card-batches">発行したロット</h2>
+        {finance && d.configured && d.batches.length > 0 ? (
+          <p className="sub">「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、カード番号・ロット・連番・コード・QR 用の URL・有効期限を英数字だけで書き出します（InDesign のデータ結合では「#qr」の列から QR コードを作れます）。「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
+        ) : null}
         {d.batches.length === 0 ? <p className="empty">まだ発行していません。</p> : (
           <div className="table-scroll">
             <table className="t card-table">
@@ -89,7 +92,7 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
     });
     setLabel("");
     await onIssued();
-  }, `${qty} 枚を発行しました。一覧の「CSV」から印刷用のリストを書き出せます。`);
+  }, `${qty} 枚を発行しました。一覧の「入稿用 CSV」から印刷会社に渡すリストを書き出せます。`);
 
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
@@ -187,7 +190,13 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
             {finance && configured ? (
               <button type="button" className="btn ghost small" disabled={busy != null}
                 onClick={() => void run("csv", () => apiDownload(`/v1/admin/cards/batches/${b.id}/csv`, `cards-${b.ref}.csv`), "CSV を書き出しました")}>
-                CSV
+                一覧 CSV
+              </button>
+            ) : null}
+            {finance && configured && !b.voidedAt ? (
+              <button type="button" className="btn ghost small" disabled={busy != null}
+                onClick={() => void run("print", () => apiDownload(`/v1/admin/cards/batches/${b.id}/csv?format=print`, `cards-${b.ref}-print.csv`), "入稿用 CSV を書き出しました")}>
+                入稿用 CSV
               </button>
             ) : null}
             {!b.voidedAt ? (

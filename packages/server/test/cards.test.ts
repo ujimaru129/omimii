@@ -241,6 +241,36 @@ describe("download cards: redeeming on the Web", () => {
     expect(csv).toContain("無効");
   });
 
+  it("the print file (format=print) is ASCII without a BOM, one unused card a row, with the serial and a QR column", async () => {
+    const p = await product();
+    // Ends 2027-06-16 23:59:59 JST = 14:59:59 UTC; a moment later would be the 17th in Japan.
+    const b = await issue(p, 3, { expiresAt: "2027-06-16T14:59:59.000Z" });
+    await redeem(await codeOf(b, 2), await newUser());
+    expect((await cms("GET", `cards/batches/${b.id}/csv?format=print`, sup)).status).toBe(403);
+    const r = await cms("GET", `cards/batches/${b.id}/csv?format=print`, fin);
+    expect(r.status).toBe(200);
+    const text = r.body as string;
+    expect(text.startsWith("\uFEFF")).toBe(false);
+    expect(/^[\x20-\x7E\r\n]*$/.test(text)).toBe(true);
+    const lines = text.trim().split("\r\n");
+    expect(lines[0]).toBe("card_no,lot,serial,code,url,#qr,expires");
+    // Card 2 is already used: not printed.
+    expect(lines).toHaveLength(3);
+    const code3 = formatCardCode(await codeOf(b, 3));
+    const url3 = `https://web.test/redeem#${code3}`;
+    expect(lines[2]).toBe(`${b.ref}-0003,${b.ref},0003,${code3},${url3},${url3},2027/06/16`);
+    const logged = await db.query("select detail from audit_logs where entity_id = $1 and action = 'card.export'", [b.id]);
+    expect(logged.rows[0].detail).toMatchObject({ format: "print", rows: 2 });
+    expect(JSON.stringify(logged.rows)).not.toContain(code3.replace(/-/g, ""));
+    // A batch without an expiry leaves the column empty; a voided batch prints nothing.
+    const open = await issue(p, 1);
+    expect(((await cms("GET", `cards/batches/${open.id}/csv?format=print`, fin)).body as string).trim().split("\r\n")[1]).toMatch(/,$/);
+    await cms("POST", `cards/batches/${open.id}/void`, sup, { reason: "印刷ミスのため回収" });
+    expect(((await cms("GET", `cards/batches/${open.id}/csv?format=print`, fin)).body as string).trim().split("\r\n")).toHaveLength(1);
+    // The list keeps the same day in Japan time.
+    expect((await cms("GET", `cards/batches/${b.id}/csv`, fin)).body as string).toContain(",2027-06-16,");
+  });
+
   it("two people with the same card at once: exactly one gets it", async () => {
     const p = await product();
     const b = await issue(p, 1);
