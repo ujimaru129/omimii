@@ -6,7 +6,7 @@ import {
   putEmailSettings, putNotificationSettings, reconcileBilling, registerPushDevice, returnGift, runEmailNotices, runNotifications, searchOrders, stripeWebhook,
   type EmailMessage, type EmailSender, type EmailSendResult, type PushMessage, type PushSender,
 } from "../src/index";
-import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
+import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor, workerNow } from "./helpers";
 
 // Gifts of digital products (ADR-0032). Synthetic data only.
 
@@ -449,7 +449,7 @@ describe("gifts: notices to the buyer (ADR-0032 §8)", () => {
     (await db.query<{ kind: string; state: string; reason: string | null }>(
       "select kind, state, reason from gift_notifications where order_id = $1 order by created_at", [orderId])).rows;
   const run = (sender: PushSender, over: { giftsEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
-    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, pushSender: sender });
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, pushSender: sender }, { now: workerNow() });
 
   it("tells the buyer once when the gift is received, naming neither the recipient nor (by default) the work", async () => {
     const ctx = nctx();

@@ -7,7 +7,7 @@ import {
   stripeWebhook, syncRevenueCat, type EmailMessage, type PushMessage, type PushSender,
 } from "../src/index";
 import { createFileStore } from "../src/storage";
-import { db, makeDeps, newUser as newAccount, post, rcEvent, tokenFor } from "./helpers";
+import { db, makeDeps, newUser as newAccount, post, rcEvent, tokenFor, workerNow } from "./helpers";
 
 // Goods and box lotteries (ADR-0031). Synthetic data only; no real people, goods or voices.
 
@@ -1081,7 +1081,7 @@ describe("shop: shipped notices (ADR-0031 §7)", () => {
     (await db.query<{ state: string; reason: string | null; scheduled_at: Date; attempts: number }>(
       "select state, reason, scheduled_at, attempts from shop_notifications where order_id = $1", [orderId])).rows;
   const run = (sender: PushSender, over: { now?: Date; shopEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
-    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, shopEnabled: over.shopEnabled ?? true, pushSender: sender }, over.now ? { now: over.now } : {});
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, shopEnabled: over.shopEnabled ?? true, pushSender: sender }, { now: over.now ?? workerNow() });
 
   it("sends one generic push per shipment to the buyer's devices, never again (tracking edits included)", async () => {
     const b = await buyer();

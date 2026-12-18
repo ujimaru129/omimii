@@ -17,6 +17,14 @@ import {
 
 export const DB_URL = process.env.IT_DATABASE_URL ?? `postgresql://postgres@127.0.0.1:54322/${process.env.IT_DB_NAME ?? "mimii_it"}`;
 
+/**
+ * `now` for a worker run (runNotifications) right after rows were written. Rows due "now" carry the DB's
+ * now() (microseconds); `new Date()` is truncated to the millisecond, so a run started within the same
+ * millisecond would see them as not due yet (~3% of runs here) and skip them. A second ahead removes the
+ * race and any small clock skew between Node and Postgres; no rule under test is that fine-grained.
+ */
+export const workerNow = () => new Date(Date.now() + 1000);
+
 /** md5-derived ids used by supabase/seed.sql */
 export const seedId = (s: string) => {
   const raw = createHash("md5").update(s).digest("hex");

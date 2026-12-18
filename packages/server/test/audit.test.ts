@@ -223,6 +223,9 @@ describe("audit: licenses, jobs, accounts (S1, W3, S3, D8)", () => {
     await db.query("delete from staff_roles where user_id = $1", [s]);
     await db.query("delete from auth.users where id = $1", [s]);
     expect((await db.query("select closed_by from royalty_closings where environment = 'sandbox' and month = $1::date", [month])).rows[0].closed_by).toBeNull();
+    // Remove the made-up closing: left behind (often a future month), it moves the sandbox's first open
+    // month for royalties.test.ts, which shares this database and may run later.
+    await db.query("delete from royalty_closings where environment = 'sandbox' and month = $1::date", [month]);
   });
 });
 
