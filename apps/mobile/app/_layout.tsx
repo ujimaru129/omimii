@@ -1,3 +1,4 @@
+import { BlurView } from "expo-blur";
 import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -70,8 +71,8 @@ export default function RootLayout() {
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen name="product/[id]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" } }} />
-                <Stack.Screen name="cast/[slug]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" } }} />
+                <Stack.Screen name="product/[id]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" }, headerBackground: FrostedHeader }} />
+                <Stack.Screen name="cast/[slug]" options={{ title: "", headerTransparent: true, headerStyle: { backgroundColor: "transparent" }, headerBackground: FrostedHeader }} />
                 <Stack.Screen name="player" options={{ presentation: "modal", headerShown: false }} />
                 <Stack.Screen name="purchase/[id]" options={{ presentation: "modal", title: "購入の確認" }} />
                 <Stack.Screen name="login" options={{ title: "ログイン", presentation: "modal" }} />
@@ -102,3 +103,17 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+/**
+ * Header over a page that scrolls under it (product, cast): frosted paper, so the back arrow never
+ * sits on top of the jacket or the text. At the top of the page it reads as plain paper.
+ */
+function FrostedHeader() {
+  return (
+    <View style={{ flex: 1, overflow: "hidden" }}>
+      <BlurView intensity={30} tint="light" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(248,246,239,0.86)" }} />
+    </View>
+  );
+}
+

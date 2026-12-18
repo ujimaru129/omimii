@@ -130,7 +130,9 @@ export default function ProductScreen() {
           </Pressable>
 
           {tags.length ? (
-            <Text style={s.sub} accessibilityLabel={`タグ：${tags.join("、")}`}>{tags.map((t) => `#${t}`).join("　")}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: theme.space(1.5), rowGap: 2 }} accessible accessibilityLabel={`タグ：${tags.join("、")}`}>
+              {tags.map((t) => <Text key={t} style={s.sub}>{`#${t}`}</Text>)}
+            </View>
           ) : null}
 
           {p.description ? <Body style={{ lineHeight: 25 }}>{p.description}</Body> : null}

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { type Chapter, CHAPTER_KIND_LABEL, chapterLengths, formatBreakdown, formatClock, formatDuration } from "@mimii/domain";
+import { type Chapter, CHAPTER_KIND_LABEL, chapterBreakdown, chapterLengths, formatBreakdown, formatClock, formatDuration } from "@mimii/domain";
 import { Pressable, Text, View } from "react-native";
 import { night, theme } from "./theme";
 import { s } from "./ui";
@@ -22,7 +22,12 @@ export function ChapterList({ chapters, durationMs, current, onJump, tone = "pap
   const c = tone === "night" ? { text: night.text, sub: night.sub, on: night.lime } : { text: theme.text, sub: theme.sub, on: theme.accent };
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[s.body, { marginBottom: 4, color: c.text }]}>{formatBreakdown(chapters, durationMs)}</Text>
+      {/* each kind stays on one line ("環境音 約1時間30分" never splits before 分) */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: theme.space(1.5), rowGap: 2, marginBottom: 4 }} accessible accessibilityLabel={formatBreakdown(chapters, durationMs)}>
+        {chapterBreakdown(chapters, durationMs).map((b) => (
+          <Text key={b.kind} style={[s.body, { color: c.text }]}>{`${CHAPTER_KIND_LABEL[b.kind]} 約${lengthText(b.ms)}`}</Text>
+        ))}
+      </View>
       {chapters.map((ch, i) => {
         const active = i === current;
         const label = `${formatClock(ch.startMs / 1000)}から、${CHAPTER_KIND_LABEL[ch.kind]}、${ch.label}、${lengthText(lengths[i] ?? 0)}${active ? "、再生中" : ""}`;

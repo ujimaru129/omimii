@@ -18,6 +18,8 @@ export function errorMessage(e: unknown): string {
     if (e.reason === "stale_asset") return "音源が更新されました。もう一度ダウンロードしてください。";
     if (e.reason === "already_owned") return "すでに購入済みです。ライブラリから再生できます。";
     if (e.reason === "not_for_sale") return "現在この作品は販売していません。";
+    // Server side or maintenance: nothing the person can fix, so no code in the sentence (the support id stays).
+    if (e.status >= 500) return `ただいま利用できません。しばらくしてから再試行してください。${e.requestId ? `（${e.requestId}）` : ""}`;
     return `エラーが発生しました（${e.code}${e.requestId ? ` / ${e.requestId}` : ""}）。再試行してください。`;
   }
   return "エラーが発生しました。再試行してください。";

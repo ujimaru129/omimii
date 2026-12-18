@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
-import { type ColorValue, View } from "react-native";
+import { type ColorValue, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Banner, type IconName } from "../../src/components";
 import { MiniPlayer } from "../../src/MiniPlayer";
@@ -48,6 +48,8 @@ export default function TabsLayout() {
         tabBarActiveTintColor: theme.text,
         tabBarInactiveTintColor: theme.muted,
         tabBarLabelStyle: { fontFamily: FONT_JP, fontSize: 10, lineHeight: 13 },
+        // Own Text: the default label is width-measured and clipped "推し" to "推l" on the web preview.
+        tabBarLabel: ({ color, children }) => <Text style={{ fontFamily: FONT_JP, fontSize: 10, lineHeight: 13, color }}>{children}</Text>,
       }}
     >
       <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />

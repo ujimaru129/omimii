@@ -55,7 +55,7 @@ export default function Library() {
     return (
       <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
         <TabHeader title="ライブラリ" />
-        <LoginPrompt message="購入した作品はログインすると表示されます。" onLogin={() => router.push("/login")} />
+        <LoginPrompt message={"購入した作品は\nログインすると表示されます。"} onLogin={() => router.push("/login")} />
       </View>
     );
   }
