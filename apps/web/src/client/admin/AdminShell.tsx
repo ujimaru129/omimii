@@ -23,6 +23,8 @@ export function AdminShell({ brand, children }: { brand: string; children: React
   const { ready, signedIn, email } = useAuth();
   const [gate, setGate] = useState<Gate>({ s: "loading" });
   const path = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useTableLabels(gate.s === "ready");
 
   const check = useCallback(async () => {
     try {
@@ -85,6 +87,17 @@ export function AdminShell({ brand, children }: { brand: string; children: React
             {brand}
             <small>CMS</small>
           </a>
+          {/* Phones: the menu folds behind one button (the side bar does not fit). Desktop ignores the wrapper. */}
+          <button
+            type="button"
+            className="adm-menu-btn btn ghost small"
+            aria-expanded={menuOpen}
+            aria-controls="adm-menu"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? "閉じる" : "メニュー"}
+          </button>
+          <div id="adm-menu" className="adm-menu" data-open={menuOpen ? "" : undefined}>
           <nav className="adm-nav" aria-label="管理メニュー">
             {nav.filter((n) => n.show).map((n) => (
               <a key={n.href} href={n.href} aria-current={current(n.href) ? "page" : undefined}>
@@ -110,6 +123,7 @@ export function AdminShell({ brand, children }: { brand: string; children: React
               ログアウト
             </button>
           </div>
+          </div>
         </aside>
         <main className="adm-main" id="adm-main">
           {children}
@@ -117,6 +131,53 @@ export function AdminShell({ brand, children }: { brand: string; children: React
       </div>
     </MeProvider>
   );
+}
+
+/**
+ * Phones show each table row as a card: every cell gets its column name (data-label) from the
+ * table head, so the CSS can print it beside the value. Re-runs when the page content changes.
+ */
+function useTableLabels(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const root = document.getElementById("adm-main");
+    if (!root) return;
+    const headText = (cell: HTMLTableCellElement) => {
+      const c = cell.cloneNode(true) as HTMLElement;
+      c.querySelectorAll("[aria-hidden='true']").forEach((n) => n.remove());
+      return (c.textContent ?? "").replace(/[↕▲▼]/g, "").trim();
+    };
+    const label = () => {
+      for (const table of Array.from(root.querySelectorAll<HTMLTableElement>("table.t"))) {
+        const head = table.tHead?.rows[table.tHead.rows.length - 1];
+        if (!head) continue;
+        const names: string[] = [];
+        for (const c of Array.from(head.cells)) for (let i = 0; i < c.colSpan; i++) names.push(headText(c));
+        const rows = [...Array.from(table.tBodies).flatMap((b) => Array.from(b.rows)), ...(table.tFoot ? Array.from(table.tFoot.rows) : [])];
+        for (const row of rows) {
+          let i = 0;
+          for (const cell of Array.from(row.cells)) {
+            const name = cell.colSpan > 1 ? "" : (names[i] ?? "");
+            if (cell.dataset.label !== name) cell.dataset.label = name;
+            i += cell.colSpan;
+          }
+        }
+      }
+    };
+    let frame = 0;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(label);
+    };
+    label();
+    // Attributes are not observed, so writing data-label does not trigger another pass.
+    const obs = new MutationObserver(schedule);
+    obs.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      obs.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [active]);
 }
 
 function GateBody({ gate, email, onVerified }: { gate: Gate; email: string | null; onVerified: () => Promise<void> }) {

@@ -17,13 +17,19 @@ body:has(.adm) { padding-bottom: 0; }
 .adm-head h1 { font-size: 32px; }
 .adm-head .crumbs { color: var(--sub); font-size: 13px; font-weight: 700; margin-bottom: 6px; display: flex; gap: 6px; }
 .adm-head .crumbs a { color: var(--sub); }
+.adm-menu { display: contents; }
+.adm-menu-btn { display: none; }
 @media (max-width: 900px) {
-  .adm { grid-template-columns: minmax(0, 1fr); }
-  .adm-side { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 12px; min-width: 0; }
-  .adm-side .brand { padding: 0 8px; }
-  .adm-nav { grid-auto-flow: column; justify-content: start; overflow-x: auto; max-width: 100%; min-width: 0; }
-  .adm-nav a { white-space: nowrap; }
-  .adm-me { display: none; }
+  /* Phones and small tablets: a top bar with the brand and one menu button; the menu opens below it. */
+  .adm { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .adm-side { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 16px; min-width: 0; border-right: 0; border-bottom: 1px solid var(--border); }
+  .adm-side .brand { padding: 0; margin-right: auto; }
+  .adm-menu-btn { display: inline-flex; }
+  .adm-menu { display: none; }
+  .adm-menu[data-open] { display: grid; gap: 12px; flex: 1 1 100%; max-height: calc(100dvh - 72px); overflow-y: auto; padding: 4px 0 8px; }
+  .adm-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .adm-nav a { min-height: 48px; background: var(--surface); }
+  .adm-me { display: grid; margin-top: 0; }
   .adm-main { padding: 20px 16px 48px; }
 }
 
@@ -63,9 +69,11 @@ table.t a.title { font-weight: 700; }
 .checks .ok { color: #7ee2a8; }
 .checks .ng { color: var(--error); }
 
-.form { display: grid; gap: 14px; }
-.form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 640px) { .form .two { grid-template-columns: 1fr; } }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.form .field { min-width: 0; }
+.adm .input { max-width: 100%; min-width: 0; }
+.form .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 640px) { .form .two { grid-template-columns: minmax(0, 1fr); } }
 .form textarea.input { min-height: 96px; padding: 10px 14px; resize: vertical; font: inherit; }
 .form select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--sub) 50%), linear-gradient(135deg, var(--sub) 50%, transparent 50%); background-position: calc(100% - 18px) 21px, calc(100% - 13px) 21px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
 .form .hint { color: var(--muted); font-size: 12px; }
@@ -239,3 +247,36 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 /* Disabled buttons: obviously inactive, not a faded version of the active colour. */
 .adm .btn:disabled, .adm .btn[aria-disabled="true"] { opacity: 1; background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
 .adm .btn.danger:disabled { background: transparent; color: var(--muted); }
+
+/* Phones (ADR-0038): stat cards become one compact row each; tables become one card per row,
+   with the column name (data-label, set by AdminShell) beside each value. The royalty table keeps
+   its columns and scrolls sideways (its rows are grouped and too dense to fold). */
+@media (max-width: 640px) {
+  .cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .stat { grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 12px 14px; }
+  .stat b { grid-row: 1 / span 2; font-size: 26px; }
+  .adm .sales-cards .stat { grid-template-columns: minmax(0, 1fr); }
+  .adm .sales-cards .stat b { grid-row: auto; font-size: 24px; }
+  .stat small { grid-column: 2; }
+  .stat:not(:has(small)) span { align-self: center; }
+  .adm-head h1 { font-size: 26px; }
+
+  .adm table.t:not(.roy-table) { display: block; min-width: 0; }
+  .adm table.t:not(.roy-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .adm table.t:not(.roy-table) thead:has(button.sort) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: block; margin-bottom: 4px; }
+  .adm table.t:not(.roy-table) thead:has(button.sort) tr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .adm table.t:not(.roy-table) thead:has(button.sort) th { padding: 0 0 6px; border: 0; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) { display: block; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th) { display: block; position: relative; padding: 0 0 0 108px; border: 0; text-align: left; white-space: normal; min-height: 0; max-width: none !important; width: auto; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)::before { content: attr(data-label); position: absolute; left: 0; top: 2px; width: 100px; color: var(--sub); font-size: 12px; font-weight: 700; line-height: 1.7; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):first-child,
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)[data-label=""],
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):not([data-label]) { padding-left: 0; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):first-child::before,
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)[data-label=""]::before { content: none; }
+  .adm table.t:not(.roy-table) :is(tbody, tfoot) td:empty { display: none; }
+  .adm table.t:not(.roy-table) tr:hover td { background: none; }
+  .adm .pay-table, .adm .pay-issues { min-width: 0; }
+  .adm .btn-row > .btn { flex: 0 1 auto; }
+}
