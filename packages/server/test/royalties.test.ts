@@ -157,8 +157,12 @@ describe("monthly statement", () => {
     expect(skip.status).toBe(409);
     expect(skip.body.error.message).toMatch(/not_next_month/);
     // the current month has not ended (sandbox's first open month is this month)
-    const current = (await cms("GET", "royalties/months", fin, undefined, sandboxAdmin)).body.currentMonth as string;
     await db.query("insert into orders(product_id, provider, external_tx_id, state, amount_minor, environment, paid_at) values ($1,'apple',$2,'paid',100,'sandbox',now())", [prodA, `roy-sb-${tag}`]);
+    const sandbox = (await cms("GET", "royalties/months", fin, undefined, sandboxAdmin)).body as { currentMonth: string; firstOpenMonth: string };
+    const current = sandbox.currentMonth;
+    // Precondition, not the behaviour under test: no other test file may leave a sandbox month closed or
+    // a sandbox sale in an earlier month (the database is shared by every file; see audit.test.ts).
+    expect(sandbox.firstOpenMonth, "sandbox royalty state was left behind by another test file").toBe(current);
     const notEnded = await cms("POST", "royalties/close", fin, { month: current }, sandboxAdmin);
     expect(notEnded.status).toBe(409);
     expect(notEnded.body.error.message).toMatch(/month_not_ended/);

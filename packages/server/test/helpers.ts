@@ -56,6 +56,14 @@ afterAll(async () => {
   await db.end();
 });
 
+/**
+ * `now` for a worker run right after the test queued something. Queues stamp rows with Postgres now()
+ * (microseconds); `new Date()` is cut to the millisecond and can fall just before a row committed a
+ * moment ago, so the worker skipped it as not yet due (rare flake in shop.test.ts). One millisecond
+ * ahead is always later than anything already committed.
+ */
+export const justAfterNow = () => new Date(Date.now() + 1);
+
 export async function newUser(): Promise<string> {
   const id = randomUUID();
   await db.query("insert into auth.users(id, email) values ($1, $2)", [id, `${id}@test.invalid`]);

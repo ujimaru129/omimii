@@ -217,12 +217,23 @@ describe("audit: licenses, jobs, accounts (S1, W3, S3, D8)", () => {
   });
 
   it("a former staff member's account can be deleted; their name is cleared from what they did", async () => {
-    const s = await staffUser("finance");
-    const month = `20${10 + Math.floor(Math.random() * 80)}-${String(1 + Math.floor(Math.random() * 12)).padStart(2, "0")}-01`;
-    await db.query("insert into royalty_closings(environment, month, closed_by, settings) values ('sandbox', $1::date, $2, '{}')", [month, s]);
-    await db.query("delete from staff_roles where user_id = $1", [s]);
-    await db.query("delete from auth.users where id = $1", [s]);
-    expect((await db.query("select closed_by from royalty_closings where environment = 'sandbox' and month = $1::date", [month])).rows[0].closed_by).toBeNull();
+    // Rolled back: a closed month is shared state (it moves royalty_first_open_month for the whole
+    // environment), so leaving one behind broke royalties.test.ts whenever this file ran first.
+    const c = await db.connect();
+    try {
+      await c.query("begin");
+      const s = randomUUID();
+      await c.query("insert into auth.users(id, email) values ($1, $2)", [s, `${s}@test.invalid`]);
+      await c.query("insert into public.profiles(id) values ($1)", [s]);
+      await c.query("insert into staff_roles(user_id, role) values ($1, 'finance')", [s]);
+      await c.query("insert into royalty_closings(environment, month, closed_by, settings) values ('sandbox', '2000-01-01', $1, '{}')", [s]);
+      await c.query("delete from staff_roles where user_id = $1", [s]);
+      await c.query("delete from auth.users where id = $1", [s]);
+      expect((await c.query("select closed_by from royalty_closings where environment = 'sandbox' and month = '2000-01-01'")).rows).toEqual([{ closed_by: null }]);
+    } finally {
+      await c.query("rollback");
+      c.release();
+    }
   });
 });
 
