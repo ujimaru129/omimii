@@ -1039,3 +1039,19 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 ### 未検証
 - C60：実際の Supabase での `generate_link` の応答と `verifyOtp` の token_hash、実機での流れ
 
+## ストアのスクリーンショットと申請の手順書（2026-12-18）
+
+| 項目 | 内容 |
+|---|---|
+| スクリーンショット | `docs/store/screenshots/ios-6.9/`（1320×2868）・`android-phone/`（1080×1920）各 6 枚。submission.md §6 の文と順番。テスト用の作品で撮った下書き（実際の作品が入ったら撮り直す） |
+| Google Play の画像 | `docs/store/screenshots/play/`：アイコン 512px、フィーチャー グラフィック 1024×500（文字ロゴとキャッチコピー） |
+| 撮り直しのスクリプト | `scripts/store-screenshots/`（`raw.mjs` がプレビューから撮影、`compose.mjs` が文と枠を付ける、`play-assets.mjs`） |
+| 手順書 | `docs/store/procedure.md`：事前準備 → EAS のビルド → App Store Connect → Google Play Console → 審査のあと |
+| ダウンロードの画面 | 撮影中に見つけた点を修正：表紙が出ていなかった（ダウンロードに表紙の URL も保存）、「残り7／日」の改行（1 行に 1 つ） |
+
+### 確認したこと
+| 項目 | 結果 |
+|---|---|
+| 見た目を確認 | 12 枚と Google Play の画像 2 枚（文字が改行しない、プレビューの帯が写らない、紫なし・太さ 400 だけ） |
+| スクリプト | `raw.mjs`・`compose.mjs` を手順どおりに実行して同じ画像になることを確認 |
+

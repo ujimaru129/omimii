@@ -1,6 +1,6 @@
 # ストア申請の準備（App Store・Google Play）
 
-2026-12-18 の下書き。運営者が最終の文言・価格・名義を決めてから貼り付ける。チェックの項目は `docs/store-checklist.md`、確認の手順は `docs/phase0/verification.md`。
+2026-12-18 の下書き。運営者が最終の文言・価格・名義を決めてから貼り付ける。申請の順番は `docs/store/procedure.md`、画像は `docs/store/screenshots/`。チェックの項目は `docs/store-checklist.md`、確認の手順は `docs/phase0/verification.md`。
 
 - アプリには Web での購入・プレゼントの案内を書かない（App Store 3.1.1 / 3.1.3）。ストアの説明文も同じ。
 - 機能フラグが OFF の機能（写真集・特典・ショップ・くじ・プレゼント・お知らせ）は、ON にしてから説明文・スクリーンショット・申告に足す（下の「機能を ON にしたとき」）。
@@ -115,7 +115,7 @@ Notes
 - Photos permission is add-only, asked only when the user saves a purchase-bonus wallpaper.
 ```
 
-## 6. スクリーンショットの構成（6.9 インチ iPhone・Android の縦。テスト用の作品で撮る）
+## 6. スクリーンショットの構成（6.9 インチ iPhone・Android の縦。テスト用の作品で撮った下書きは `docs/store/screenshots/`）
 1. ホーム（誌面の UI、表紙が並ぶ）—「推しの声を、耳元に。」
 2. 作品のページ（試聴・価格）—「試聴してから、1 作品ずつ」
 3. プレーヤー（夜の UI、ロック画面のコントロール）—「画面を消しても、眠るまで」

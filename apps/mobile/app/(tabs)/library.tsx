@@ -298,7 +298,7 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
       icon={entry?.status === "failed" ? "refresh" : "arrow-down-circle-outline"}
       label={entry?.status === "failed" ? `${item.title}のダウンロードを再試行` : `${item.title}をダウンロード`}
       onPress={() =>
-        void downloads.start({ trackId: item.trackId, title: item.title, castName: item.cast.name, durationMs: item.durationMs, assetVersion: item.assetVersion ?? 1, chapters: item.chapters })
+        void downloads.start({ trackId: item.trackId, title: item.title, castName: item.cast.name, durationMs: item.durationMs, assetVersion: item.assetVersion ?? 1, chapters: item.chapters, artworkUrl: item.artworkUrl })
       }
     />
   );

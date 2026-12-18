@@ -29,6 +29,8 @@ export interface DownloadMeta {
   assetVersion: number;
   /** Kept with the file so the player can jump between chapters offline (ADR-0015). */
   chapters?: Chapter[] | null;
+  /** Jacket for the downloads list (shown from the image cache; a placeholder when offline). */
+  artworkUrl?: string | null;
 }
 export interface DownloadEntry extends DownloadMeta {
   status: DownloadStatus;

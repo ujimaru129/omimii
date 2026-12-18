@@ -97,12 +97,15 @@ function EntryRow({ entry }: { entry: DownloadEntry }) {
 
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
-      <Artwork uri={null} size={48} label="" seed={entry.title} />
+      <Artwork uri={entry.artworkUrl ?? null} size={48} label="" seed={entry.title} />
       <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${entry.title}、${entry.castName}、${detail}`}>
         <Text style={s.body} numberOfLines={1}>{entry.title}</Text>
         <Sub numberOfLines={1}>{`${entry.castName}・${formatDuration(entry.durationMs)}`}</Sub>
         {entry.status === "downloading" ? <ProgressBar value={entry.progress} /> : null}
-        <Text style={[s.sub, warn ? { color: theme.error } : null]} numberOfLines={2}>{detail}</Text>
+        {/* one fact per line, so "残り7日" never breaks before 日 */}
+        {(entry.status === "done" ? detail.split("・") : [detail]).map((part) => (
+          <Text key={part} style={[s.sub, warn ? { color: theme.error } : null]} numberOfLines={2}>{part}</Text>
+        ))}
       </View>
       {entry.status === "downloading" ? (
         <IconButton icon="close" label={`${entry.title}のダウンロードを中止`} onPress={() => downloads.cancel(entry.trackId)} />
