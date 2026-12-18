@@ -72,7 +72,7 @@ export function ProductActions({ product: p, gift = false }: Props) {
         </>
       ) : null}
 
-      <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+      <div className="buy">
         {ownedCount > 0 && !allOwned ? <span className="sub">{premium ? `音声のうち${ownedCount}本は単品で購入済み（写真集は含まれません・差額の精算はありません）` : `このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
         {allOwned ? (
           premium ? (

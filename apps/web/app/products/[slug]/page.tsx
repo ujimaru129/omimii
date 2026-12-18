@@ -1,11 +1,11 @@
-import { BONUS_KIND_LABEL, bonusSummary, formatDuration, KIND_LABEL } from "@mimii/domain";
+import { BONUS_KIND_LABEL, bonusSummary, formatDuration, itemLengthLabel, KIND_LABEL, KIND_LABEL_EN } from "@mimii/domain";
 import { loadProduct } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ChapterList } from "../../../src/client/ChapterList";
 import { ProductActions } from "../../../src/client/ProductActions";
-import { Art, tintVars } from "../../../src/components";
+import { Art } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
 export const dynamic = "force-dynamic";
@@ -51,13 +51,13 @@ export default async function ProductPage({ params }: Props) {
   };
 
   return (
-    <div style={tintVars(p.title)}>
+    <div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} className="shadow" /></div>
+          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} label={KIND_LABEL_EN[p.kind]} caption={p.cast.name} meta={itemLengthLabel({ kind: p.kind, durationMs: p.durationMs, photoCount: p.photobook?.photoCount })} /></div>
           <div className="hero-meta">
-            <p className="eyebrow">{KIND_LABEL[p.kind]}</p>
+            <p className="eyebrow"><span className="en red" aria-hidden="true">{KIND_LABEL_EN[p.kind]}</span><span>{KIND_LABEL[p.kind]}</span></p>
             <h1>{p.title}</h1>
             <p className="meta-line">
               <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>

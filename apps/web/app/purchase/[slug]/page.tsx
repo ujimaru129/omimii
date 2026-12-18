@@ -22,7 +22,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ slug:
       <a href={`/products/${p.slug}`} className="sub">‹ 作品ページに戻る</a>
       <h1 style={{ fontSize: 32 }}>購入内容の確認</h1>
       <div style={{ display: "grid", gridTemplateColumns: "96px 1fr", gap: 16, alignItems: "center" }}>
-        <Art src={p.artworkUrl} alt="" seed={p.title} className="shadow" />
+        <Art src={p.artworkUrl} alt="" seed={p.title} />
         <div style={{ display: "grid", gap: 2 }}>
           <b style={{ fontSize: 18 }}>{p.title}</b>
           <span className="sub">{p.kind === "photobook"

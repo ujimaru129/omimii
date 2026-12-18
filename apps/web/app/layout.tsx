@@ -3,9 +3,9 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../src/client/auth";
 import { HeaderNav } from "../src/client/HeaderNav";
+// One weight (ADR-0030): Noto Sans JP for text, Jost for short English labels (both OFL).
 import "@fontsource/noto-sans-jp/400.css";
-import "@fontsource/noto-sans-jp/500.css";
-import "@fontsource/noto-sans-jp/700.css";
+import "@fontsource/jost/latin-400.css";
 import "./globals.css";
 
 const brand = brandFromEnv(process.env);
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   applicationName: brand.name,
   ...(process.env.WEB_BASE_URL ? { metadataBase: new URL(process.env.WEB_BASE_URL) } : {}),
 };
-export const viewport: Viewport = { themeColor: "#0b0b10", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#F8F6EF", colorScheme: "light" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -26,8 +26,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a className="visually-hidden" href="#main">本文へ移動</a>
           <header className="header">
             <a href="/" className="brand" aria-label={`${brand.name} トップ`}>
-              <span className="brand-mark" aria-hidden="true" />
-              {brand.name}
+              {/* The wordmark is an image asset (like the app icon); the name read out comes from configuration. */}
+              <img className="wordmark" src="/brand/wordmark.svg" alt="" width={83} height={22} />
             </a>
             <HeaderNav shop={featureFlagsFromEnv(process.env).shopGoods || featureFlagsFromEnv(process.env).shopLottery} />
           </header>

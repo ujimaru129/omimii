@@ -3,7 +3,7 @@ import { loadCast } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { Art, ProductGrid, tintVars } from "../../../src/components";
+import { Art, ProductGrid, SectionHead } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +30,12 @@ export default async function CastPage({ params }: Props) {
   const c = await load((await params).slug);
   if (!c) notFound();
   return (
-    <div style={tintVars(c.name)}>
+    <div>
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art round-art"><Art src={c.imageUrl} alt={`${c.name}の写真`} seed={c.name} className="shadow" /></div>
+          <div className="hero-art round-art"><Art src={c.imageUrl} alt={`${c.name}の写真`} seed={c.name} round /></div>
           <div className="hero-meta">
-            <p className="eyebrow">キャスト</p>
+            <p className="eyebrow"><span className="en red" aria-hidden="true">Cast</span><span>キャスト</span></p>
             <h1>{c.name}</h1>
             <p className="sub">{`${c.products.length}作品`}</p>
           </div>
@@ -45,7 +45,7 @@ export default async function CastPage({ params }: Props) {
         <main className="wrap" style={{ paddingTop: 24 }}>
           {c.bio ? <p style={{ color: "var(--sub)", fontSize: 16, maxWidth: 720 }}>{c.bio}</p> : null}
           <section className="section" aria-labelledby="works">
-            <h2 id="works">作品</h2>
+            <SectionHead id="works" title="作品" en="Works" />
             <ProductGrid items={c.products} />
           </section>
         </main>

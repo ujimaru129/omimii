@@ -1,6 +1,6 @@
 "use client";
 import { chapterIndexAt, formatClock, formatDuration, type LibraryItem, type LibraryResponse, type MediaTicketResponse } from "@mimii/domain";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
@@ -72,7 +72,7 @@ export function LibraryView() {
 
   return (
     <>
-      <section className="hero plain" style={{ "--glow": "#2f2466" } as CSSProperties}>
+      <section className="hero">
         <div className="hero-in" style={{ display: "grid", gap: 8 }}>
           <p className="eyebrow">ライブラリ</p>
           <h1>購入した作品</h1>

@@ -30,7 +30,7 @@ export default async function ShopPage() {
             {g.list.map((i) => (
               <li key={i.id}>
                 <a className="tile" href={`/shop/${i.slug}`}>
-                  <Art src={i.imageUrl} alt="" seed={i.title} className="shadow" />
+                  <Art src={i.imageUrl} alt="" seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} />
                   <span className="t">{i.title}</span>
                   <span className="s">{`${formatYen(i.priceJpy)}${i.kind === "lottery" ? "／1回" : ""}・${SHOP_STATUS_LABEL[i.status]}`}</span>
                 </a>

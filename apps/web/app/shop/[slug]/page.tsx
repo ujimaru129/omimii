@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ShopBuyPanel } from "../../../src/client/ShopBuyPanel";
-import { Art, tintVars } from "../../../src/components";
+import { Art } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 import { SHOP_STATUS_LABEL } from "../../../src/shop";
 
@@ -35,10 +35,10 @@ export default async function ShopItemPage({ params }: Props) {
   const lastOne = i.prizes.find((p) => p.lastOne);
   const physical = i.kind === "goods" || i.lotteryMode === "physical";
   return (
-    <div style={tintVars(i.title)}>
+    <div>
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} className="shadow" /></div>
+          <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} /></div>
           <div className="hero-meta">
             <p className="eyebrow">{i.kind === "lottery" ? (i.lotteryMode === "digital" ? "オンラインくじ（デジタル景品）" : "オンラインくじ") : "グッズ"}</p>
             <h1>{i.title}</h1>
