@@ -25,6 +25,7 @@ import {
   type AdminProductDetail,
   type AdminProductSummary,
   AdminProductTracks,
+  AdminProductCorrection,
   AdminProductUpdate,
   AdminSkuCreate,
   AdminSkuUpdate,
@@ -1028,6 +1029,30 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           return one(r.rows).version;
         });
         return json({ version });
+      },
+    },
+    {
+      // Wording fixes on a product that is on sale (or delisted): no version bump, approvals and sales
+      // stay as they are; the audit log keeps the old and new text and the reason (ADR-0039).
+      method: "POST", pattern: ["products", ":id", "correct"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.correct");
+        const id = uuid.parse(p.id);
+        const b = await readJson(req, AdminProductCorrection);
+        const norm = (s: string | null) => (s == null || s.trim() === "" ? null : s.trim());
+        const to = { title: b.title, description: norm(b.description) };
+        const from = { title: b.from.title.trim(), description: norm(b.from.description) };
+        if (to.title === from.title && to.description === from.description) throw new AppError("invalid_input", "nothing to update");
+        await withTx(db, async (c) => {
+          const cur = (await c.query<{ status: string; title: string; description: string | null }>(
+            "select status, title, description from public.products where id = $1 for update", [id],
+          )).rows[0];
+          if (!cur) throw new AppError("not_found", "product");
+          if (cur.status !== "published" && cur.status !== "delisted") throw new AppError("conflict", "not_locked: edit drafts with PATCH");
+          if (cur.title !== from.title || norm(cur.description) !== from.description) throw new AppError("conflict", "text_changed: reload and try again");
+          await c.query("update public.products set title = $2, description = $3, updated_at = now() where id = $1", [id, to.title, to.description]);
+          await audit(c, user.id, "product.correct", id, { from: { title: cur.title, description: cur.description }, to, reason: b.reason });
+        });
+        return json({ ok: true });
       },
     },
     {

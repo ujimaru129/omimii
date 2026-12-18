@@ -267,3 +267,45 @@ describe("CMS: from new cast to published product", () => {
     await db.query("update media_jobs set state = 'failed' where id = $1", [jobId]); // leave the queue clean for other tests
   });
 });
+
+describe("wording corrections on a product on sale (ADR-0039)", () => {
+  it("fixes title and description without stopping sales, audits old and new text, and refuses stale or draft edits", async () => {
+    const { call } = makeAdmin();
+    const ed = await staff("editor");
+    const support = await staff("support");
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const slug = `fix-${Date.now().toString(36)}`;
+    const id = (await call("POST", "products", ed, { slug, title: "帰宅（誤字あり", description: "耳もとでささやく", castId: cast, kind: "short", priceJpy: 480 })).body.id;
+    const from = { title: "帰宅（誤字あり", description: "耳もとでささやく" };
+    const fix = { from, title: "帰宅（誤字なし）", description: "耳元でささやく", reason: "表記ゆれの修正" };
+
+    // drafts use the normal edit
+    expect((await call("POST", `products/${id}/correct`, ed, fix)).status).toBe(409);
+
+    await db.query("update products set status = 'published' where id = $1", [id]); // stands in for the publish flow
+    const before = (await db.query("select version from products where id = $1", [id])).rows[0].version;
+    expect((await call("PATCH", `products/${id}`, ed, { expectedVersion: before, title: "x" })).status).toBe(409); // other fields stay locked
+
+    // roles, reason and a real change are required
+    expect((await call("POST", `products/${id}/correct`, support, fix)).status).toBe(403);
+    expect((await call("POST", `products/${id}/correct`, ed, { ...fix, reason: "誤字" })).status).toBe(400);
+    expect((await call("POST", `products/${id}/correct`, ed, { ...fix, title: from.title, description: from.description })).status).toBe(400);
+    expect((await call("POST", `products/${id}/correct`, ed, { ...fix, priceJpy: 0 })).status).toBe(400); // price is not a wording fix
+
+    expect((await call("POST", `products/${id}/correct`, ed, fix)).status).toBe(200);
+    const row = (await db.query("select status, title, description, version from products where id = $1", [id])).rows[0];
+    expect(row).toMatchObject({ status: "published", title: "帰宅（誤字なし）", description: "耳元でささやく", version: before });
+
+    // a second editor working from the old text gets a conflict instead of overwriting
+    expect((await call("POST", `products/${id}/correct`, ed, { ...fix, title: "別の題名" })).status).toBe(409);
+
+    const log = (await db.query("select detail from audit_logs where action = 'product.correct' and entity_id = $1 and outcome = 'ok'", [id])).rows;
+    expect(log).toHaveLength(1);
+    expect(log[0].detail).toMatchObject({ from, to: { title: fix.title, description: fix.description }, reason: "表記ゆれの修正" });
+
+    // delisted products can be corrected too; clearing the description is allowed
+    await db.query("update products set status = 'delisted' where id = $1", [id]);
+    expect((await call("POST", `products/${id}/correct`, ed, { from: { title: fix.title, description: fix.description }, title: fix.title, description: "", reason: "説明文を削除" })).status).toBe(200);
+    expect((await db.query("select description from products where id = $1", [id])).rows[0].description).toBeNull();
+  });
+});

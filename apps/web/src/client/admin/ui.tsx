@@ -57,6 +57,8 @@ export function adminErrorText(e: unknown): string {
   if (e.status === 0) return m;
   if (e.status === 401) return "ログインの有効期限が切れました。ログインし直してください。";
   if (e.status === 403) return /MFA/.test(m) ? "二段階認証が必要です。" : "この操作の権限がありません（記録されました）。";
+  if (/text_changed/.test(m)) return "ほかの人が先に文章を直しました。画面を読み込み直して、最新の文章から直してください。";
+  if (/not_locked/.test(m)) return "下書き・公開待ちの作品は、作品情報の「保存」で編集してください。";
   if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";
   if (/publish_blocked/.test(m)) return "公開条件を満たしていません。チェックリストを確認してください。";
   if (e.reason === "photos_frozen" || /photos_frozen/.test(m)) return "注文があるか審査中以降の写真集は、写真の追加・削除・並べ替えができません。";

@@ -83,12 +83,13 @@
 | POST tracks、GET/PATCH tracks/:id | 公開中・承認済み作品に入っているトラックは 409（内容を固定）。detail に `contentLocked`、`playbackBlocked`、`playbackBlockedReason`、`chapters`。PATCH は `chapters`（1〜50 件、最初は 0:00、時刻順で 10 秒以上の間隔、名前 1〜40 文字。null で削除）も受け付け、変換済みの音源があれば長さとの整合も確認（400） |
 | POST tracks/:id/playback-block | admin のみ。`{basis}`（法的・契約上の根拠、10 文字以上）。**購入済みの人の再生を止める**（販売停止とは別）。チケット・ライセンスは 403、ライブラリは `blocked`。二重に止めても監査ログは 1 件 |
 | POST tracks/:id/playback-unblock | admin のみ。`{note}`。監査ログに直前の根拠も残す |
-| GET/POST products、GET/PATCH products/:id | `expectedVersion` 必須（楽観ロック、不一致 409）。編集すると版が上がり承認が無効になり、状態は下書きへ戻る。公開中は編集不可（409）。detail に `blockers`（公開条件の未達理由）と `approvals` |
+| GET/POST products、GET/PATCH products/:id | `expectedVersion` 必須（楽観ロック、不一致 409）。編集すると版が上がり承認が無効になり、状態は下書きへ戻る。公開中は編集不可（409。タイトル・説明文の誤字は `correct` で直す）。detail に `blockers`（公開条件の未達理由）と `approvals` |
 | PUT products/:id/tracks | `{expectedVersion, trackIds}`。同じキャストのトラックのみ。SKU 登録後（収録確定後）は 409 |
 | POST products/:id/skus、PATCH skus/:id | stripe は `environment: sandbox\|production`、ストアは `any`。作成時は無効 |
 | POST products/:id/approve | `{expectedVersion}`。版に紐づく承認 |
 | POST products/:id/publish | `{expectedVersion}`。公開条件をすべて満たし、かつ（既定で）公開者とは別の担当者の承認が必要。不成立は 409 と理由一覧。長尺（`kind: sleep`）はさらにトラック 1 本・60〜180 分・内訳が音源と合うこと（`sleep_*`）と、`FEATURE_SLEEP_SHELF` が有効であること（`sleep_not_enabled`）が必要 |
 | POST products/:id/delist | `{reason}`。新規販売の停止のみ（購入済みの再生は止めない） |
+| POST products/:id/correct | 販売中・販売停止中の作品のタイトルと説明文だけを直す（ADR-0039）。`{from: {title, description}, title, description, reason}`（理由 5〜300 文字。説明は空で削除）。版は上げず承認・販売はそのまま。今の文章が `from` と違えば 409 `text_changed`、下書き・公開待ちは 409 `not_locked`、変更なしは 400。権限は編集。操作ログ `product.correct` に修正前後の全文と理由 |
 | POST assets/upload | 審査中・販売中・販売停止の作品に入っているトラックは 409（作品を編集して下書きに戻してから）。`{trackId, bytes, sha256, contentType}` → private バケットへの署名付き PUT URL（数分有効、サイズと Content-Type を署名に含む）。`contentType` は WAV（`audio/wav` ほか）か FLAC（`audio/flac` / `audio/x-flac`）、4 GiB まで。保存キーの拡張子は申告した形式（`.wav` / `.flac`）で、検査ジョブが中身の形式との一致を確認する |
 | POST assets/:id/complete | `{previewStartSec?, previewSeconds?(30–90)}`。サーバーがオブジェクトを HEAD してサイズを照合し、検査ジョブを登録（冪等） |
 | GET assets/:id/listen | QC 用の署名付き GET（300 秒）。聴いた記録は監査ログへ |

@@ -6,7 +6,7 @@ import { adm, fmtDate, Loading, PageHead, Status, useAction, useAdmin, useToast 
 const ACTION_LABEL: Record<string, string> = {
   // 作品・キャスト・トラック
   "product.list": "作品一覧を表示", "product.read": "作品を表示", "product.create": "作品を作成", "product.update": "作品を編集",
-  "product.tracks": "収録内容を変更", "product.approve": "作品を承認", "product.publish": "作品を公開", "product.delist": "販売停止",
+  "product.tracks": "収録内容を変更", "product.approve": "作品を承認", "product.publish": "作品を公開", "product.delist": "販売停止", "product.correct": "販売中の作品の誤字・表記を修正",
   "cast.list": "キャスト一覧を表示", "cast.read": "キャストを表示", "cast.create": "キャストを作成", "cast.update": "キャストを編集",
   "cast.payment_contact": "キャストの支払い連絡先を変更", "contract.upsert": "契約を登録",
   "agency.read": "事務所を表示", "agency.create": "事務所を作成", "agency.update": "事務所を編集",

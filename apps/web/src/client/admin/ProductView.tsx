@@ -134,7 +134,10 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
   return (
     <section className="panel" aria-labelledby="details">
       <h2 id="details">作品情報</h2>
-      {!editable ? <p className="note">販売中の作品は編集できません。変更するときは販売停止してから編集し、再度承認・公開します。</p> : null}
+      {!editable ? (
+        <p className="note">販売中の作品は、タイトルと説明文の誤字・表記ゆれだけ、販売を止めずに直せます（下の「誤字・表記を直す」）。価格・種類・販売期間・収録内容を変えるときは、販売停止してから編集し、再度承認・公開します。</p>
+      ) : null}
+      {!editable && p.status === "published" ? <Correction p={p} onSaved={onSaved} /> : null}
       <form
         className="form"
         onSubmit={(e) => {
@@ -191,6 +194,68 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
       </form>
       {toast.node}
     </section>
+  );
+}
+
+/**
+ * Typo and notation fixes on a product on sale (ADR-0039): title and description only, with a
+ * reason; sales and approvals continue. The server refuses if someone changed the text meanwhile.
+ */
+function Correction({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [open, setOpen] = useState(false);
+  const blank = () => ({ title: p.title, description: p.description ?? "", reason: "" });
+  const [f, setF] = useState(blank);
+  useEffect(() => setF(blank()), [p.title, p.description]);
+  const changed = f.title.trim() !== p.title || (f.description.trim() || null) !== (p.description?.trim() || null);
+  const reasonOk = f.reason.trim().length >= 5;
+  if (!open) {
+    return (
+      <div className="btn-row">
+        <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>誤字・表記を直す</button>
+        <span className="hint">ストアの画面・購入者のライブラリにすぐ反映されます。</span>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="form correction"
+      aria-labelledby="fix-h"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run("fix", async () => {
+          await adm("POST", `products/${p.id}/correct`, {
+            from: { title: p.title, description: p.description ?? null },
+            title: f.title, description: f.description, reason: f.reason,
+          });
+          setOpen(false);
+          await onSaved();
+        }, "修正を反映しました");
+      }}
+    >
+      <h3 id="fix-h">誤字・表記を直す</h3>
+      <p className="hint">直せるのはタイトルと説明文だけです。内容が変わる書き換え（収録内容・特典の説明の変更など）は、販売停止してから行ってください。修正前と修正後の文章と理由は操作ログに残ります。</p>
+      <div className="field">
+        <label htmlFor="fix-title">タイトル</label>
+        <input id="fix-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      </div>
+      <div className="field">
+        <label htmlFor="fix-desc">説明</label>
+        <textarea id="fix-desc" className="input" maxLength={4000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      </div>
+      <div className="field">
+        <label htmlFor="fix-reason">直す理由（5 文字以上）</label>
+        <input id="fix-reason" className="input" maxLength={300} placeholder="例：「耳もと」を「耳元」に統一" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} />
+      </div>
+      <p className="hint">App Store・Google Play の購入画面に出る商品名は、各ストアの管理画面で別に直します。送信済みのお知らせメールの文面は変わりません。</p>
+      {!changed ? <p className="hint">タイトルか説明文を直すと、反映ボタンを押せます。</p> : !reasonOk ? <p className="hint">理由を 5 文字以上入力すると、反映ボタンを押せます。</p> : null}
+      <div className="btn-row">
+        <button className="btn" disabled={busy != null || !changed || !reasonOk}>{busy ? "反映中…" : "修正を反映する"}</button>
+        <button type="button" className="btn ghost small" onClick={() => { setF(blank()); setOpen(false); }}>やめる</button>
+      </div>
+      {toast.node}
+    </form>
   );
 }
 

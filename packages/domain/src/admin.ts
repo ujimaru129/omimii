@@ -42,6 +42,17 @@ export const AdminProductUpdate = z.object({
 export const AdminProductTracks = z.object({ expectedVersion: Version, trackIds: z.array(z.uuid()).min(1).max(20) }).strict();
 export const AdminVersioned = z.object({ expectedVersion: Version }).strict();
 export const AdminDelist = z.object({ reason: Text(500) }).strict();
+/**
+ * Corrects the wording of a product on sale (or delisted) without stopping sales: typos and
+ * notation only (ADR-0039). `from` is the text the editor saw; a different current text is a
+ * conflict, so two people cannot overwrite each other. Price, kind, tracks and files stay locked.
+ */
+export const AdminProductCorrection = z.object({
+  from: z.object({ title: z.string(), description: z.string().nullable() }).strict(),
+  title: Text(120),
+  description: z.string().trim().max(4000).nullable(),
+  reason: z.string().trim().min(5).max(300),
+}).strict();
 
 export const SkuProvider = z.enum(["apple", "google", "stripe"]);
 export const AdminSkuCreate = z.object({

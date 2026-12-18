@@ -280,3 +280,7 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
   .adm .pay-table, .adm .pay-issues { min-width: 0; }
   .adm .btn-row > .btn { flex: 0 1 auto; }
 }
+
+/* wording fix on a product on sale (ADR-0039) */
+.adm .correction { margin-top: 4px; padding: 16px; border-radius: 10px; background: var(--surface-2); }
+.adm .correction h3 { font-size: 15px; margin: 0; }
