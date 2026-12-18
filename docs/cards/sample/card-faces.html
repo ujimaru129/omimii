@@ -56,23 +56,29 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
 .back .exp .k { font-size: 4.8pt; color: #4A4650; }
 .back .serial { margin-top: 3.2mm; }
 .back .serial .lbl { margin-bottom: 0.8mm; }
-.back .scratch { height: 8.6mm; border-radius: 1.2mm; display: flex; align-items: center; justify-content: center;
-  background: repeating-linear-gradient(135deg, #BDBDB6 0 0.5mm, #B1B1AA 0.5mm 1mm); }
-.back .scratch .hint { font-size: 5.4pt; color: #55554F; letter-spacing: 0.1em; }
-.back .scratch.is-open { background: #fff; border: 0.15mm dashed #9A968C; }
-.back .scratch .code { font-family: "JetBrains Mono", monospace; font-size: 8.6pt; letter-spacing: 0.06em; }
+.back .codebox { height: 8.6mm; border-radius: 1.2mm; display: flex; align-items: center; justify-content: center; background: #fff; border: 0.15mm solid #1F1D24; }
+.back .codebox .code { font-family: "JetBrains Mono", monospace; font-size: 8.6pt; letter-spacing: 0.06em; }
 .back .steps { list-style: none; margin-top: 3mm; display: flex; flex-direction: column; gap: 0.9mm; font-size: 5.5pt; line-height: 1.45; }
 .back .steps li { display: flex; gap: 1.3mm; }
 .back .steps b { flex: none; width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 0.15mm solid #1F1D24; font-family: "Jost", sans-serif; font-size: 4.6pt; display: flex; align-items: center; justify-content: center; margin-top: 0.15mm; }
 .back .notes { margin-top: auto; font-size: 4.6pt; line-height: 1.5; color: #4A4650; }
 .back .bfoot { margin-top: 1.4mm; padding-top: 1.2mm; border-top: 0.1mm solid #9A968C; display: flex; justify-content: space-between; font-size: 4.6pt; color: #4A4650; }
 
+/* packaging example */
+.bag { position: relative; width: 66mm; height: 104mm; }
+.bag-flap { position: absolute; left: 0; right: 0; top: 0; height: 9mm; border: 0.2mm solid #9A968C; border-bottom: none; border-radius: 1.5mm 1.5mm 0 0; background: rgba(200, 205, 190, 0.25); display: flex; justify-content: center; align-items: flex-end; }
+.bag-flap .seal { width: 11mm; height: 11mm; margin-bottom: -5.5mm; border-radius: 50%; background: #DDE768; font-size: 4.2pt; line-height: 1.25; text-align: center; display: flex; align-items: center; justify-content: center; z-index: 3; position: relative; }
+.bag-body { position: absolute; left: 0; right: 0; top: 9mm; bottom: 0; border: 0.2mm solid #9A968C; border-radius: 0 0 1.5mm 1.5mm; overflow: hidden; }
+.bag-card { position: absolute; left: 3mm; top: 3.5mm; }
+.bag-tint { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(120, 140, 130, 0.42), rgba(60, 75, 70, 0.5)); }
+.bag-label { position: absolute; left: 2.5mm; top: 1.6mm; font-size: 5pt; color: #4A4650; }
+
 /* guides */
 .guides { position: absolute; inset: 0; pointer-events: none; }
 .g-bleed { position: absolute; inset: 0; border: 3mm solid rgba(184, 50, 47, 0.16); }
 .g-trim { position: absolute; inset: 3mm; border: 0.12mm solid #B8322F; }
 .g-safe { position: absolute; inset: 6mm; border: 0.12mm dashed #2F7FA0; }
-.guided .scratch { outline: 0.3mm dashed #1F1D24; outline-offset: 0.7mm; box-shadow: 0 0 0 0.7mm rgba(221, 231, 104, 0.75); }
+.guided .codebox { outline: 0.3mm dashed #1F1D24; outline-offset: 0.7mm; box-shadow: 0 0 0 0.7mm rgba(221, 231, 104, 0.75); }
 .guided [data-pin] { position: relative; }
 .guided .jacket[data-pin] { position: absolute; }
 .guided [data-pin]::before, .guided [data-pin-r]::after { position: absolute; top: 50%; width: 3.4mm; height: 3.4mm; margin-top: -1.7mm; border-radius: 50%; background: #1F1D24; color: #F6F4EF; font-family: "Jost", sans-serif; font-size: 4.8pt; line-height: 3.4mm; text-align: center; z-index: 2; }
@@ -140,13 +146,13 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
     </div>
     <div class="serial" data-pin="F">
       <div class="lbl">シリアルコード</div>
-      <div class="scratch ">
-        <span class="hint">ここを削ってください</span>
+      <div class="codebox">
+        <span class="code">7K3M-9QXA-2HRT-5WVB</span>
       </div>
     </div>
     <ol class="steps" data-pin="G">
       <li><b>1</b>QR コードを読み取るか、上のアドレスを開く</li>
-      <li><b>2</b>スクラッチを削り、シリアルコードを入力する</li>
+      <li><b>2</b>開いたページに、上のシリアルコードを入力する</li>
       <li><b>3</b>メールアドレスでログインして「受け取る」を押す（初めての方もそのまま登録できます）。アプリ「memimi」でも同じアカウントで楽しめます</li>
     </ol>
     <div class="notes" data-pin="H">

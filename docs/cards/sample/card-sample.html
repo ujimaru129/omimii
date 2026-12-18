@@ -56,23 +56,29 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
 .back .exp .k { font-size: 4.8pt; color: #4A4650; }
 .back .serial { margin-top: 3.2mm; }
 .back .serial .lbl { margin-bottom: 0.8mm; }
-.back .scratch { height: 8.6mm; border-radius: 1.2mm; display: flex; align-items: center; justify-content: center;
-  background: repeating-linear-gradient(135deg, #BDBDB6 0 0.5mm, #B1B1AA 0.5mm 1mm); }
-.back .scratch .hint { font-size: 5.4pt; color: #55554F; letter-spacing: 0.1em; }
-.back .scratch.is-open { background: #fff; border: 0.15mm dashed #9A968C; }
-.back .scratch .code { font-family: "JetBrains Mono", monospace; font-size: 8.6pt; letter-spacing: 0.06em; }
+.back .codebox { height: 8.6mm; border-radius: 1.2mm; display: flex; align-items: center; justify-content: center; background: #fff; border: 0.15mm solid #1F1D24; }
+.back .codebox .code { font-family: "JetBrains Mono", monospace; font-size: 8.6pt; letter-spacing: 0.06em; }
 .back .steps { list-style: none; margin-top: 3mm; display: flex; flex-direction: column; gap: 0.9mm; font-size: 5.5pt; line-height: 1.45; }
 .back .steps li { display: flex; gap: 1.3mm; }
 .back .steps b { flex: none; width: 2.6mm; height: 2.6mm; border-radius: 50%; border: 0.15mm solid #1F1D24; font-family: "Jost", sans-serif; font-size: 4.6pt; display: flex; align-items: center; justify-content: center; margin-top: 0.15mm; }
 .back .notes { margin-top: auto; font-size: 4.6pt; line-height: 1.5; color: #4A4650; }
 .back .bfoot { margin-top: 1.4mm; padding-top: 1.2mm; border-top: 0.1mm solid #9A968C; display: flex; justify-content: space-between; font-size: 4.6pt; color: #4A4650; }
 
+/* packaging example */
+.bag { position: relative; width: 66mm; height: 104mm; }
+.bag-flap { position: absolute; left: 0; right: 0; top: 0; height: 9mm; border: 0.2mm solid #9A968C; border-bottom: none; border-radius: 1.5mm 1.5mm 0 0; background: rgba(200, 205, 190, 0.25); display: flex; justify-content: center; align-items: flex-end; }
+.bag-flap .seal { width: 11mm; height: 11mm; margin-bottom: -5.5mm; border-radius: 50%; background: #DDE768; font-size: 4.2pt; line-height: 1.25; text-align: center; display: flex; align-items: center; justify-content: center; z-index: 3; position: relative; }
+.bag-body { position: absolute; left: 0; right: 0; top: 9mm; bottom: 0; border: 0.2mm solid #9A968C; border-radius: 0 0 1.5mm 1.5mm; overflow: hidden; }
+.bag-card { position: absolute; left: 3mm; top: 3.5mm; }
+.bag-tint { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(120, 140, 130, 0.42), rgba(60, 75, 70, 0.5)); }
+.bag-label { position: absolute; left: 2.5mm; top: 1.6mm; font-size: 5pt; color: #4A4650; }
+
 /* guides */
 .guides { position: absolute; inset: 0; pointer-events: none; }
 .g-bleed { position: absolute; inset: 0; border: 3mm solid rgba(184, 50, 47, 0.16); }
 .g-trim { position: absolute; inset: 3mm; border: 0.12mm solid #B8322F; }
 .g-safe { position: absolute; inset: 6mm; border: 0.12mm dashed #2F7FA0; }
-.guided .scratch { outline: 0.3mm dashed #1F1D24; outline-offset: 0.7mm; box-shadow: 0 0 0 0.7mm rgba(221, 231, 104, 0.75); }
+.guided .codebox { outline: 0.3mm dashed #1F1D24; outline-offset: 0.7mm; box-shadow: 0 0 0 0.7mm rgba(221, 231, 104, 0.75); }
 .guided [data-pin] { position: relative; }
 .guided .jacket[data-pin] { position: absolute; }
 .guided [data-pin]::before, .guided [data-pin-r]::after { position: absolute; top: 50%; width: 3.4mm; height: 3.4mm; margin-top: -1.7mm; border-radius: 50%; background: #1F1D24; color: #F6F4EF; font-family: "Jost", sans-serif; font-size: 4.8pt; line-height: 3.4mm; text-align: center; z-index: 2; }
@@ -108,7 +114,7 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
 </style></head><body>
 <section class="sheet">
   <div class="shead"><h1>ダウンロードカード 入稿見本&emsp;1 / 3&emsp;原寸</h1><span class="meta">チェキサイズ 54 × 86 mm ＋ 塗り足し 3 mm&emsp;｜&emsp;A4 横で 100% 印刷すると原寸</span></div>
-  <svg class="marks" viewBox="0 0 297 210"><line x1="41" y1="48.8" x2="41" y2="41.8"/><line x1="95" y1="48.8" x2="95" y2="41.8"/><line x1="38" y1="48.8" x2="38" y2="41.8"/><line x1="98" y1="48.8" x2="98" y2="41.8"/><line x1="41" y1="143.2" x2="41" y2="150.2"/><line x1="95" y1="143.2" x2="95" y2="150.2"/><line x1="38" y1="143.2" x2="38" y2="150.2"/><line x1="98" y1="143.2" x2="98" y2="150.2"/><line x1="36.8" y1="53" x2="29.8" y2="53"/><line x1="36.8" y1="139" x2="29.8" y2="139"/><line x1="36.8" y1="50" x2="29.8" y2="50"/><line x1="36.8" y1="142" x2="29.8" y2="142"/><line x1="99.2" y1="53" x2="106.2" y2="53"/><line x1="99.2" y1="139" x2="106.2" y2="139"/><line x1="99.2" y1="50" x2="106.2" y2="50"/><line x1="99.2" y1="142" x2="106.2" y2="142"/><line x1="121.5" y1="48.8" x2="121.5" y2="41.8"/><line x1="175.5" y1="48.8" x2="175.5" y2="41.8"/><line x1="118.5" y1="48.8" x2="118.5" y2="41.8"/><line x1="178.5" y1="48.8" x2="178.5" y2="41.8"/><line x1="121.5" y1="143.2" x2="121.5" y2="150.2"/><line x1="175.5" y1="143.2" x2="175.5" y2="150.2"/><line x1="118.5" y1="143.2" x2="118.5" y2="150.2"/><line x1="178.5" y1="143.2" x2="178.5" y2="150.2"/><line x1="117.3" y1="53" x2="110.3" y2="53"/><line x1="117.3" y1="139" x2="110.3" y2="139"/><line x1="117.3" y1="50" x2="110.3" y2="50"/><line x1="117.3" y1="142" x2="110.3" y2="142"/><line x1="179.7" y1="53" x2="186.7" y2="53"/><line x1="179.7" y1="139" x2="186.7" y2="139"/><line x1="179.7" y1="50" x2="186.7" y2="50"/><line x1="179.7" y1="142" x2="186.7" y2="142"/><line x1="202" y1="48.8" x2="202" y2="41.8"/><line x1="256" y1="48.8" x2="256" y2="41.8"/><line x1="199" y1="48.8" x2="199" y2="41.8"/><line x1="259" y1="48.8" x2="259" y2="41.8"/><line x1="202" y1="143.2" x2="202" y2="150.2"/><line x1="256" y1="143.2" x2="256" y2="150.2"/><line x1="199" y1="143.2" x2="199" y2="150.2"/><line x1="259" y1="143.2" x2="259" y2="150.2"/><line x1="197.8" y1="53" x2="190.8" y2="53"/><line x1="197.8" y1="139" x2="190.8" y2="139"/><line x1="197.8" y1="50" x2="190.8" y2="50"/><line x1="197.8" y1="142" x2="190.8" y2="142"/><line x1="260.2" y1="53" x2="267.2" y2="53"/><line x1="260.2" y1="139" x2="267.2" y2="139"/><line x1="260.2" y1="50" x2="267.2" y2="50"/><line x1="260.2" y1="142" x2="267.2" y2="142"/></svg>
+  <svg class="marks" viewBox="0 0 297 210"><line x1="41" y1="48.8" x2="41" y2="41.8"/><line x1="95" y1="48.8" x2="95" y2="41.8"/><line x1="38" y1="48.8" x2="38" y2="41.8"/><line x1="98" y1="48.8" x2="98" y2="41.8"/><line x1="41" y1="143.2" x2="41" y2="150.2"/><line x1="95" y1="143.2" x2="95" y2="150.2"/><line x1="38" y1="143.2" x2="38" y2="150.2"/><line x1="98" y1="143.2" x2="98" y2="150.2"/><line x1="36.8" y1="53" x2="29.8" y2="53"/><line x1="36.8" y1="139" x2="29.8" y2="139"/><line x1="36.8" y1="50" x2="29.8" y2="50"/><line x1="36.8" y1="142" x2="29.8" y2="142"/><line x1="99.2" y1="53" x2="106.2" y2="53"/><line x1="99.2" y1="139" x2="106.2" y2="139"/><line x1="99.2" y1="50" x2="106.2" y2="50"/><line x1="99.2" y1="142" x2="106.2" y2="142"/><line x1="121.5" y1="48.8" x2="121.5" y2="41.8"/><line x1="175.5" y1="48.8" x2="175.5" y2="41.8"/><line x1="118.5" y1="48.8" x2="118.5" y2="41.8"/><line x1="178.5" y1="48.8" x2="178.5" y2="41.8"/><line x1="121.5" y1="143.2" x2="121.5" y2="150.2"/><line x1="175.5" y1="143.2" x2="175.5" y2="150.2"/><line x1="118.5" y1="143.2" x2="118.5" y2="150.2"/><line x1="178.5" y1="143.2" x2="178.5" y2="150.2"/><line x1="117.3" y1="53" x2="110.3" y2="53"/><line x1="117.3" y1="139" x2="110.3" y2="139"/><line x1="117.3" y1="50" x2="110.3" y2="50"/><line x1="117.3" y1="142" x2="110.3" y2="142"/><line x1="179.7" y1="53" x2="186.7" y2="53"/><line x1="179.7" y1="139" x2="186.7" y2="139"/><line x1="179.7" y1="50" x2="186.7" y2="50"/><line x1="179.7" y1="142" x2="186.7" y2="142"/></svg>
   <div class="place" style="left:38mm;top:50mm">
 <div class="face front">
   <div class="jacket" data-pin="A">
@@ -145,44 +151,13 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
     </div>
     <div class="serial" data-pin="F">
       <div class="lbl">シリアルコード</div>
-      <div class="scratch ">
-        <span class="hint">ここを削ってください</span>
-      </div>
-    </div>
-    <ol class="steps" data-pin="G">
-      <li><b>1</b>QR コードを読み取るか、上のアドレスを開く</li>
-      <li><b>2</b>スクラッチを削り、シリアルコードを入力する</li>
-      <li><b>3</b>メールアドレスでログインして「受け取る」を押す（初めての方もそのまま登録できます）。アプリ「memimi」でも同じアカウントで楽しめます</li>
-    </ol>
-    <div class="notes" data-pin="H">
-      1 枚につき 1 アカウント・1 回だけ受け取れます。紛失・盗難・破損による再発行・返金はできません。受け取るまでシリアルコードを人に見せないでください。ご利用には利用規約（〔サイトのアドレス〕/legal/terms）への同意が必要です。通信料はお客様のご負担です。
-    </div>
-    <div class="bfoot"><span>お問い合わせ：〔問い合わせ窓口〕</span><span>〔運営者名〕</span></div>
-  </div>
-  
-</div></div>
-  <div class="cap" style="left:108.5mm;top:151mm;width:80mm">裏（印刷したまま）</div><div class="place" style="left:199mm;top:50mm">
-<div class="face back">
-  <div class="bin">
-    <div class="bhead"><span class="bh">受け取り方</span><svg class="wm-s" xmlns="http://www.w3.org/2000/svg" viewBox="-2 10 279.2 75.2" role="img" aria-label="memimi"><path d="M5.25 80V52A12 12 0 0 1 29.25 52V80M29.25 52A12 12 0 0 1 53.25 52V80 M66.25 60H106.25A20 20 0 1 0 100.39 74.14 M119.25 80V52A12 12 0 0 1 143.25 52V80M143.25 52A12 12 0 0 1 167.25 52V80 M183.25 44V80 M199.25 80V52A12 12 0 0 1 223.25 52V80M223.25 52A12 12 0 0 1 247.25 52V80 M263.25 44V80" fill="none" stroke="#1F1D24" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M174.25 24Q183.25 34 192.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path><path d="M254.25 24Q263.25 34 272.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path></svg></div>
-    <div class="qrrow" data-pin="D" data-pin-r="E">
-      <div class="qr"><svg class="qr-svg" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" shape-rendering="crispEdges"><path stroke="#1F1D24" d="M0 0.5h7m1 0h2m1 0h1m2 0h1m3 0h7M0 1.5h1m5 0h1m1 0h1m1 0h2m4 0h1m1 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h1m4 0h2m1 0h1m1 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m2 0h1m2 0h2m2 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h4m1 0h2m1 0h1m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m2 0h4m1 0h1m1 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M10 7.5h1m1 0h2m1 0h2M0 8.5h1m2 0h6m1 0h1m1 0h1m3 0h2m2 0h1m1 0h3M0 9.5h2m6 0h3m2 0h5m1 0h5M0 10.5h2m3 0h6m2 0h1m1 0h3m1 0h3m2 0h1M0 11.5h1m3 0h1m4 0h1m1 0h2m1 0h1m2 0h3m1 0h4M1 12.5h2m1 0h1m1 0h1m2 0h1m2 0h1m2 0h2m1 0h2m4 0h1M0 13.5h1m1 0h3m3 0h1m3 0h2m1 0h2m3 0h1m2 0h1M0 14.5h2m1 0h2m1 0h2m1 0h1m5 0h2m1 0h1m1 0h5M0 15.5h1m1 0h2m1 0h1m2 0h1m1 0h1m3 0h1m2 0h3m1 0h2m1 0h1M0 16.5h1m1 0h1m2 0h3m1 0h2m1 0h2m2 0h5m1 0h2M8 17.5h2m6 0h1m3 0h1m1 0h2M0 18.5h7m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h1m3 0h1M0 19.5h1m5 0h1m1 0h1m4 0h1m1 0h2m3 0h1M0 20.5h1m1 0h3m1 0h1m1 0h2m2 0h1m1 0h7M0 21.5h1m1 0h3m1 0h1m1 0h1m1 0h2m2 0h1m1 0h3m4 0h2M0 22.5h1m1 0h3m1 0h1m2 0h1m1 0h1m3 0h1m1 0h1m2 0h5M0 23.5h1m5 0h1m2 0h1m1 0h1m3 0h1m3 0h2m1 0h3M0 24.5h7m1 0h1m1 0h3m3 0h1m1 0h1m2 0h1m2 0h1"/></svg>
-</div>
-      <div class="qrside">
-        <div class="lbl">QR コードを読み取るか、こちらを開いてください</div>
-        <div class="url en"><span>〔サイトのアドレス〕</span><span class="nw">/redeem</span></div>
-        <div class="exp"><span class="k">有効期限</span><span>〔YYYY 年 M 月 D 日〕まで</span></div>
-      </div>
-    </div>
-    <div class="serial" data-pin="F">
-      <div class="lbl">シリアルコード</div>
-      <div class="scratch is-open">
+      <div class="codebox">
         <span class="code">7K3M-9QXA-2HRT-5WVB</span>
       </div>
     </div>
     <ol class="steps" data-pin="G">
       <li><b>1</b>QR コードを読み取るか、上のアドレスを開く</li>
-      <li><b>2</b>スクラッチを削り、シリアルコードを入力する</li>
+      <li><b>2</b>開いたページに、上のシリアルコードを入力する</li>
       <li><b>3</b>メールアドレスでログインして「受け取る」を押す（初めての方もそのまま登録できます）。アプリ「memimi」でも同じアカウントで楽しめます</li>
     </ol>
     <div class="notes" data-pin="H">
@@ -192,7 +167,35 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
   </div>
   
 </div></div>
-  <div class="cap" style="left:189mm;top:151mm;width:80mm">裏（削ったあと）<small>シリアルコードは見本</small></div>
+  <div class="cap" style="left:108.5mm;top:151mm;width:80mm">裏<small>シリアルコードは見本</small></div><div class="place" style="left:196mm;top:44mm">
+<div class="bag">
+  <div class="bag-flap"><span class="bag-label">色付き OPP 袋（裏側は不透明）</span><span class="seal">開封<br>シール</span></div>
+  <div class="bag-body">
+    <div class="bag-card">
+<div class="face front">
+  <div class="jacket" data-pin="A">
+    <svg class="jk-art" viewBox="0 0 60 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><linearGradient id="jg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3B3842"/><stop offset="1" stop-color="#1F1D24"/></linearGradient></defs>
+      <rect width="60" height="58" fill="url(#jg)"/>
+      <circle cx="42" cy="22" r="8" fill="none" stroke="#F6F4EF" stroke-opacity="0.160" stroke-width="0.35"/><circle cx="42" cy="22" r="14" fill="none" stroke="#F6F4EF" stroke-opacity="0.138" stroke-width="0.35"/><circle cx="42" cy="22" r="20" fill="none" stroke="#F6F4EF" stroke-opacity="0.116" stroke-width="0.35"/><circle cx="42" cy="22" r="26" fill="none" stroke="#F6F4EF" stroke-opacity="0.094" stroke-width="0.35"/><circle cx="42" cy="22" r="32" fill="none" stroke="#F6F4EF" stroke-opacity="0.072" stroke-width="0.35"/><circle cx="42" cy="22" r="38" fill="none" stroke="#F6F4EF" stroke-opacity="0.050" stroke-width="0.35"/>
+      <circle cx="42" cy="22" r="2.2" fill="#DDE768"/>
+    </svg>
+    <div class="jk-label"><span class="en">JACKET ARTWORK</span><span>作品のジャケット画像（作品ごとに差し替え）</span></div>
+  </div>
+  <div class="ftext">
+    <div class="kind" data-pin="B"><i></i>デジタル作品 ダウンロードカード</div>
+    <div class="title">〔作品名〕</div>
+    <div class="cast">〔キャスト名〕</div>
+    <div class="fnote">この作品は Web とアプリで聴く・見るデジタル作品です</div>
+    <div class="frow" data-pin="C"><svg class="wm" xmlns="http://www.w3.org/2000/svg" viewBox="-2 10 279.2 75.2" role="img" aria-label="memimi"><path d="M5.25 80V52A12 12 0 0 1 29.25 52V80M29.25 52A12 12 0 0 1 53.25 52V80 M66.25 60H106.25A20 20 0 1 0 100.39 74.14 M119.25 80V52A12 12 0 0 1 143.25 52V80M143.25 52A12 12 0 0 1 167.25 52V80 M183.25 44V80 M199.25 80V52A12 12 0 0 1 223.25 52V80M223.25 52A12 12 0 0 1 247.25 52V80 M263.25 44V80" fill="none" stroke="#1F1D24" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path><path d="M174.25 24Q183.25 34 192.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path><path d="M254.25 24Q263.25 34 272.25 24" fill="none" stroke="#1F1D24" stroke-width="5.07" stroke-linecap="round"></path></svg><span class="en ddc">DIGITAL DOWNLOAD CARD</span></div>
+  </div>
+  
+</div></div>
+    <div class="bag-tint"></div>
+  </div>
+</div></div>
+  <div class="cap" style="left:189mm;top:151mm;width:80mm">包装の例（袋に入れて売る）<small>シリアルコードが外から読めないこと</small></div>
   <div class="sfoot"><span>〔 〕は運営者が埋める。ジャケット・QR・シリアルコードは見本（QR は example.com を指すので、必ず本番のアドレスで作り直す）。</span><span>ADR-0040 ／ docs/cards/card-print-text.md</span></div>
 </section>
 <section class="sheet">
@@ -236,13 +239,13 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
     </div>
     <div class="serial" data-pin="F">
       <div class="lbl">シリアルコード</div>
-      <div class="scratch is-open">
+      <div class="codebox">
         <span class="code">7K3M-9QXA-2HRT-5WVB</span>
       </div>
     </div>
     <ol class="steps" data-pin="G">
       <li><b>1</b>QR コードを読み取るか、上のアドレスを開く</li>
-      <li><b>2</b>スクラッチを削り、シリアルコードを入力する</li>
+      <li><b>2</b>開いたページに、上のシリアルコードを入力する</li>
       <li><b>3</b>メールアドレスでログインして「受け取る」を押す（初めての方もそのまま登録できます）。アプリ「memimi」でも同じアカウントで楽しめます</li>
     </ol>
     <div class="notes" data-pin="H">
@@ -273,7 +276,7 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
     <dl>
       <dt><span class="pin" style="left:0mm;top:0mm">D</span></dt><dd>共通の QR（受け取りページを開くだけ）。全カード同じ。版に固定</dd>
       <dt><span class="pin" style="left:0mm;top:0mm">E</span></dt><dd>アドレスと有効期限。ロットで共通。期限なしのロットは期限を書かない</dd>
-      <dt><span class="pin" style="left:0mm;top:0mm">F</span></dt><dd>スクラッチ。下にシリアルコードを差し込み印刷（入稿用 CSV の <span class="en">code</span> 列）</dd>
+      <dt><span class="pin" style="left:0mm;top:0mm">F</span></dt><dd>シリアルコード。1 枚ずつ差し込み印刷（入稿用 CSV の <span class="en">code</span> 列）。袋・スリーブで隠して売る</dd>
       <dt><span class="pin" style="left:0mm;top:0mm">G</span></dt><dd>受け取り方 3 ステップ</dd>
       <dt><span class="pin" style="left:0mm;top:0mm">H</span></dt><dd>ご注意・お問い合わせ・運営者名</dd>
     </dl>
@@ -307,7 +310,9 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
         <tr><th>差し込むもの</th><td>シリアルコードだけ。例 <span class="mono">7K3M-9QXA-2HRT-5WVB</span>（見本）</td></tr>
         <tr><th>データ</th><td>運営画面のロットの「入稿用 CSV」。<b>code 列だけ</b>を使う。1 行＝1 枚、未使用のカードだけ。英数字だけ・BOM なし</td></tr>
         <tr><th>使わない列</th><td><span class="en">card_no / lot / serial / url / #qr / expires</span>（番号や 1 枚ずつ違う QR を刷るとき用）</td></tr>
-        <tr><th>隠し方</th><td>銀のスクラッチ（約 48 × 8.6 mm）で隠す。透けないか、削りやすいかを試し刷りで確認</td></tr>
+        <tr><th>隠し方（基本）</th><td>袋やスリーブに入れて売る（封入）。色付き OPP 袋なら、裏側が不透明（白・銀・色ベタ）のものにするか、カードの裏に台紙を重ねる。スリーブならシリアルコードの欄を覆う位置に。口はシールで閉じ、開けたらわかるようにする</td></tr>
+        <tr><th>透けの確認</th><td>袋に入れたまま、裏からスマホのライトを当てても読めないこと</td></tr>
+        <tr><th>スクラッチにするとき</th><td>コードの欄（約 48 × 8.6 mm）に銀のスクラッチを重ねる。この見本のままで使える（費用は上がる）</td></tr>
       </table>
       <h2>入稿前チェック</h2>
       <ul>
@@ -315,7 +320,8 @@ svg.marks line { stroke: #1F1D24; stroke-width: 0.1; }
         <li>カードの文を弁護士に見てもらった（open-questions B48）</li>
         <li>QR を本番のアドレスで作り直し、スマホで読み取って受け取りページが開く</li>
         <li>入稿用 CSV の行数が、刷る枚数と同じ</li>
-        <li>シリアルコードがスクラッチの外にはみ出していない・透けない</li>
+        <li>袋・スリーブに入れたまま、ライトを当ててもシリアルコードが読めない</li>
+        <li>封入の作業中にカードを撮られない・数が合う（作業する人と場所を決める）</li>
         <li>試し刷りを 1 枚、QR から開いてシリアルコードを入れ、受け取れた（verification C63）</li>
         <li>CSV は人に送らない・置きっぱなしにしない（中身はそのまま引き換えできる）</li>
       </ul>
