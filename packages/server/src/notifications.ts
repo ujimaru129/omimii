@@ -1,6 +1,10 @@
 import {
+  GIFT_NOTICE_WINDOW_HOURS,
+  giftNoticeContent,
+  type GiftNoticeItem,
   newReleaseContent,
   NOTIFY_ANDROID_CHANNEL,
+  NOTIFY_GIFT_ANDROID_CHANNEL,
   NOTIFY_MAX_ATTEMPTS,
   NOTIFY_SHOP_ANDROID_CHANNEL,
   NOTIFY_WINDOW_HOURS,
@@ -30,7 +34,7 @@ import { rateLimit } from "./ratelimit";
  * worker loses becomes `unknown` rather than being sent again. A duplicate "new release" push is worse
  * than a missing one.
  */
-export type NotificationDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "notificationsEnabled">;
+export type NotificationDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "notificationsEnabled" | "giftsEnabled">;
 
 function enabled(deps: Pick<ApiDeps, "notificationsEnabled">) {
   if (!deps.notificationsEnabled) throw new AppError("not_found", "notifications are not enabled", undefined, "feature_disabled");
@@ -79,12 +83,13 @@ export function unregisterPushDevice(deps: NotificationDeps): Handler {
 // ------------------------------------------------------------------------------------- settings
 const hhmm = (t: string) => t.slice(0, 5);
 
-async function loadSettings(db: Db, userId: string): Promise<NotificationSettings> {
-  const r = await db.query<{ enabled: boolean; quiet_start: string; quiet_end: string; time_zone: string; show_details: boolean; shop_updates: boolean; devices: number; notifying: number }>(
+async function loadSettings(db: Db, userId: string, gifts: boolean): Promise<NotificationSettings> {
+  const r = await db.query<{ enabled: boolean; quiet_start: string; quiet_end: string; time_zone: string; show_details: boolean; shop_updates: boolean; gift_updates: boolean; gift_buyer: boolean; devices: number; notifying: number }>(
     `select coalesce(np.enabled, false) as enabled,
             coalesce(np.quiet_start, '22:00')::text as quiet_start, coalesce(np.quiet_end, '08:00')::text as quiet_end,
             coalesce(np.time_zone, 'Asia/Tokyo') as time_zone, coalesce(np.show_details, false) as show_details,
-            coalesce(np.shop_updates, true) as shop_updates,
+            coalesce(np.shop_updates, true) as shop_updates, coalesce(np.gift_updates, true) as gift_updates,
+            exists (select 1 from public.gifts g where g.buyer_id = $1) as gift_buyer,
             (select count(*)::int from public.push_devices d where d.user_id = $1 and d.disabled_at is null) as devices,
             (select count(*)::int from public.follows f join public.casts c on c.id = f.cast_id and c.published
               where f.user_id = $1 and f.notify) as notifying
@@ -100,6 +105,8 @@ async function loadSettings(db: Db, userId: string): Promise<NotificationSetting
     timeZone: s.time_zone,
     showDetails: s.show_details,
     shopUpdates: s.shop_updates,
+    giftUpdates: s.gift_updates,
+    gifts: gifts && s.gift_buyer,
     devices: s.devices,
     notifyingCasts: s.notifying,
   };
@@ -110,7 +117,7 @@ export function getNotificationSettings(deps: NotificationDeps): Handler {
   return handle(async (req) => {
     enabled(deps);
     const user = await requireUser(req, deps.verifyJwt);
-    return json(await loadSettings(deps.db, user.id));
+    return json(await loadSettings(deps.db, user.id, deps.giftsEnabled === true));
   }, deps.log);
 }
 
@@ -124,12 +131,13 @@ export function putNotificationSettings(deps: NotificationDeps): Handler {
     const tz = await deps.db.query("select 1 from pg_timezone_names where name = $1", [body.timeZone]);
     if (tz.rowCount === 0) throw new AppError("invalid_input", "unknown time zone", { field: "timeZone" });
     await deps.db.query(
-      `insert into public.notification_prefs(user_id, enabled, quiet_start, quiet_end, time_zone, show_details, shop_updates)
-       values ($1, $2, $3, $4, $5, $6, coalesce($7, true))
+      `insert into public.notification_prefs(user_id, enabled, quiet_start, quiet_end, time_zone, show_details, shop_updates, gift_updates)
+       values ($1, $2, $3, $4, $5, $6, coalesce($7, true), coalesce($8, true))
        on conflict (user_id) do update set enabled = excluded.enabled, quiet_start = excluded.quiet_start,
          quiet_end = excluded.quiet_end, time_zone = excluded.time_zone, show_details = excluded.show_details,
-         shop_updates = coalesce($7, notification_prefs.shop_updates), updated_at = now()`,
-      [user.id, body.enabled, body.quietStart, body.quietEnd, body.timeZone, body.showDetails, body.shopUpdates ?? null],
+         shop_updates = coalesce($7, notification_prefs.shop_updates),
+         gift_updates = coalesce($8, notification_prefs.gift_updates), updated_at = now()`,
+      [user.id, body.enabled, body.quietStart, body.quietEnd, body.timeZone, body.showDetails, body.shopUpdates ?? null, body.giftUpdates ?? null],
     );
     // Turning off stops what is already queued, too.
     if (!body.enabled) {
@@ -144,7 +152,13 @@ export function putNotificationSettings(deps: NotificationDeps): Handler {
         [user.id],
       );
     }
-    return json(await loadSettings(deps.db, user.id));
+    if (!body.enabled || body.giftUpdates === false) {
+      await deps.db.query(
+        "update public.gift_notifications set state = 'cancelled', reason = 'disabled', updated_at = now() where user_id = $1 and state = 'queued'",
+        [user.id],
+      );
+    }
+    return json(await loadSettings(deps.db, user.id, deps.giftsEnabled === true));
   }, deps.log);
 }
 
@@ -153,7 +167,8 @@ export interface PushMessage {
   to: string;
   title: string;
   body: string;
-  data: { url: string };
+  /** `url`: the in-app route to open; absent when the notification opens the app as it is. */
+  data: { url?: string };
   /** Android channel; defaults to the new-release channel. */
   channelId?: string;
 }
@@ -257,6 +272,8 @@ export interface NotificationRunDeps {
   photobookEnabled?: boolean;
   /** FEATURE_SHOP_GOODS or FEATURE_SHOP_LOTTERY: shipped notices are sent only while the shop is on. */
   shopEnabled?: boolean;
+  /** FEATURE_GIFTS: gift notices are sent only while gifts are on. */
+  giftsEnabled?: boolean;
   pushSender?: PushSender;
   log?: (msg: string, f: Record<string, unknown>) => void;
 }
@@ -267,6 +284,8 @@ export interface NotificationRunResult {
   users: number;
   /** Users who got a shop shipped notice this run. */
   shopUsers: number;
+  /** Users who got a gift notice this run. */
+  giftUsers: number;
   sent: number;
   retried: number;
   failed: number;
@@ -279,6 +298,15 @@ interface ShopClaimRow {
   user_id: string;
   order_id: string;
   item_title: string;
+  show_details: boolean;
+}
+
+interface GiftClaimRow {
+  notice_id: string;
+  user_id: string;
+  order_id: string;
+  kind: "claimed" | "returned";
+  product_title: string;
   show_details: boolean;
 }
 
@@ -300,7 +328,7 @@ const DEAD_TOKEN = new Set(["DeviceNotRegistered"]);
  */
 export async function runNotifications(deps: NotificationRunDeps, opts: { now?: Date; users?: number } = {}): Promise<NotificationRunResult> {
   const now = opts.now ?? new Date();
-  const result: NotificationRunResult = { enabled: !!deps.notificationsEnabled, fannedOut: 0, users: 0, shopUsers: 0, sent: 0, retried: 0, failed: 0, devicesDisabled: 0, receiptsChecked: 0 };
+  const result: NotificationRunResult = { enabled: !!deps.notificationsEnabled, fannedOut: 0, users: 0, shopUsers: 0, giftUsers: 0, sent: 0, retried: 0, failed: 0, devicesDisabled: 0, receiptsChecked: 0 };
   const { db } = deps;
   if (!deps.notificationsEnabled) {
     // While off, releases are not "saved up" for later: enabling the feature never sends old news.
@@ -308,6 +336,7 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
     await db.query("update public.notification_events set state = 'skipped', reason = 'feature_disabled', processed_at = $1 where state = 'pending'", [now]);
     await db.query("update public.notification_deliveries set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
     await db.query("update public.shop_notifications set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
+    await db.query("update public.gift_notifications set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
     await prune(db, now);
     return result;
   }
@@ -356,6 +385,23 @@ export async function runNotifications(deps: NotificationRunDeps, opts: { now?: 
     await db.query("update public.shop_notifications set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
   }
 
+  // Gift notices (ADR-0032 §8): received / sent back, to the buyer, only while gifts are on.
+  if (deps.giftsEnabled) {
+    const notices = (
+      await db.query<GiftClaimRow>("select * from public.gift_notices_claim($1, $2, $3)", [now, opts.users ?? 500, GIFT_NOTICE_WINDOW_HOURS])
+    ).rows;
+    const byUser = new Map<string, GiftClaimRow[]>();
+    for (const row of notices) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row]);
+    result.giftUsers = byUser.size;
+    const giftBatch: UserBatch[] = [...byUser].map(([userId, rows]) => {
+      const items: GiftNoticeItem[] = rows.map((r) => ({ orderId: r.order_id, kind: r.kind, title: r.product_title }));
+      return { userId, ids: rows.map((r) => r.notice_id), content: giftNoticeContent(items, rows[0]?.show_details ?? false), channelId: NOTIFY_GIFT_ANDROID_CHANNEL };
+    });
+    await deliver(deps, sender, now, giftBatch, "gift_notifications", result);
+  } else {
+    await db.query("update public.gift_notifications set state = 'cancelled', reason = 'feature_disabled', updated_at = $1 where state = 'queued'", [now]);
+  }
+
   result.receiptsChecked = await checkReceipts(deps, sender, now, result);
   await prune(db, now);
   return result;
@@ -378,7 +424,7 @@ async function deliver(
   sender: PushSender,
   now: Date,
   batch: UserBatch[],
-  table: "notification_deliveries" | "shop_notifications",
+  table: "notification_deliveries" | "shop_notifications" | "gift_notifications",
   result: NotificationRunResult,
 ): Promise<void> {
   if (batch.length === 0) return;
@@ -393,7 +439,7 @@ async function deliver(
   const targets: { userId: string; deviceId: string }[] = [];
   for (const b of batch) {
     for (const d of devices.filter((x) => x.user_id === b.userId)) {
-      messages.push({ to: d.token, title: b.content.title, body: b.content.body, data: { url: b.content.url }, channelId: b.channelId });
+      messages.push({ to: d.token, title: b.content.title, body: b.content.body, data: b.content.url ? { url: b.content.url } : {}, channelId: b.channelId });
       targets.push({ userId: b.userId, deviceId: d.id });
     }
   }
@@ -458,6 +504,7 @@ async function prune(db: Db, now: Date): Promise<void> {
   await db.query("delete from public.notification_deliveries where created_at < $1::timestamptz - interval '90 days'", [now]);
   await db.query("delete from public.notification_events where created_at < $1::timestamptz - interval '90 days' and state <> 'pending'", [now]);
   await db.query("delete from public.shop_notifications where created_at < $1::timestamptz - interval '90 days'", [now]);
+  await db.query("delete from public.gift_notifications where created_at < $1::timestamptz - interval '90 days'", [now]);
 }
 
 /** Expo publishes receipts within ~15 minutes and keeps them about a day. */

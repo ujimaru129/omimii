@@ -155,4 +155,5 @@ head -c 32 /dev/urandom | base64        # MEDIA_TICKET_SECRET, LICENSE_SIGNING_K
 - [ ] **Stripe**：追加の設定は不要（プレゼントの決済画面はカードだけ）
 - [ ] **取り消しの返金**：贈った人がプレゼントを取り消すと、注文が「要確認」（メモ `gift canceled before it was received`）になる。管理画面の注文から Stripe で返金する（返金の webhook で注文が返金済みになる）
 - [ ] **規約**：フラグを ON にすると規約・特商法・プライバシーポリシーにプレゼントの条項が出る（下書き）。資金決済法と規約の専門家の確認（B45）
+- [ ] **お知らせ**：受け取られた・戻ってきたときのアプリのお知らせは `FEATURE_NOTIFICATIONS` も ON のときだけ（設定は推しの新作のお知らせと共通。C56）
 - [ ] Stripe テストモード（C53）と LINE の確認（C50・C54）の後に `FEATURE_GIFTS`

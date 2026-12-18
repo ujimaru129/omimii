@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   const notificationsEnabled = flags.notifications;
   const sender = notificationsEnabled ? pushSender() : undefined;
   const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
-  const result = await runNotifications({ db: readDeps().db, notificationsEnabled, photobookEnabled: flags.photobookViewer, shopEnabled: flags.shopGoods || flags.shopLottery, log, ...(sender ? { pushSender: sender } : {}) });
+  const result = await runNotifications({ db: readDeps().db, notificationsEnabled, photobookEnabled: flags.photobookViewer, shopEnabled: flags.shopGoods || flags.shopLottery, giftsEnabled: flags.gifts, log, ...(sender ? { pushSender: sender } : {}) });
   if (result.failed > 0 || result.devicesDisabled > 0) log("notifications run", { ...result });
   return json(result);
 }

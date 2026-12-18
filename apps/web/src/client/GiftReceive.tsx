@@ -101,7 +101,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
   if (view.kind === "nolink") {
     return (
       <div className="panel">
-        <h1 style={{ fontSize: 28 }}>プレゼントのリンクが見つかりません</h1>
+        <h1 className="gift-h">リンクが見つかりません</h1>
         <p>届いたメッセージのリンクを、もう一度そのまま開いてください。リンクの「#」から後ろが欠けていると開けません。</p>
       </div>
     );
@@ -117,7 +117,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
   if (view.kind === "returned") {
     return (
       <div className="panel">
-        <h1 style={{ fontSize: 28 }}>送り主に戻しました</h1>
+        <h1 className="gift-h">送り主に戻しました</h1>
         <p>送り主には、プレゼントが戻ったことが表示されます。</p>
       </div>
     );
@@ -125,20 +125,22 @@ export function GiftReceive({ links }: { links: AppLinks }) {
   if (view.kind === "received") return <Received product={view.product} links={links} />;
 
   const g = view.gift;
+  // Opened again after receiving it: the same screen as right after receiving.
+  if (g.state === "claimed_by_you" && g.product) return <Received product={g.product} links={links} />;
   if (g.state !== "ready" || !g.product || !g.card) {
-    const text = g.state === "own_gift" ? GIFT_CLAIM_TEXT.own_gift
-      : g.state === "claimed_by_you" || g.state === "ready" ? "" : GIFT_CLAIM_TEXT[g.state];
+    const state = g.state === "ready" || g.state === "claimed_by_you" ? "not_found" : g.state;
     return (
       <div className="panel">
+        <h1 className="gift-h">{CLOSED_HEADING[state]}</h1>
         {g.product && g.card ? <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} /> : null}
-        <p className="note warn">{text}</p>
-        {g.state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : null}
+        <p>{GIFT_CLAIM_TEXT[state]}</p>
+        {state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : <a className="btn ghost" href="/">トップへ</a>}
       </div>
     );
   }
   return (
     <div className="panel">
-      <h1 style={{ fontSize: 28 }}>プレゼントが届いています</h1>
+      <h1 className="gift-h">プレゼントが届いています</h1>
       <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} />
       {!signedIn ? (
         <>
@@ -160,9 +162,25 @@ export function GiftReceive({ links }: { links: AppLinks }) {
   );
 }
 
+/** Headings for a link that cannot be received (any more). */
+const CLOSED_HEADING: Record<Exclude<GiftOpenResponse["state"], "ready" | "claimed_by_you">, string> = {
+  already_claimed: "受け取り済みのプレゼントです",
+  own_gift: "あなたが贈ったプレゼントです",
+  not_ready: "まだ受け取れません",
+  expired: "受け取りの期限が過ぎています",
+  unavailable: "このプレゼントは受け取れません",
+  link_replaced: "このリンクは使えなくなりました",
+  not_found: "プレゼントが見つかりません",
+};
+
 function Received({ product, links }: { product: GiftProduct; links: AppLinks }) {
-  const [android, setAndroid] = useState(false);
-  useEffect(() => setAndroid(/Android/i.test(navigator.userAgent)), []);
+  // Only the store for this phone: iPhone → App Store; Android → open the app (Play Store if missing).
+  const [platform, setPlatform] = useState<"ios" | "android" | "other">("other");
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    setPlatform(/Android/i.test(ua) ? "android" : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : "other");
+  }, []);
+  const android = platform === "android";
   const photobook = isPhotobookKind(product.kind);
   // Android: Chrome opens the app if it is installed, else the Play Store page (intent URL fallback).
   const intent = android && links.androidPackage && links.appScheme
@@ -171,17 +189,17 @@ function Received({ product, links }: { product: GiftProduct; links: AppLinks })
   return (
     <div className="center" aria-live="polite">
       <div className="check" aria-hidden="true">✓</div>
-      <h1 style={{ fontSize: 28 }}>プレゼントを受け取りました</h1>
+      <h1 className="gift-h">プレゼントを受け取りました</h1>
       <p className="sub" style={{ fontSize: 15 }}>{`「${product.title}」をライブラリに追加しました。`}</p>
       <a className="btn" href={photobook ? `/library/photobooks/${product.id}` : "/library"}>{photobook ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a>
-      {links.appStoreUrl || links.playStoreUrl || intent ? (
+      {(links.appStoreUrl && platform !== "android") || (links.playStoreUrl && platform !== "ios") || intent ? (
         <div className="panel" style={{ textAlign: "left", maxWidth: 520 }}>
           <b>アプリでも見られます</b>
           <p className="sub">アプリで、いまと同じメールアドレスでログインしてください。ライブラリに入っています。</p>
           <div className="gift-actions">
             {intent ? <a className="btn small" href={intent}>アプリで開く</a> : null}
-            {links.appStoreUrl ? <a className="btn ghost small" href={links.appStoreUrl} rel="noopener noreferrer">App Store</a> : null}
-            {links.playStoreUrl ? <a className="btn ghost small" href={links.playStoreUrl} rel="noopener noreferrer">Google Play</a> : null}
+            {links.appStoreUrl && platform !== "android" ? <a className="btn ghost small" href={links.appStoreUrl} rel="noopener noreferrer">App Store</a> : null}
+            {links.playStoreUrl && platform !== "ios" && !intent ? <a className="btn ghost small" href={links.playStoreUrl} rel="noopener noreferrer">Google Play</a> : null}
           </div>
         </div>
       ) : null}

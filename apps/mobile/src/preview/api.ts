@@ -212,7 +212,11 @@ export const previewApi = {
     requireSession();
     const body = NotificationSettingsUpdate.safeParse(input);
     if (!body.success) bad(body.error);
-    previewState.notifications = { ...body.data, shopUpdates: body.data.shopUpdates ?? previewState.notifications.shopUpdates };
+    previewState.notifications = {
+      ...body.data,
+      shopUpdates: body.data.shopUpdates ?? previewState.notifications.shopUpdates,
+      giftUpdates: body.data.giftUpdates ?? previewState.notifications.giftUpdates,
+    };
     return notificationSettingsView();
   },
   async registerPushDevice(token: string, platform: "ios" | "android") {
@@ -318,6 +322,8 @@ export const previewApi = {
 function notificationSettingsView(): NotificationSettings {
   return {
     ...previewState.notifications,
+    // Preview behaves as if gifts are on, so the gift switch can be looked at.
+    gifts: true,
     devices: previewState.pushTokens.size,
     notifyingCasts: [...previewState.follows.values()].filter(Boolean).length,
   };

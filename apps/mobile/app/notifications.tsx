@@ -80,6 +80,7 @@ export default function NotificationSettingsScreen() {
       quietEnd: current.quietEnd,
       showDetails: current.showDetails,
       shopUpdates: current.shopUpdates,
+      giftUpdates: current.giftUpdates,
       timeZone: deviceTimeZone(),
       ...next,
     };
@@ -124,13 +125,20 @@ export default function NotificationSettingsScreen() {
   }
 
   const s0 = settings;
+  // What else the main switch covers besides new releases (only features that are on).
+  const extras = [shop ? "グッズの発送" : null, s0.gifts ? "贈ったプレゼントの受け取り" : null].filter((x): x is string => x !== null);
+  const examples = [
+    "「フォロー中のキャストの新作が出ました」",
+    shop ? "「ご注文の商品を発送しました」" : null,
+    s0.gifts ? "「贈ったプレゼントが受け取られました」" : null,
+  ].filter((x): x is string => x !== null);
   return (
     <ScrollView style={s.screen} contentContainerStyle={[s.pad, { gap: theme.space(2), paddingBottom: theme.space(6) }]}>
       <Stack.Screen options={{ title: "お知らせ設定" }} />
       <Card>
         <SwitchRow
-          label={shop ? "お知らせを受け取る" : "推しの新作のお知らせ"}
-          detail={shop ? "推しの新作とグッズの発送をお知らせします。オンにすると端末の通知の許可を求めます" : "オンにすると端末の通知の許可を求めます"}
+          label={extras.length > 0 ? "お知らせを受け取る" : "推しの新作のお知らせ"}
+          detail={extras.length > 0 ? `推しの新作と${extras.join("・")}をお知らせします。オンにすると端末の通知の許可を求めます` : "オンにすると端末の通知の許可を求めます"}
           value={s0.enabled && registered}
           onChange={(v) => {
             if (!busy) void toggle(v, s0);
@@ -165,11 +173,7 @@ export default function NotificationSettingsScreen() {
       <Card>
         <SwitchRow
           label="通知に作品名を表示"
-          detail={
-            shop
-              ? "オフのときは「フォロー中のキャストの新作が出ました」「ご注文の商品を発送しました」とだけ表示します（ロック画面にも出ます）"
-              : "オフのときは「フォロー中のキャストの新作が出ました」とだけ表示します（ロック画面にも出ます）"
-          }
+          detail={`オフのときは${examples.join("")}とだけ表示します（ロック画面にも出ます）`}
           value={s0.showDetails}
           onChange={(v) => void save({ showDetails: v }, s0)}
         />
@@ -182,6 +186,17 @@ export default function NotificationSettingsScreen() {
             detail="ショップのご注文を発送したときにお知らせします（おやすみ時間は避けます）"
             value={s0.shopUpdates}
             onChange={(v) => void save({ shopUpdates: v }, s0)}
+          />
+        </Card>
+      ) : null}
+
+      {s0.gifts ? (
+        <Card>
+          <SwitchRow
+            label="プレゼントのお知らせ"
+            detail="贈ったプレゼントが受け取られたとき・相手がすでに持っていて戻ってきたときにお知らせします（おやすみ時間は避けます）"
+            value={s0.giftUpdates}
+            onChange={(v) => void save({ giftUpdates: v }, s0)}
           />
         </Card>
       ) : null}

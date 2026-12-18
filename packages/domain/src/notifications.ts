@@ -22,6 +22,10 @@ export const NOTIFY_ANDROID_CHANNEL = "new-releases";
 export const NOTIFY_SHOP_ANDROID_CHANNEL = "shop-updates";
 /** A shipped notice that could not go out within this many hours is dropped (it is old news). */
 export const SHOP_NOTICE_WINDOW_HOURS = 72;
+/** Android channel for gift updates (received / sent back, ADR-0032 §8). */
+export const NOTIFY_GIFT_ANDROID_CHANNEL = "gift-updates";
+/** A gift notice that could not go out within this many hours is dropped. */
+export const GIFT_NOTICE_WINDOW_HOURS = 72;
 
 /** Expo push token as returned by `getExpoPushTokenAsync` (the DB has the same check). */
 export const PUSH_TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
@@ -47,6 +51,8 @@ export const NotificationSettingsUpdate = z
     showDetails: z.boolean(),
     /** Shop: "your order has shipped" (ADR-0031 §7). Omitted by older apps: the saved value is kept. */
     shopUpdates: z.boolean().optional(),
+    /** Gifts: "your gift was received / sent back" (ADR-0032 §8). Omitted by older apps: the saved value is kept. */
+    giftUpdates: z.boolean().optional(),
   })
   .strict()
   .refine((s) => s.quietStart !== s.quietEnd, { message: "quiet hours cannot be empty", path: ["quietEnd"] });
@@ -60,6 +66,13 @@ export const NotificationSettings = z.object({
   showDetails: z.boolean(),
   /** Shop shipped notices (on by default; they also need `enabled`). */
   shopUpdates: z.boolean(),
+  /** Gift notices (on by default; they also need `enabled`). */
+  giftUpdates: z.boolean(),
+  /**
+   * Whether the gift switch applies to this user: gifts are on (FEATURE_GIFTS) and they have sent one. The app
+   * shows the switch only then (gifts are bought on the Web; the app never advertises them). Absent from older servers.
+   */
+  gifts: z.boolean().default(false),
   /** Active push devices of this account. 0 while enabled means nothing can be delivered. */
   devices: z.int().nonnegative(),
   /** Casts followed with notify on. */
@@ -76,8 +89,8 @@ export interface NewReleaseItem {
 export interface NotificationContent {
   title: string;
   body: string;
-  /** In-app route the notification opens; the app checks it against `isNotificationRoute`. */
-  url: string;
+  /** In-app route the notification opens (checked against `isNotificationRoute`); null opens the app as it is. */
+  url: string | null;
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -116,6 +129,32 @@ export function shopShippedContent(items: ShopShippedItem[], showDetails: boolea
   if (!showDetails) return { title, body: one ? "ご注文の商品を発送しました" : `ご注文の商品を${items.length}件発送しました`, url };
   if (one) return { title, body: clip(`「${first.title}」を発送しました`, 120), url };
   return { title, body: clip(`「${first.title}」ほか${items.length - 1}件を発送しました`, 120), url };
+}
+
+export interface GiftNoticeItem {
+  orderId: string;
+  kind: "claimed" | "returned";
+  title: string;
+}
+
+/**
+ * Push for the buyer's gifts that were received or sent back in one run. Without `showDetails` the work is
+ * not named. Never names the recipient. No link: the app has no gift screen (gifts live on the Web, ADR-0032 §1).
+ */
+export function giftNoticeContent(items: GiftNoticeItem[], showDetails: boolean): NotificationContent {
+  const first = items[0];
+  if (!first) throw new Error("no items");
+  const title = "プレゼントのお知らせ";
+  const back = "（相手がすでに持っていました）";
+  if (items.length === 1) {
+    const what = showDetails ? `「${first.title}」のプレゼント` : "贈ったプレゼント";
+    return { title, body: clip(first.kind === "claimed" ? `${what}が受け取られました` : `${what}が戻ってきました${back}`, 120), url: null };
+  }
+  const claimed = items.filter((i) => i.kind === "claimed").length;
+  const returned = items.length - claimed;
+  const parts = [claimed > 0 ? `${claimed}件受け取られ` : null, returned > 0 ? `${returned}件戻ってきました` : null].filter(Boolean);
+  const body = returned === 0 ? `贈ったプレゼントが${claimed}件受け取られました` : `贈ったプレゼントが${parts.join("、")}`;
+  return { title, body, url: null };
 }
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";

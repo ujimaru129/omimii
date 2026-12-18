@@ -70,6 +70,20 @@ const DELAYS = [800, 1500, 2000, 3000, 3000, 5000, 5000, 8000, 8000, 10000, 1000
  * /gifts/:id — after Stripe and from the list. Returning from Stripe proves nothing: the server
  * verifies the payment; the link appears only once it has.
  */
+/** Short headings for the gift page (the list uses the longer GIFT_STATE_LABEL). */
+const SENT_HEADING: Record<SentGift["state"], string> = {
+  unpaid: "お支払いを確認しています",
+  ready: "リンクができました",
+  claimed: "受け取られました",
+  returned: "プレゼントが戻ってきました",
+  expired: "受け取りの期限が過ぎました",
+  canceling: "取り消しました",
+  kept: "ライブラリに入れました",
+  refunded: "返金しました",
+  closed: "お支払いは完了していません",
+  on_hold: "確認中です",
+};
+
 export function GiftSentView({ orderId, brandName }: { orderId: string; brandName: string }) {
   const { ready, signedIn } = useAuth();
   const [g, setG] = useState<SentGift | null>(null);
@@ -117,12 +131,12 @@ export function GiftSentView({ orderId, brandName }: { orderId: string; brandNam
 
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) return <div className="panel"><p>贈ったアカウントでログインしてください。</p><a className="btn" href={`/login?next=${encodeURIComponent(`/gifts/${orderId}`)}`}>ログイン</a></div>;
-  if (!g) return error ? <p className="note warn">{error}</p> : <div className="center" aria-live="polite"><div className="spinner" /><h1 style={{ fontSize: 28 }}>お支払いを確認しています</h1></div>;
+  if (!g) return error ? <p className="note warn">{error}</p> : <div className="center" aria-live="polite"><div className="spinner" /><h1 className="gift-h">お支払いを確認しています</h1></div>;
 
   const share = g.link ? giftShareText(brandName, g.senderName, g.link) : null;
   return (
     <div className="panel">
-      <h1 style={{ fontSize: 28 }}>{g.state === "ready" ? "プレゼントの準備ができました" : GIFT_STATE_LABEL[g.state]}</h1>
+      <h1 className="gift-h">{SENT_HEADING[g.state]}</h1>
       <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} />
 
       {g.state === "unpaid" ? (
@@ -132,7 +146,7 @@ export function GiftSentView({ orderId, brandName }: { orderId: string; brandNam
               <p>お支払いの確認に時間がかかっています。お支払いが完了していれば、数分以内にリンクができます。二重に支払う必要はありません。</p>
               <button className="btn" type="button" onClick={() => setRound((r) => r + 1)}>もう一度確認する</button>
             </>
-          ) : <p className="sub">お支払いを確認しています…</p>}
+          ) : <p className="sub">お支払いが確認できると、ここに受け取り用のリンクができます。</p>}
         </div>
       ) : null}
 

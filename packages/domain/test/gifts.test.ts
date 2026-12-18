@@ -3,6 +3,7 @@ import {
   base64UrlDecode,
   base64UrlEncode,
   GiftCreateRequest,
+  giftNoticeContent,
   giftLinkUrl,
   giftShareText,
   giftTokenFromHash,
@@ -65,5 +66,18 @@ describe("gift links (ADR-0032)", () => {
     expect(GiftCreateRequest.safeParse({ ...ok, message: "a\u0000" }).success).toBe(false);
     expect(GiftCreateRequest.safeParse({ ...ok, card: "secret" }).success).toBe(false);
     expect(GiftCreateRequest.parse({ productId: ORDER, idempotencyKey: "idem-12345", senderName: "ゆう", card: "simple" }).message).toBeUndefined();
+  });
+});
+
+describe("gift notices (ADR-0032 §8)", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  it("never names the recipient, names the work only with details, carries no link", () => {
+    expect(giftNoticeContent([{ orderId: id, kind: "claimed", title: "テスト作品" }], false)).toEqual({ title: "プレゼントのお知らせ", body: "贈ったプレゼントが受け取られました", url: null });
+    expect(giftNoticeContent([{ orderId: id, kind: "claimed", title: "テスト作品" }], true).body).toBe("「テスト作品」のプレゼントが受け取られました");
+    expect(giftNoticeContent([{ orderId: id, kind: "returned", title: "テスト作品" }], false).body).toBe("贈ったプレゼントが戻ってきました（相手がすでに持っていました）");
+    const two = [{ orderId: id, kind: "claimed" as const, title: "a" }, { orderId: id, kind: "claimed" as const, title: "b" }];
+    expect(giftNoticeContent(two, true).body).toBe("贈ったプレゼントが2件受け取られました");
+    expect(giftNoticeContent([...two, { orderId: id, kind: "returned", title: "c" }], false).body).toBe("贈ったプレゼントが2件受け取られ、1件戻ってきました");
+    expect(() => giftNoticeContent([], false)).toThrow();
   });
 });

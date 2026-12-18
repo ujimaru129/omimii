@@ -3,7 +3,7 @@ import { signGiftToken, verifyGiftToken } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
   checkout, claimGift, createGift, drainBillingInbox, getLibrary, getSentGift, giftAction, listSentGifts, loadOrder, openGift, returnGift,
-  searchOrders, stripeWebhook,
+  putNotificationSettings, registerPushDevice, runNotifications, searchOrders, stripeWebhook, type PushMessage, type PushSender,
 } from "../src/index";
 import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
 
@@ -356,5 +356,145 @@ describe("gifts: buy, send, receive", () => {
     expect(d?.userId).toBe(friend);
     expect(d?.refundGuide.reasons).toContain("gift_received");
     expect(d?.refundGuide.accidental).toBe("not_eligible");
+  });
+});
+
+describe("gifts: notices to the buyer (ADR-0032 §8)", () => {
+  class Sender implements PushSender {
+    readonly name = "log" as const;
+    sent: PushMessage[] = [];
+    async send(messages: PushMessage[]) {
+      this.sent.push(...messages);
+      return messages.map(() => ({ status: "ok" as const, id: `t-${randomUUID()}` }));
+    }
+    async receipts() {
+      return {};
+    }
+  }
+  const pad = (n: number) => String(((n % 24) + 24) % 24).padStart(2, "0");
+  const awake = () => {
+    const h = new Date().getUTCHours();
+    return { quietStart: `${pad(h + 3)}:00`, quietEnd: `${pad(h + 6)}:00`, timeZone: "UTC" };
+  };
+  const nctx = () => makeDeps({ giftsEnabled: true, giftLinkSecret: SECRET, notificationsEnabled: true });
+  async function settings(ctx: ReturnType<typeof makeDeps>, u: string, body: Record<string, unknown>) {
+    const r = await putNotificationSettings(ctx.deps)(new Request("https://api.test/v1/notifications/settings", {
+      method: "PUT", headers: { ...(await auth(u)), "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true, showDetails: false, ...awake(), ...body }),
+    }));
+    expect(r.status).toBe(200);
+    return r.json();
+  }
+  async function device(ctx: ReturnType<typeof makeDeps>, u: string) {
+    const t = `ExponentPushToken[${randomUUID().replace(/-/g, "").slice(0, 22)}]`;
+    const r = await registerPushDevice(ctx.deps)(new Request("https://api.test/v1/push/devices", {
+      method: "PUT", headers: { ...(await auth(u)), "content-type": "application/json" }, body: JSON.stringify({ token: t, platform: "ios" }),
+    }));
+    expect(r.status).toBe(200);
+    return t;
+  }
+  /** A buyer with notifications on and a device, and a paid gift waiting to be received. */
+  async function giftReady(ctx: ReturnType<typeof makeDeps>, opts: { notify?: Record<string, unknown> | null; device?: boolean; productId?: string } = {}) {
+    const buyer = await newUser();
+    if (opts.notify !== null) await settings(ctx, buyer, opts.notify ?? {});
+    const token = opts.device === false ? null : await device(ctx, buyer);
+    const { orderId } = await buyGift(ctx, buyer, opts.productId);
+    await pay(ctx, buyer, orderId);
+    return { buyer, token, orderId, link: (await linkOf(ctx, buyer, orderId)).token };
+  }
+  const notices = async (orderId: string) =>
+    (await db.query<{ kind: string; state: string; reason: string | null }>(
+      "select kind, state, reason from gift_notifications where order_id = $1 order by created_at", [orderId])).rows;
+  const run = (sender: PushSender, over: { giftsEnabled?: boolean; notificationsEnabled?: boolean } = {}) =>
+    runNotifications({ db, notificationsEnabled: over.notificationsEnabled ?? true, giftsEnabled: over.giftsEnabled ?? true, pushSender: sender });
+
+  it("tells the buyer once when the gift is received, naming neither the recipient nor (by default) the work", async () => {
+    const ctx = nctx();
+    const g = await giftReady(ctx);
+    expect(await notices(g.orderId)).toEqual([]);
+    const friend = await newUser();
+    expect((await claim(ctx, friend, g.link)).outcome).toBe("claimed");
+    expect(await notices(g.orderId)).toMatchObject([{ kind: "claimed", state: "queued" }]);
+    const sender = new Sender();
+    const r = await run(sender);
+    const mine = sender.sent.filter((m) => m.to === g.token);
+    expect(mine).toEqual([{ to: g.token, title: "プレゼントのお知らせ", body: "贈ったプレゼントが受け取られました", data: {}, channelId: "gift-updates" }]);
+    expect(r.giftUsers).toBeGreaterThanOrEqual(1);
+    expect(await notices(g.orderId)).toMatchObject([{ state: "sent" }]);
+    // A second tap on the link and a second run send nothing more.
+    expect((await claim(ctx, friend, g.link)).outcome).toBe("claimed");
+    const again = new Sender();
+    await run(again);
+    expect(again.sent.filter((m) => m.to === g.token)).toEqual([]);
+    expect(await notices(g.orderId)).toHaveLength(1);
+  });
+
+  it("names the work with details on; a gift sent back is announced as such; the recipient's own notices are untouched", async () => {
+    const ctx = nctx();
+    const g = await giftReady(ctx, { notify: { showDetails: true }, productId: SEED.story(5) });
+    const owner = await newUser();
+    const own = await checkout(ctx.deps)(post("/v1/checkout", { productId: SEED.story(5), idempotencyKey: `idem-${randomUUID()}` }, await auth(owner)));
+    await pay(ctx, owner, (await own.json()).orderId);
+    expect((await (await returnGift(ctx.deps)(post("/v1/gifts/return", { token: g.link }, await auth(owner)))).json()).outcome).toBe("returned");
+    expect(await notices(g.orderId)).toMatchObject([{ kind: "returned", state: "queued" }]);
+    const sender = new Sender();
+    await run(sender);
+    const mine = sender.sent.filter((m) => m.to === g.token);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.body).toMatch(/^「.+」のプレゼントが戻ってきました（相手がすでに持っていました）$/);
+    expect((await db.query("select count(*)::int as n from gift_notifications where user_id = $1", [owner])).rows[0].n).toBe(0);
+  });
+
+  it("needs notifications on, gift updates on and a device; turning off later cancels; a refund before sending cancels", async () => {
+    const ctx = nctx();
+    const off = await giftReady(ctx, { notify: null });
+    const noGift = await giftReady(ctx, { notify: { giftUpdates: false } });
+    const noDevice = await giftReady(ctx, { device: false });
+    for (const g of [off, noGift, noDevice]) {
+      expect((await claim(ctx, await newUser(), g.link)).outcome).toBe("claimed");
+      expect(await notices(g.orderId)).toEqual([]);
+    }
+    // Saved settings without giftUpdates (an older app) keep the saved value.
+    expect((await settings(ctx, noGift.buyer, {})).giftUpdates).toBe(false);
+
+    const later = await giftReady(ctx);
+    await claim(ctx, await newUser(), later.link);
+    await settings(ctx, later.buyer, { giftUpdates: false });
+    expect(await notices(later.orderId)).toMatchObject([{ state: "cancelled", reason: "disabled" }]);
+
+    const refunded = await giftReady(ctx);
+    await claim(ctx, await newUser(), refunded.link);
+    const pi = (await db.query("select external_tx_id from orders where id = $1", [refunded.orderId])).rows[0].external_tx_id;
+    await refund(ctx, pi);
+    const sender = new Sender();
+    await run(sender);
+    expect(await notices(refunded.orderId)).toMatchObject([{ state: "cancelled", reason: "not_wanted" }]);
+    expect(sender.sent.filter((m) => m.to === refunded.token)).toEqual([]);
+  });
+
+  it("is not sent while gifts or notifications are off; account deletion removes the notices", async () => {
+    const ctx = nctx();
+    const a = await giftReady(ctx);
+    await claim(ctx, await newUser(), a.link);
+    await run(new Sender(), { giftsEnabled: false });
+    expect(await notices(a.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+    const b = await giftReady(ctx);
+    await claim(ctx, await newUser(), b.link);
+    await run(new Sender(), { notificationsEnabled: false });
+    expect(await notices(b.orderId)).toMatchObject([{ state: "cancelled", reason: "feature_disabled" }]);
+    const c = await giftReady(ctx);
+    await claim(ctx, await newUser(), c.link);
+    await db.query("insert into account_deletions(user_id) values ($1)", [c.buyer]);
+    expect(await notices(c.orderId)).toEqual([]);
+  });
+
+  it("the app shows the gift switch only to people who have sent a gift, and only while gifts are on", async () => {
+    const ctx = nctx();
+    const u = await newUser();
+    expect(await settings(ctx, u, {})).toMatchObject({ gifts: false, giftUpdates: true });
+    const g = await giftReady(ctx);
+    expect((await settings(ctx, g.buyer, {})).gifts).toBe(true);
+    const offCtx = makeDeps({ notificationsEnabled: true });
+    expect((await settings(offCtx, g.buyer, {})).gifts).toBe(false);
   });
 });

@@ -172,7 +172,8 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
 .badge.ok { color: var(--accent); }
 
 /* ---- panels / forms ---- */
-.panel { background: var(--surface); border-radius: 12px; padding: 24px; display: grid; gap: 16px; min-width: 0; }
+/* minmax(0, 1fr): inputs inside never widen the column past the panel (their intrinsic width is ~20 characters). */
+.panel { background: var(--surface); border-radius: 12px; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .wrap .panel { overflow-wrap: anywhere; }
 .panel.roomy { padding: 32px; }
 .note { background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 6px; padding: 10px 14px; font-size: 14px; }
@@ -361,3 +362,5 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
 .cart { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 12px; }
 .cart-line { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
 .cart-line a { text-decoration: underline; }
+/* Gift screens: headings sit inside a panel on a phone; break between phrases where the browser can. */
+.gift-h { font-size: 24px; line-height: 1.4; word-break: auto-phrase; }
