@@ -16,7 +16,7 @@ import { KIND_LABEL, Loading, PageHead, useAdmin, useToast, yen } from "./ui";
 
 const PRESETS: SalesPreset[] = ["7d", "30d", "90d", "thisMonth", "lastMonth"];
 /** Single-series bar color: validated against the dark chart surface (dataviz validator, L 0.48–0.70). */
-const BAR = "#9f86f5";
+const BAR = "#DDE768"; // brand lime (no purple in the UI)
 
 /** 売上ダッシュボード (finance / admin): confirmed sales, refunds, funnel, per product and per cast. */
 export function SalesView() {

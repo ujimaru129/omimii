@@ -78,6 +78,7 @@ export function ProductView({ id }: { id: string }) {
         <div className="stack">
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
+            <p className="sub">すべてに ✓ が付くと公開できます。「QC 済み」は、音源を耳で聴いて問題なしと確認した状態です（トラックの画面で行います）。</p>
             <ul className="checks">
               {(p.kind === "sleep"
                 ? [...CONDITIONS, ...SLEEP_CONDITIONS]
@@ -293,6 +294,7 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
   return (
     <section className="panel" aria-labelledby="skus">
       <h2 id="skus">販売 ID（SKU）</h2>
+      <p className="sub">SKU は、App Store・Google Play・Stripe（Web）それぞれに作った「商品の番号」です。各ストアの管理画面で商品を作り、その ID をここに登録すると、その作品を売れるようになります。</p>
       {p.skus.length ? (
         <table className="t">
           <thead><tr><th>ストア</th><th>ID</th><th>環境</th><th>状態</th><th /></tr></thead>

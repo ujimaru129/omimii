@@ -34,6 +34,7 @@ export function TrackView({ id }: { id: string }) {
           ) : <Upload trackId={id} onDone={reload} />}
           <section className="panel" aria-labelledby="versions">
             <h2 id="versions">音源の版と QC</h2>
+            <p className="sub">「版」は音源を差し替えるたびに増える番号（v1, v2…）です。QC は品質確認のことで、配信用と試聴をそれぞれ再生し、ノイズ・音切れ・音量・試聴の切り出し位置に問題がなければ「合格」を押します。</p>
             {versions.length === 0 ? <p className="empty">まだ音源がありません。</p> : versions.map((v) => (
               <Version key={v} version={v} latest={v === versions[0]} assets={t.assets.filter((a) => a.version === v)} jobs={t.jobs.filter((j) => j.sourceVersion === v)} onChanged={reload} />
             ))}

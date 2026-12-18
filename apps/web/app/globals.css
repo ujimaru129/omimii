@@ -25,7 +25,7 @@
 body:has(.adm) {
   --bg: #0b0b10; --surface: #16161d; --surface-2: #1f1f28; --hover: #2a2a35;
   --text: #ffffff; --sub: #a9a9b8; --muted: #8e8e9a;
-  --accent: #b9a0ff; --accent-hi: #cdb9ff; --on-accent: #0b0b10;
+  --accent: #DDE768; --accent-hi: #E8EF94; --on-accent: #0b0b10;
   --error: #ff8f86; --warn-bg: #3a1f24; --warn-text: #ffd9d5; --border: #2b2b36; --line-strong: #4a4a57;
   --playing: var(--accent); --radius: 8px;
   color-scheme: dark;
@@ -214,7 +214,7 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
 .chapters li.is-current .label, .chapters li.is-current .at { color: var(--playing); }
 @media (max-width: 480px) { .chapters li, .chapters li > button { grid-template-columns: 56px minmax(0, 1fr) auto; } .chapters .kind { display: none; } }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: var(--pill); background: var(--surface-2); color: var(--sub); }
-.badge.ok { color: var(--text); background: var(--lime); }
+.badge.ok { color: #1A1A1A; background: var(--lime); } /* ink on lime in both themes (admin --text is white) */
 
 /* ---- panels / forms ---- */
 /* minmax(0, 1fr): inputs inside never widen the column past the panel (their intrinsic width is ~20 characters). */
@@ -245,7 +245,6 @@ mark.tbd { background: var(--warn-bg); color: var(--warn-text); border-radius: 4
 .input:focus { outline: 2px solid var(--text); outline-offset: 1px; }
 .error { color: var(--error); font-size: 14px; }
 .btn.danger { background: var(--error); color: #FFFFFF; }
-body:has(.adm) .btn.danger { color: #1a0f10; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; margin: 0; font-size: 14px; }
 .kv dt { color: var(--sub); }
 .kv dd { margin: 0; }

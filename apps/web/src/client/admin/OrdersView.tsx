@@ -7,6 +7,8 @@ import {
   type AdminOrderSummary,
   billingNoteText,
   EVENT_STATUS_LABEL,
+  GIFT_STATE_LABEL,
+  type GiftState,
   ORDER_STATE_LABEL,
   type OrderState,
   ORDER_PROVIDER_LABEL,
@@ -32,22 +34,39 @@ const OrderStatus = ({ o }: { o: Pick<AdminOrderSummary, "state" | "needsReview"
 const money = (o: Pick<AdminOrderSummary, "amount" | "currency">) => (o.amount == null ? "—" : o.currency === "JPY" ? yen(o.amount) : `${o.amount} ${o.currency}`);
 const isSupportNote = (e: AdminBillingEvent) => e.status === "done" && !!e.note && (e.note.startsWith("rejected:") || e.note === "transfer_needs_support");
 
+/** Server-written review notes are short English codes; show them in Japanese (operator notes pass through). */
+const REVIEW_NOTE_JA: [RegExp, string][] = [
+  [/gift canceled before it was received: refund /g, "受け取り前にプレゼントが取り消された。全額返金："],
+  [/duplicate payment: refund /g, "二重の支払い。返金："],
+  [/amount mismatch/g, "金額が一致しない"],
+  [/ownership conflict/g, "別アカウントで購入済みの取引"],
+  [/oversold: paid after the reservation lapsed and nothing is left; refund/g, "在庫の確保が切れた後の支払いで在庫なし。返金"],
+  [/shipping address missing/g, "発送先住所がない"],
+  [/ after shipping/g, "（発送後）"],
+];
+const reviewNoteText = (note: string) => REVIEW_NOTE_JA.reduce((t, [re, ja]) => t.replace(re, ja), note);
+
 /** Counts that need a person; shown on the dashboard and on the orders page. */
 const MARK_STATE = { queued: "作成待ち", ready: "作成済み", failed: "作成に失敗（自動で再試行）", purged: "削除済み（返金・取消・退会）" } as const;
 
 export function BillingAttentionCards() {
   const { data } = useAdmin<AdminBillingAttention>("billing/attention");
   if (!data) return null;
-  const card = (n: number, label: string, href: string, alert = n > 0) => (
-    <a className={`stat${alert ? " alert" : ""}`} href={href}><b>{n}</b><span>{label}</span></a>
+  // Each card says what the number means and what to do, in plain words (no store jargon needed).
+  const card = (n: number, label: string, help: string, href: string, alert = n > 0) => (
+    <a className={`stat${alert ? " alert" : ""}`} href={href}>
+      <b>{n}</b>
+      <span>{label}</span>
+      <small>{help}</small>
+    </a>
   );
   return (
     <div className="cards">
-      {card(data.needsReview, "要確認の注文", "/admin/orders?review=1")}
-      {card(data.deadEvents, "停止した決済通知", "/admin/orders?tab=events&status=dead")}
-      {card(data.supportEvents, "サポート対応が必要な通知", "/admin/orders?tab=events&status=support")}
-      {card(data.retryEvents, "再試行待ちの通知", "/admin/orders?tab=events&status=retry", false)}
-      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "/admin/orders?state=pending&provider=stripe", false)}
+      {card(data.needsReview, "要確認の注文", "一部返金などで自動では判断できない注文。開いて扱いを決めます。", "/admin/orders?review=1")}
+      {card(data.deadEvents, "停止した決済通知", "決済会社からの知らせを何度か処理できず止まったもの。開いて再実行します。", "/admin/orders?tab=events&status=dead")}
+      {card(data.supportEvents, "サポート対応が必要な通知", "登録のない商品の購入や別アカウントへの移行など、自動では処理しない知らせ。内容を見て対応します。", "/admin/orders?tab=events&status=support")}
+      {card(data.retryEvents, "再試行待ちの通知", "一時的な失敗で、自動でやり直す予定のもの。通常は待つだけです。", "/admin/orders?tab=events&status=retry", false)}
+      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "決済画面を開いたまま支払っていない注文。多くは自然に期限切れになります。", "/admin/orders?state=pending&provider=stripe", false)}
     </div>
   );
 }
@@ -277,9 +296,9 @@ export function OrderView({ id }: { id: string }) {
             <dt>注文 ID</dt><dd className="mono">{o.id}</dd>
             <dt>取引 ID</dt><dd className="mono">{o.externalTxId ?? "—"}</dd>
             {o.provider === "stripe" ? <><dt>決済セッション</dt><dd className="mono">{o.providerSessionId ?? "—"}</dd></> : null}
-            {o.reviewNote ? <><dt>確認メモ</dt><dd>{o.reviewNote}</dd></> : null}
+            {o.reviewNote ? <><dt>確認メモ</dt><dd>{reviewNoteText(o.reviewNote)}</dd></> : null}
             {o.reviewedAt ? <><dt>確認</dt><dd>{fmtDate(o.reviewedAt)}・{o.reviewedByEmail ?? "—"}</dd></> : null}
-            {o.gift ? <><dt>プレゼント</dt><dd>{`贈った人：${o.gift.buyerEmail ?? "退会済み"}・状態：${o.gift.state}`}<div className="sub">{`返金は贈った人のカードへ。受け取り：${o.gift.claimedAt ?? "まだ"}・取り消し：${o.gift.canceledAt ?? "なし"}・期限：${o.gift.expiresAt ?? "—"}`}</div></dd></> : null}
+            {o.gift ? <><dt>プレゼント</dt><dd>{`贈った人：${o.gift.buyerEmail ?? "退会済み"}・状態：${GIFT_STATE_LABEL[o.gift.state as GiftState] ?? o.gift.state}`}<div className="sub">{`返金は贈った人のカードへ。受け取り：${o.gift.claimedAt ? fmtDate(o.gift.claimedAt) : "まだ"}・取り消し：${o.gift.canceledAt ? fmtDate(o.gift.canceledAt) : "なし"}・期限：${fmtDate(o.gift.expiresAt)}`}</div></dd></> : null}
             {o.photobookMark ? <><dt>写真集の購入コード</dt><dd><span className="mono">{o.photobookMark.code}</span><div className="sub">{MARK_STATE[o.photobookMark.state]}・透かし入りの写真 {o.photobookMark.copies} 枚</div></dd></> : null}
             {o.recheckedAt ? <><dt>再確認</dt><dd>{fmtDate(o.recheckedAt)}・{billingNoteText(o.recheckNote) || o.recheckNote}</dd></> : null}
           </dl>
@@ -341,17 +360,19 @@ function ReviewPanel({ o, canRevoke, onDone, toast }: { o: AdminOrderDetail; can
       <div className="form">
         <label htmlFor="review-note">判断の理由（5 文字以上）</label>
         <textarea id="review-note" className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：一部返金 ¥330 は付属特典分。作品の提供は継続" />
+        {!noteOk ? <p className="hint">理由を 5 文字以上入力すると、下のボタンを押せるようになります。</p> : null}
         <div className="btn-row">
           <button type="button" className="btn" disabled={!noteOk || act.busy !== null} onClick={() => send("keep")}>権利を残して確認済みにする</button>
-          {canRevoke ? (
-            <>
-              <label className="confirm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> 権利停止は取り消せないことを確認した</label>
-              <button type="button" className="btn danger" disabled={!noteOk || !confirm || act.busy !== null} onClick={() => send("revoke")}>この注文の権利を停止</button>
-            </>
-          ) : (
-            <span className="hint">権利の停止は経理・管理者が行います。</span>
-          )}
+          <span className="hint">購入者はこれまでどおり再生できます。</span>
         </div>
+        {canRevoke ? (
+          <div className="btn-row">
+            <label className="confirm"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> 権利停止は取り消せないことを確認した</label>
+            <button type="button" className="btn danger" disabled={!noteOk || !confirm || act.busy !== null} onClick={() => send("revoke")}>この注文の権利を停止</button>
+          </div>
+        ) : (
+          <p className="hint">権利の停止は経理・管理者が行います。</p>
+        )}
       </div>
     </section>
   );

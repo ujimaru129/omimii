@@ -17,6 +17,13 @@ export function ProductsView() {
   const status = params.get("status") ?? "";
   const [creating, setCreating] = useState(params.get("new") === "1");
   const { data, error } = useAdmin<{ items: AdminProductSummary[] }>(`products${status ? `?status=${status}` : ""}`);
+  const [q, setQ] = useState("");
+  // Narrow the loaded list by title, cast or URL ID (no extra request; spaces separate words, all must match).
+  const words = q.normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
+  const items = (data?.items ?? []).filter((p) => {
+    const hay = `${p.title} ${p.castName} ${p.slug}`.normalize("NFKC").toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
   return (
     <>
       <PageHead title="作品">
@@ -30,10 +37,14 @@ export function ProductsView() {
           </a>
         ))}
       </nav>
+      <div className="roy-tools">
+        <input type="search" className="input sm" placeholder="タイトル・キャスト名・URL 用 ID で探す" aria-label="作品を探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        {data && words.length ? <span className="sub" role="status">{items.length} 件</span> : null}
+      </div>
       {!data ? (
         <Loading error={error} />
-      ) : data.items.length === 0 ? (
-        <p className="empty">該当する作品はありません。</p>
+      ) : items.length === 0 ? (
+        <p className="empty">{words.length ? "条件に合う作品はありません。" : "該当する作品はありません。"}</p>
       ) : (
         <section className="panel">
           <table className="t">
@@ -41,7 +52,7 @@ export function ProductsView() {
               <tr><th>作品</th><th>種類</th><th>トラック</th><th>参考価格</th><th>状態</th><th>更新</th></tr>
             </thead>
             <tbody>
-              {data.items.map((p) => (
+              {items.map((p) => (
                 <tr key={p.id}>
                   <td><a className="title" href={`/admin/products/${p.id}`}>{p.title}</a><div className="sub">{p.castName}・/{p.slug}</div></td>
                   <td>{KIND_LABEL[p.kind]}</td>

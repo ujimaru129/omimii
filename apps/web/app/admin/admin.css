@@ -31,6 +31,10 @@ body:has(.adm) { padding-bottom: 0; }
 .stat { background: var(--surface); border-radius: 12px; padding: 18px 20px; display: grid; gap: 4px; }
 .stat b { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat span { color: var(--sub); font-size: 13px; font-weight: 700; }
+.stat small { color: var(--muted); font-size: 12px; line-height: 1.55; }
+a.stat { color: inherit; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .15s ease; }
+a.stat:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+a.stat:hover span { color: var(--text); }
 .stat.alert b { color: var(--error); }
 
 .cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
@@ -67,8 +71,8 @@ table.t a.title { font-weight: 700; }
 .form .hint { color: var(--muted); font-size: 12px; }
 .input.sm { min-height: 40px; font-size: 14px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.btn.danger { background: transparent; color: var(--error); box-shadow: inset 0 0 0 1px rgba(255,143,134,.5); }
-.btn.danger:hover { background: rgba(255,143,134,.1); }
+.adm .btn.danger { background: transparent; color: var(--error); box-shadow: inset 0 0 0 1px rgba(255,143,134,.7); }
+.adm .btn.danger:hover { background: rgba(255,143,134,.1); }
 .toggle { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; cursor: pointer; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 
@@ -229,3 +233,9 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 
 /* Shop (ADR-0031) */
 .adm address.ship-to { font-style: normal; font-size: 14px; line-height: 1.6; background: var(--surface); border-radius: 8px; padding: 10px 12px; }
+
+/* Links inside explanatory text must look like links (not only by colour). */
+.adm :is(p, .note, .hint, li, dd) a:not(.btn):not(.chip):not(.title) { text-decoration: underline; text-underline-offset: 3px; color: var(--text); }
+/* Disabled buttons: obviously inactive, not a faded version of the active colour. */
+.adm .btn:disabled, .adm .btn[aria-disabled="true"] { opacity: 1; background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.adm .btn.danger:disabled { background: transparent; color: var(--muted); }

@@ -55,7 +55,7 @@ export function ShopItemsView() {
       {!data ? (
         <Loading error={error} />
       ) : data.items.length === 0 ? (
-        <p className="empty">まだ商品がありません。</p>
+        <p className="empty">まだ商品がありません。右上の「商品を追加」から、グッズ（アクリルスタンドなど）か、くじを作れます。作った商品は下書きで保存され、公開するまでお客さんには見えません。</p>
       ) : (
         <section className="panel">
           <table className="t">
