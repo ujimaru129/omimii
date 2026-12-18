@@ -92,7 +92,7 @@ footer.site a { color: var(--sub); }
 .btn.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .btn.ghost:hover { box-shadow: inset 0 0 0 1px var(--text); background: transparent; }
 .btn.light { background: var(--text); color: var(--on-accent); }
-.btn.small { min-height: 36px; padding: 0 18px; font-size: 13px; }
+.btn.small { min-height: 44px; padding: 0 18px; font-size: 13px; }
 .btn.block { width: 100%; }
 .btn[aria-disabled="true"], .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .round {
@@ -212,6 +212,10 @@ mark.tbd { background: var(--warn-bg); color: #ffd9d5; border-radius: 4px; paddi
 .chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--text); color: var(--on-accent); }
 .chip.on { background: var(--text); color: var(--on-accent); }
 label.chip { cursor: pointer; }
+/* Tap targets at least 44px tall (WCAG 2.5.5 / Apple HIG). */
+button.chip, a.chip, label.chip { min-height: 44px; display: inline-flex; align-items: center; }
+/* Headings that receive focus after an action (so it is announced) need no focus ring. */
+h1[tabindex="-1"]:focus { outline: none; }
 label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Gifts (ADR-0032): the card the recipient opens. */
 .gift-card { display: grid; gap: 14px; padding: 24px; border-radius: 16px; background: linear-gradient(160deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--border); }

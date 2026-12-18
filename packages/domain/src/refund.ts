@@ -48,6 +48,8 @@ export interface RefundFacts {
   hasPhotobook: boolean;
   /** A gift that its recipient has received (ADR-0032): no refund on request after that. */
   giftReceived?: boolean;
+  /** A gift its buyer canceled before it was received (ADR-0032): refunded in full, whatever the window. */
+  giftCanceled?: boolean;
   /** The buyer's other refunded / revoked orders (Kindle refuses frequent returns). */
   pastRefunds: number;
 }
@@ -76,6 +78,8 @@ export interface RefundGuide {
   /** The accidental-purchase exception. Defects are refunded whatever this says. */
   accidental: "eligible" | "not_eligible";
   reasons: RefundReason[];
+  /** A canceled gift still paid: refund it in full in Stripe; the review flag stays until the refund arrives. */
+  giftRefundDue: boolean;
 }
 
 export function refundGuide(f: RefundFacts, now: Date): RefundGuide {
@@ -100,5 +104,6 @@ export function refundGuide(f: RefundFacts, now: Date): RefundGuide {
     pastRefunds: f.pastRefunds,
     accidental: reasons.length === 0 ? "eligible" : "not_eligible",
     reasons,
+    giftRefundDue: f.provider === "stripe" && f.giftCanceled === true && (f.state === "paid" || f.state === "partially_refunded"),
   };
 }

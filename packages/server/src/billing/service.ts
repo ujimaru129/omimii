@@ -387,7 +387,7 @@ export interface ReconcileSummary {
   /** Re-checks requested from the admin console that were carried out. */
   rechecked: number;
   errors: number;
-  attention: { deadEvents: number; retryEvents: number; supportEvents: number; needsReview: number };
+  attention: { deadEvents: number; retryEvents: number; supportEvents: number; needsReview: number; giftRefundsDue: number };
 }
 
 const STALE_CHECKOUT_MINUTES = 10;
@@ -402,7 +402,7 @@ const ORPHAN_ORDER_HOURS = 24;
  * Never resurrects terminal orders: apply_verified_purchase and close_unpaid_order refuse to.
  */
 export async function reconcileBilling(deps: BillingDeps, env: BillingEnvironment, limit = 25): Promise<ReconcileSummary> {
-  const out: ReconcileSummary = { checked: 0, paid: 0, closed: 0, rechecked: 0, errors: 0, attention: { deadEvents: 0, retryEvents: 0, supportEvents: 0, needsReview: 0 } };
+  const out: ReconcileSummary = { checked: 0, paid: 0, closed: 0, rechecked: 0, errors: 0, attention: { deadEvents: 0, retryEvents: 0, supportEvents: 0, needsReview: 0, giftRefundsDue: 0 } };
   const log = (msg: string, f: Record<string, unknown>) => deps.log?.(msg, f);
 
   const stale = await deps.db.query<{ id: string; provider_session_id: string }>(
@@ -465,15 +465,17 @@ export async function reconcileBilling(deps: BillingDeps, env: BillingEnvironmen
     await deps.db.query("select public.audit(null, 'order.recheck', $1, $2)", [o.id, JSON.stringify({ note, state: state.rows[0]?.state })]);
   }
 
-  const att = await deps.db.query<{ dead: number; retry: number; support: number; review: number }>(
+  const att = await deps.db.query<{ dead: number; retry: number; support: number; review: number; gift_refunds: number }>(
     `select (select count(*)::int from public.billing_events where environment = $1 and status = 'dead') as dead,
             (select count(*)::int from public.billing_events where environment = $1 and status = 'retry') as retry,
             (select count(*)::int from public.billing_events where environment = $1 and ${SUPPORT_EVENT_SQL}) as support,
-            (select count(*)::int from public.orders where environment = $1 and needs_review) as review`,
+            (select count(*)::int from public.orders where environment = $1 and needs_review) as review,
+            (select count(*)::int from public.orders o join public.gifts g on g.order_id = o.id
+              where o.environment = $1 and g.canceled_at is not null and o.state in ('paid','partially_refunded')) as gift_refunds`,
     [env],
   );
   const a = att.rows[0];
-  if (a) out.attention = { deadEvents: a.dead, retryEvents: a.retry, supportEvents: a.support, needsReview: a.review };
+  if (a) out.attention = { deadEvents: a.dead, retryEvents: a.retry, supportEvents: a.support, needsReview: a.review, giftRefundsDue: a.gift_refunds };
   return out;
 }
 

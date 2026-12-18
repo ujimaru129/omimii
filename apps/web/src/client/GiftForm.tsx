@@ -1,6 +1,6 @@
 "use client";
-import { formatYen, GIFT_CARD_LABEL, GIFT_EXPIRY_DAYS, GIFT_MESSAGE_MAX, GIFT_SENDER_NAME_MAX, GiftCard } from "@mimii/domain";
-import { useMemo, useState } from "react";
+import { formatYen, GIFT_CARD_LABEL, GIFT_CHECKOUT_EXPIRES_MINUTES, GIFT_EXPIRY_DAYS, GIFT_MESSAGE_MAX, GIFT_SENDER_NAME_MAX, GiftCard } from "@mimii/domain";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -10,7 +10,7 @@ type Props = { product: { id: string; slug: string; title: string; kind: string;
 export function giftErrorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.reason === "gift_limit") return "一度に贈れるプレゼントの上限に達しました。受け取られるのを待つか、時間をおいてお試しください。";
-    if (e.reason === "too_many_open_orders") return "お支払いが終わっていないプレゼントがあります。少し待ってからお試しください。";
+    if (e.reason === "too_many_open_orders") return `お支払いが終わっていないプレゼントがあります。閉じた決済画面は${GIFT_CHECKOUT_EXPIRES_MINUTES}分ほどで取り消されます。その後にお試しください。`;
     if (e.reason === "gift_state") return "このプレゼントは今の状態では操作できません。画面を読み込み直してください。";
     if (e.reason === "already_owned") return "この作品はすでにお持ちです。プレゼントを取り消すと返金されます。";
     if (e.reason === "not_for_sale") return "この作品は現在販売していません。";
@@ -31,6 +31,13 @@ export function GiftForm({ product: p }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const idempotencyKey = useMemo(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random()}`), []);
+  // Coming back from the payment screen with the browser's back button can restore this page as it was
+  // (busy): make the button usable again.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) {
@@ -92,7 +99,7 @@ export function GiftForm({ product: p }: Props) {
         <dt>商品</dt><dd>{`${p.title}（1点・プレゼント用。${p.kind === "photobook" ? "デジタル写真集" : p.kind === "premium" ? "デジタル写真集とデジタル音声" : "デジタル音声"}）`}</dd>
         <dt>支払方法</dt><dd>クレジットカード（Stripe の決済画面で入力）</dd>
         <dt>支払時期</dt><dd>決済画面で支払いを完了した時点</dd>
-        <dt>お渡し方法</dt><dd>お支払いの後に受け取り用のリンクができます。LINE などで相手に送ってください。相手がリンクを開いてログインした時点で、相手のライブラリに追加されます。</dd>
+        <dt>お渡し方法</dt><dd>お支払いの後に受け取り用のリンクができます。LINE などで相手に送ってください。相手がリンクを開き、ログインして「受け取る」を押した時点で、相手のライブラリに追加されます（相手がすでに持っている場合は受け取れず、戻ってきます）。</dd>
         <dt>受け取り期限</dt><dd>{`お支払いから${GIFT_EXPIRY_DAYS}日。期限までに受け取られなかった場合や、相手がすでに持っていて戻ってきた場合は、ご自分のライブラリに入れるか、取り消して返金を受けられます。`}</dd>
         <dt>取り消し・返金</dt><dd>受け取られる前なら取り消して全額返金します。受け取られた後は、法令で認められる場合を除き返金できません。</dd>
         <dt>アカウント</dt><dd>{email ?? "ログイン中"}</dd>

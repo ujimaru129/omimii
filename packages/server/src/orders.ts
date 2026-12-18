@@ -169,8 +169,11 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string, now
             coalesce((select sum(coalesce(t.duration_ms, 0)) from public.order_items i join public.tracks t on t.id = i.track_id
                        where i.order_id = $1), 0)::text as audio,
             (select p.kind in ('premium','photobook') from public.products p join public.orders o on o.product_id = p.id where o.id = $1) as photobook,
-            (select count(*)::int from public.orders o2 where o2.user_id = $2 and o2.environment = $3 and o2.id <> $1
-                and o2.state in ('refunded','partially_refunded','revoked')) as past`,
+            (select count(*)::int from public.orders o2
+              where o2.environment = $3 and o2.id <> $1 and o2.state in ('refunded','partially_refunded','revoked')
+                and (o2.user_id = coalesce((select g.buyer_id from public.gifts g where g.order_id = $1), $2::uuid)
+                  or exists (select 1 from public.gifts g2 where g2.order_id = o2.id
+                              and g2.buyer_id = coalesce((select g.buyer_id from public.gifts g where g.order_id = $1), $2::uuid)))) as past`,
     [id, row.user_id, env],
   )).rows[0];
   const summary = mapSummary(row);
@@ -208,6 +211,7 @@ export async function loadOrder(db: Db, env: BillingEnvironment, id: string, now
         hasPhotobook: facts?.photobook ?? false,
         pastRefunds: facts?.past ?? 0,
         giftReceived: gift?.claimed_at != null,
+        giftCanceled: gift?.canceled_at != null,
       },
       now,
     ),

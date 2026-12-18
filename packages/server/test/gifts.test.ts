@@ -3,7 +3,7 @@ import { signGiftToken, verifyGiftToken } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import {
   checkout, claimGift, createGift, drainBillingInbox, getEmailSettings, getLibrary, getSentGift, giftAction, listSentGifts, loadOrder, openGift,
-  putEmailSettings, putNotificationSettings, registerPushDevice, returnGift, runEmailNotices, runNotifications, searchOrders, stripeWebhook,
+  putEmailSettings, putNotificationSettings, reconcileBilling, registerPushDevice, returnGift, runEmailNotices, runNotifications, searchOrders, stripeWebhook,
   type EmailMessage, type EmailSender, type EmailSendResult, type PushMessage, type PushSender,
 } from "../src/index";
 import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
@@ -214,6 +214,44 @@ describe("gifts: buy, send, receive", () => {
     expect((await db.query("select count(*)::int as n from purchase_grants where order_id = $1 and revoked_at is null", [orderId])).rows[0].n).toBe(0);
   });
 
+  it("a canceled gift's review cannot be closed until the refund arrives; canceling again re-flags it; support sees it", async () => {
+    const ctx = on();
+    const buyer = await newUser();
+    const { orderId } = await buyGift(ctx, buyer);
+    const { pi } = await pay(ctx, buyer, orderId);
+    await db.query("update orders set review_note = 'earlier note' where id = $1", [orderId]);
+    const cancel = async () => giftAction(ctx.deps, "cancel")(post(`/v1/gifts/sent/${orderId}/cancel`, {}, await auth(buyer)), orderId);
+    await (await cancel()).json();
+    expect((await db.query("select review_note from orders where id = $1", [orderId])).rows[0].review_note).toMatch(/^earlier note \/ gift canceled/);
+    const staff = await newUser();
+    await db.query("insert into staff_roles(user_id, role) values ($1,'finance')", [staff]);
+    for (const decision of ["keep", "revoke"]) {
+      await expect(db.query("select admin_resolve_order_review($1,$2,$3,'checked by support')", [staff, orderId, decision])).rejects.toThrow(/gift_refund_due/);
+    }
+    const d = await loadOrder(db, "sandbox", orderId);
+    expect(d?.refundGuide.giftRefundDue).toBe(true);
+    const att = async () => (await reconcileBilling(ctx.deps, "sandbox")).attention.giftRefundsDue;
+    expect(await att()).toBeGreaterThanOrEqual(1);
+    // Someone cleared the flag by hand: canceling again puts it back while the payment is not refunded.
+    await db.query("update orders set needs_review = false where id = $1", [orderId]);
+    expect((await (await cancel()).json()).state).toBe("canceling");
+    expect((await db.query("select needs_review from orders where id = $1", [orderId])).rows[0].needs_review).toBe(true);
+    // The refund ends it; then the review can be closed.
+    await refund(ctx, pi);
+    expect((await loadOrder(db, "sandbox", orderId))?.refundGuide.giftRefundDue).toBe(false);
+    expect((await db.query("select admin_resolve_order_review($1,$2,'keep','refunded in Stripe') as r", [staff, orderId])).rows[0].r).toBe("kept");
+  });
+
+  it("support can ask for a provider re-check of a gift order nobody has received yet", async () => {
+    const ctx = on();
+    const buyer = await newUser();
+    const { orderId } = await buyGift(ctx, buyer);
+    const staff = await newUser();
+    await db.query("insert into staff_roles(user_id, role) values ($1,'support')", [staff]);
+    await db.query("select admin_request_order_recheck($1,$2)", [staff, orderId]);
+    expect((await db.query("select recheck_requested_at from orders where id = $1", [orderId])).rows[0].recheck_requested_at).not.toBeNull();
+  });
+
   it("a refund after it was received takes it from the recipient; replayed payment events never bring it back", async () => {
     const ctx = on();
     const buyer = await newUser();
@@ -300,6 +338,10 @@ describe("gifts: buy, send, receive", () => {
     const a = await buyGift(ctx, u, SEED.story(4), { idempotencyKey: key });
     const b = await buyGift(ctx, u, SEED.story(4), { idempotencyKey: key });
     expect(a.orderId).toBe(b.orderId);
+    // Once that order is finished (here: failed), the key is never handed a new checkout.
+    await db.query("update orders set state = 'failed' where id = $1", [a.orderId]);
+    const c = await buyGift(ctx, u, SEED.story(4), { idempotencyKey: key });
+    expect(c.status).toBe(409);
   });
 
   it("the buyer's account deletion removes their name and message; the gift stays receivable", async () => {
@@ -715,5 +757,69 @@ describe("gifts: order e-mails to the buyer (ADR-0033)", () => {
     await mailRun(mail, later(11));
     expect(mine(mail, lost.buyer)).toEqual([]);
     expect(await emails(lost.orderId)).toMatchObject([{ state: "unknown", reason: "worker_lost" }]);
+  });
+
+  it("a retried e-mail keeps its key and is not merged with a new one", async () => {
+    const ctx = ectx();
+    const buyer = await newUser();
+    const first = await buyGift(ctx, buyer);
+    await pay(ctx, buyer, first.orderId);
+    const second = await buyGift(ctx, buyer, SEED.story(5));
+    await pay(ctx, buyer, second.orderId);
+    await claim(ctx, await newUser(), (await linkOf(ctx, buyer, first.orderId)).token);
+    const down = new Mail(() => ({ status: "unsent", error: "TimeoutError" }));
+    await mailRun(down, later(11));
+    const [lostKey] = mine(down, buyer).map((m) => m.idempotencyKey);
+    await claim(ctx, await newUser(), (await linkOf(ctx, buyer, second.orderId)).token);
+    const mail = new Mail();
+    await mailRun(mail, later(25));
+    const got = mine(mail, buyer);
+    expect(got).toHaveLength(2);
+    const retried = got.find((m) => m.text.includes(`/gifts/${first.orderId}`))!;
+    expect(retried.idempotencyKey).toBe(lostKey);
+    expect(retried.text).not.toContain(`/gifts/${second.orderId}`);
+    expect(got.find((m) => m.text.includes(`/gifts/${second.orderId}`))!.idempotencyKey).not.toBe(lostKey);
+  });
+
+  it("a rate limit or a refused key stops the run without using attempts; so does the time budget", async () => {
+    const ctx = ectx();
+    const a = await webGift(ctx);
+    await claim(ctx, await newUser(), a.link);
+    const limited = new Mail(() => ({ status: "halt", error: "429", alert: false }));
+    const r1 = await mailRun(limited, later(11));
+    expect(r1).toMatchObject({ halted: "429", alert: false });
+    expect(await emails(a.orderId)).toMatchObject([{ state: "queued", attempts: 0 }]);
+    const refused = new Mail(() => ({ status: "halt", error: "401 validation_error", alert: true }));
+    const r2 = await mailRun(refused, later(20));
+    expect(r2.alert).toBe(true);
+    expect(refused.sent).toHaveLength(1);
+    expect(await emails(a.orderId)).toMatchObject([{ state: "queued", attempts: 0 }]);
+    const slow = new Mail();
+    const r3 = await runEmailNotices({ db, emailEnabled: true, giftsEnabled: true, shopEnabled: true, sender: slow, webBaseUrl: "https://web.test", brandName: "B" }, { now: later(30), budgetMs: -1 });
+    expect(r3.halted).toBe("time_budget");
+    expect(slow.sent).toEqual([]);
+    expect(await emails(a.orderId)).toMatchObject([{ state: "queued", attempts: 0 }]);
+    const ok = new Mail();
+    await mailRun(ok, later(31));
+    expect(mine(ok, a.buyer)).toHaveLength(1);
+  });
+
+  it("a push the push worker never picked up does not hold the e-mail back; an open account deletion stops e-mails", async () => {
+    const ctx = ectx();
+    const g = await webGift(ctx);
+    await claim(ctx, await newUser(), g.link);
+    // As if a push had been queued and the push cron is not running.
+    await db.query("insert into gift_notifications(order_id, user_id, kind, scheduled_at, updated_at) values ($1, $2, 'claimed', now(), now())", [g.orderId, g.buyer]);
+    const first = new Mail();
+    await mailRun(first, later(11));
+    expect(mine(first, g.buyer)).toEqual([]);
+    const second = new Mail();
+    await mailRun(second, later(22));
+    expect(mine(second, g.buyer)).toHaveLength(1);
+
+    const leaving = await webGift(ctx);
+    await db.query("insert into account_deletions(user_id, state) values ($1, 'failed')", [leaving.buyer]);
+    await claim(ctx, await newUser(), leaving.link);
+    expect(await emails(leaving.orderId)).toEqual([]);
   });
 });

@@ -12,6 +12,8 @@ export const GIFT_SENDER_NAME_MAX = 20;
 export const GIFT_MESSAGE_MAX = 200;
 /** A gift waits this long to be received (ADR-0032 §5: within six months of payment). */
 export const GIFT_EXPIRY_DAYS = 180;
+/** A gift checkout left open closes after this many minutes (Stripe allows 30 or more): an abandoned one stops counting against the open-checkout limit. */
+export const GIFT_CHECKOUT_EXPIRES_MINUTES = 45;
 
 export const GiftCard = z.enum(["thanks", "birthday", "congrats", "simple"]);
 export type GiftCard = z.infer<typeof GiftCard>;
@@ -118,7 +120,7 @@ export const GIFT_CLAIM_TEXT: Record<Exclude<GiftClaimOutcome, "claimed">, strin
   own_gift: "自分が贈ったプレゼントは受け取れません。送ったプレゼントの一覧から確認できます。",
   not_ready: "送り主のお支払いがまだ確認できていません。少し待ってから開き直してください。",
   expired: "受け取りの期限が過ぎています。",
-  unavailable: "このプレゼントは受け取れません（取り消されたか、返金されました）。",
+  unavailable: "このプレゼントは受け取れません（贈った方が取り消した、送り主に戻した、などの理由で受け取りが終わっています）。",
   link_replaced: "このリンクは使えなくなりました。送り主が新しいリンクを作り直しています。",
   not_found: "プレゼントが見つかりません。リンクが途中で切れていないか確認してください。",
 };

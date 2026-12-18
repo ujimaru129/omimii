@@ -204,6 +204,7 @@ export default function NotificationSettingsScreen() {
           />
         </Card>
       ) : null}
+      {!on && (shop || s0.gifts) ? <Sub>お知らせをオンにすると選べます。</Sub> : null}
 
       <Row
         label="お知らせするキャスト"

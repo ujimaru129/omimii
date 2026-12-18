@@ -9,11 +9,30 @@ function EmailNotices({ shop, gifts }: { shop: boolean; gifts: boolean }) {
   const [s, setS] = useState<EmailSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
   useEffect(() => {
-    api<EmailSettings>("GET", "/v1/account/email-settings").then(setS, () => setS(null));
-  }, []);
+    let live = true;
+    setLoadError(null);
+    api<EmailSettings>("GET", "/v1/account/email-settings").then(
+      (r) => live && setS(r),
+      (e) => live && setLoadError(errorText(e)),
+    );
+    return () => { live = false; };
+  }, [round]);
+  if (loadError) {
+    return (
+      <section className="mail-pref" aria-labelledby="mail-pref-h">
+        <h2 id="mail-pref-h">メールのお知らせ</h2>
+        <p className="error" role="alert">{`設定を読み込めませんでした。${loadError}`}</p>
+        <button className="btn ghost small" type="button" onClick={() => setRound((n) => n + 1)}>もう一度読み込む</button>
+      </section>
+    );
+  }
   if (!s) return null;
-  const when = shop && gifts ? "商品の発送や、贈ったプレゼントが受け取られたとき" : shop ? "ご注文の商品を発送したとき" : "贈ったプレゼントが受け取られたとき";
+  const when = shop && gifts
+    ? "商品の発送や、贈ったプレゼントが受け取られた・戻ってきたとき"
+    : shop ? "ご注文の商品を発送したとき" : "贈ったプレゼントが受け取られた・戻ってきたとき";
   return (
     <section className="mail-pref" aria-labelledby="mail-pref-h">
       <h2 id="mail-pref-h">メールのお知らせ</h2>
@@ -38,7 +57,9 @@ function EmailNotices({ shop, gifts }: { shop: boolean; gifts: boolean }) {
         />
         <span>ご注文のお知らせをメールで受け取る</span>
       </label>
-      <p className="sub">{when}にお知らせします。アプリの通知が届いたときはメールは送りません。広告のメールは送りません。</p>
+      {s.hasAddress
+        ? <p className="sub">{when}にお知らせします。アプリの通知が届いたときはメールは送りません。広告のメールは送りません。</p>
+        : <p className="sub">このアカウントにはメールアドレスがないため、メールのお知らせは選べません。</p>}
       {error ? <p className="error" role="alert">{error}</p> : null}
     </section>
   );

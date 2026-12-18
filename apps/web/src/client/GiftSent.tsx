@@ -1,8 +1,8 @@
 "use client";
 import {
-  formatYen, GIFT_CARD_LABEL, GIFT_STATE_LABEL, type GiftCard, type GiftProduct, giftShareText, isUuid, lineShareUrl, type SentGift,
+  formatYen, GIFT_CARD_LABEL, GIFT_CHECKOUT_EXPIRES_MINUTES, GIFT_STATE_LABEL, type GiftCard, type GiftProduct, giftShareText, isUuid, lineShareUrl, type SentGift,
 } from "@mimii/domain";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError } from "./api";
@@ -92,37 +92,73 @@ export function GiftSentView({ orderId, brandName }: { orderId: string; brandNam
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!ready || !signedIn) return;
     if (!isUuid(orderId)) return setError("プレゼントが見つかりません。");
     let live = true;
     setSlow(false);
+    setChecking(true);
     (async () => {
+      // The last failure is kept: if no answer ever came, it is shown with a retry instead of a spinner.
+      let lastError: string | null = null;
       for (let i = 0; i <= DELAYS.length && live; i++) {
         try {
           const r = await api<SentGift>("GET", `/v1/gifts/sent/${orderId}`);
           if (!live) return;
           setG(r);
-          if (r.state !== "unpaid") return;
+          setError(null);
+          lastError = null;
+          if (r.state !== "unpaid") return setChecking(false);
         } catch (e) {
-          if (e instanceof ApiError && e.status === 404) return live && setError("このプレゼントは見つかりませんでした。贈ったアカウントでログインしているか確認してください。");
+          if (!live) return;
+          if (e instanceof ApiError && e.status === 404) {
+            setChecking(false);
+            return setError("このプレゼントは見つかりませんでした。贈ったアカウントでログインしているか確認してください。");
+          }
+          if (e instanceof ApiError && e.status === 401) {
+            setChecking(false);
+            return setError("ログインの有効期限が切れました。もう一度ログインしてください。");
+          }
+          lastError = giftErrorText(e);
         }
         const d = DELAYS[i];
         if (d === undefined) break;
         await new Promise((r) => setTimeout(r, d));
       }
-      if (live) setSlow(true);
+      if (!live) return;
+      setChecking(false);
+      if (lastError) setError(lastError);
+      setSlow(true);
     })();
     return () => { live = false; };
   }, [ready, signedIn, orderId, round]);
+
+  // A new state gets a new heading: move focus there so it is announced.
+  const state = g?.state;
+  const shownState = useRef<string | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    if (shownState.current && shownState.current !== state) heading.current?.focus();
+    shownState.current = state;
+  }, [state]);
 
   async function act(action: "reissue" | "cancel" | "keep", confirmText: string) {
     if (!window.confirm(confirmText)) return;
     setBusy(true);
     setError(null);
+    setCopied(false);
+    setNotice(null);
     try {
-      setG(await api<SentGift>("POST", `/v1/gifts/sent/${orderId}/${action}`, {}));
+      const next = await api<SentGift>("POST", `/v1/gifts/sent/${orderId}/${action}`, {});
+      setG(next);
+      if (action === "reissue") {
+        setNotice("新しいリンクを作りました。これまでのリンクは使えません。");
+        heading.current?.focus();
+      }
     } catch (e) {
       setError(giftErrorText(e));
     }
@@ -131,22 +167,41 @@ export function GiftSentView({ orderId, brandName }: { orderId: string; brandNam
 
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) return <div className="panel"><p>贈ったアカウントでログインしてください。</p><a className="btn" href={`/login?next=${encodeURIComponent(`/gifts/${orderId}`)}`}>ログイン</a></div>;
-  if (!g) return error ? <p className="note warn">{error}</p> : <div className="center" aria-live="polite"><div className="spinner" /><h1 className="gift-h">お支払いを確認しています</h1></div>;
+  if (!g) {
+    if (error) {
+      return (
+        <div className="panel">
+          <h1 className="gift-h">プレゼントを表示できませんでした</h1>
+          <p className="note warn" role="alert">{error}</p>
+          {checking ? null : <button className="btn ghost" type="button" onClick={() => { setError(null); setRound((r) => r + 1); }}>もう一度読み込む</button>}
+        </div>
+      );
+    }
+    return <div className="center" aria-live="polite"><div className="spinner" /><h1 className="gift-h">読み込んでいます</h1></div>;
+  }
+
+  // A closed payment screen is canceled by Stripe after GIFT_CHECKOUT_EXPIRES_MINUTES; after ~10 minutes
+  // an unpaid gift is more likely abandoned than slow, so the text says nothing is charged.
+  const oldUnpaid = g.state === "unpaid" && Date.now() - new Date(g.createdAt).getTime() > 10 * 60_000;
 
   const share = g.link ? giftShareText(brandName, g.senderName, g.link) : null;
   return (
     <div className="panel">
-      <h1 className="gift-h">{SENT_HEADING[g.state]}</h1>
+      <h1 className="gift-h" ref={heading} tabIndex={-1}>{SENT_HEADING[g.state]}</h1>
       <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} />
 
       {g.state === "unpaid" ? (
         <div aria-live="polite">
-          {slow ? (
-            <>
-              <p>お支払いの確認に時間がかかっています。お支払いが完了していれば、数分以内にリンクができます。二重に支払う必要はありません。</p>
-              <button className="btn" type="button" onClick={() => setRound((r) => r + 1)}>もう一度確認する</button>
-            </>
+          {oldUnpaid ? (
+            <p>{`お支払いがまだ確認できていません。お支払いの途中で画面を閉じた場合は、およそ${GIFT_CHECKOUT_EXPIRES_MINUTES}分で自動的に取り消され、料金はかかりません。お支払いが完了していれば、数分以内にリンクができます。`}</p>
+          ) : slow ? (
+            <p>お支払いの確認に時間がかかっています。お支払いが完了していれば、数分以内にリンクができます。二重に支払う必要はありません。</p>
           ) : <p className="sub">お支払いが確認できると、ここに受け取り用のリンクができます。</p>}
+          {slow || oldUnpaid ? (
+            <button className="btn" type="button" disabled={checking} onClick={() => { setError(null); setRound((r) => r + 1); }}>
+              {checking ? "確認しています…" : "もう一度確認する"}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -162,7 +217,9 @@ export function GiftSentView({ orderId, brandName }: { orderId: string; brandNam
               {copied ? "コピーしました" : "リンクをコピー"}
             </button>
           </div>
-          <p className="gift-link" aria-label="受け取り用のリンク">{g.link}</p>
+          {notice ? <p className="note" role="status">{notice}</p> : null}
+          <p className="sub" id="gift-link-label">受け取り用のリンク</p>
+          <p className="gift-link" aria-describedby="gift-link-label">{g.link}</p>
           <p className="sub">{`受け取り期限：${date(g.expiresAt)}`}</p>
         </>
       ) : null}

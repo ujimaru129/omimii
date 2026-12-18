@@ -3,6 +3,8 @@ import { json, runEmailNotices } from "@mimii/server";
 import { emailSender, readDeps } from "../../../../src/deps";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** The worker stops sending after about 40 s (budget) and leaves the rest for the next run. */
+export const maxDuration = 60;
 
 /**
  * Order e-mail worker (every 5 minutes, ADR-0033). Protected by CRON_SECRET. Needs only the database
@@ -30,6 +32,7 @@ export async function POST(req: Request) {
     log,
     ...(sender ? { sender } : {}),
   });
-  if (result.failed > 0) log("email run", { ...result });
-  return json(result);
+  if (result.failed > 0 || result.halted) log("email run", { ...result });
+  // The sending service refused our key or domain: fail the cron so it alerts (nothing was lost).
+  return json(result, result.alert ? 503 : 200);
 }

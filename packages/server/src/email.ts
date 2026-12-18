@@ -84,8 +84,13 @@ export type EmailSendResult =
   | { status: "ok"; id: string }
   /** The service refused this e-mail (bad address, unverified sender...): retrying will not help. */
   | { status: "rejected"; error: string }
-  /** Not accepted for now (rate limit, outage, timeout): retried later with the same key. */
-  | { status: "unsent"; error: string };
+  /** Not accepted for now (outage, timeout): retried later with the same key. */
+  | { status: "unsent"; error: string }
+  /**
+   * Stop this run and send nothing more (the rest waits, no attempt is used): rate limited, or the
+   * sender itself is misconfigured (bad key, unverified domain), which needs the operator (`alert`).
+   */
+  | { status: "halt"; error: string; alert: boolean };
 
 export interface EmailSender {
   name: string;
@@ -129,7 +134,9 @@ export function createResendEmailSender(opts: {
       const out = (await res.json().catch(() => null)) as { id?: unknown; name?: unknown } | null;
       if (res.ok && out && typeof out.id === "string" && out.id.length <= 200) return { status: "ok", id: out.id };
       const error = `${res.status}${typeof out?.name === "string" ? ` ${out.name.slice(0, 60)}` : ""}`;
-      if (res.ok || res.status === 429 || res.status >= 500 || res.status === 409) return { status: "unsent", error };
+      if (res.status === 429) return { status: "halt", error, alert: false };
+      if (res.status === 401 || res.status === 403) return { status: "halt", error, alert: true };
+      if (res.ok || res.status >= 500 || res.status === 409) return { status: "unsent", error };
       return { status: "rejected", error };
     },
   };
@@ -167,6 +174,10 @@ export interface EmailRunResult {
   sent: number;
   retried: number;
   failed: number;
+  /** Why the run stopped early (rate limit, sender misconfigured, time budget); null when it finished. */
+  halted: string | null;
+  /** The operator must act (the sender refused our key or domain): the cron route answers 503. */
+  alert: boolean;
 }
 
 interface EmailClaimRow {
@@ -176,14 +187,17 @@ interface EmailClaimRow {
   kind: EmailNoticeKind;
   ref_id: string;
   title: string;
+  batch_key: string | null;
 }
 
 const GIFT_KINDS = ["gift_claimed", "gift_returned"];
 
 /** The scheduled worker (every 5 minutes). `now` is injectable for tests. */
-export async function runEmailNotices(deps: EmailRunDeps, opts: { now?: Date; limit?: number } = {}): Promise<EmailRunResult> {
+export async function runEmailNotices(deps: EmailRunDeps, opts: { now?: Date; limit?: number; budgetMs?: number } = {}): Promise<EmailRunResult> {
   const now = opts.now ?? new Date();
-  const result: EmailRunResult = { enabled: !!deps.emailEnabled, emails: 0, sent: 0, retried: 0, failed: 0 };
+  const started = Date.now();
+  const budgetMs = opts.budgetMs ?? 40_000;
+  const result: EmailRunResult = { enabled: !!deps.emailEnabled, emails: 0, sent: 0, retried: 0, failed: 0, halted: null, alert: false };
   const { db } = deps;
   if (!deps.emailEnabled) {
     // Nothing is saved up: turning e-mails on later never sends old news.
@@ -203,25 +217,54 @@ export async function runEmailNotices(deps: EmailRunDeps, opts: { now?: Date; li
   }
 
   const rows = (await db.query<EmailClaimRow>("select * from public.email_notices_claim($1, $2, $3)", [now, opts.limit ?? EMAIL_NOTICE_BATCH, EMAIL_NOTICE_WINDOW_HOURS])).rows;
-  const byUser = new Map<string, EmailClaimRow[]>();
-  for (const row of rows) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row]);
+  // One e-mail per batch: rows retried from an earlier attempt keep their batch (same content, same key);
+  // a user's new rows form one new batch.
+  const batches = new Map<string, EmailClaimRow[]>();
+  for (const row of rows) {
+    const k = row.batch_key ?? `new:${row.user_id}`;
+    batches.set(k, [...(batches.get(k) ?? []), row]);
+  }
+  const pending = [...batches.entries()];
+  /** Puts claimed rows back without using an attempt (nothing was handed over). */
+  const release = async (ids: string[], at: Date) =>
+    db.query("update public.email_notifications set state = 'queued', attempts = greatest(attempts - 1, 0), scheduled_at = $2, updated_at = $3 where id = any($1) and state = 'sending'", [ids, at, now]);
 
-  for (const [, group] of byUser) {
+  for (let next = pending[0]; next; next = pending[0]) {
+    const [key, group] = next;
     const ids = group.map((r) => r.notice_id);
+    if (Date.now() - started > budgetMs) {
+      result.halted = "time_budget";
+      break;
+    }
+    const hash = (x: string) => createHash("sha256").update(x).digest("hex").slice(0, 48);
+    let batchKey = key;
+    if (key.startsWith("new:")) {
+      batchKey = `b-${hash([...ids].sort().join(","))}`;
+      await db.query("update public.email_notifications set batch_key = $2 where id = any($1) and state = 'sending'", [ids, batchKey]);
+    }
+    // Same batch and same rows → same key. If a row dropped out (refunded meanwhile) the content differs,
+    // so the key does too (the service refuses a reused key with another body).
+    const idempotencyKey = `notice-${hash(`${batchKey}:${[...ids].sort().join(",")}`)}`;
     const to = group[0]?.email ?? "";
     const items: EmailNoticeItem[] = group.map((r) => ({ kind: r.kind, refId: r.ref_id, title: r.title }));
     const content = emailNoticeContent(items, { brandName: deps.brandName, webBaseUrl: deps.webBaseUrl });
-    const idempotencyKey = `notice-${createHash("sha256").update([...ids].sort().join(",")).digest("hex").slice(0, 48)}`;
     let r: EmailSendResult;
     try {
       r = await deps.sender.send({ to, subject: content.subject, text: content.text, idempotencyKey });
     } catch (err) {
       r = { status: "unsent", error: err instanceof Error ? err.name : "error" };
     }
+    if (r.status === "halt") {
+      deps.log?.(r.alert ? "email sender refused our credentials" : "email sender rate limited", { error: r.error });
+      result.halted = r.error;
+      result.alert = r.alert;
+      break;
+    }
+    pending.shift();
     result.emails++;
     if (r.status === "ok") {
-      await db.query("update public.email_notifications set state = 'sent', sent_at = $2, updated_at = $2, provider_id = $3 where id = any($1)", [ids, now, r.id]);
-      result.sent += ids.length;
+      const u = await db.query("update public.email_notifications set state = 'sent', sent_at = $2, updated_at = $2, provider_id = $3 where id = any($1) and state = 'sending'", [ids, now, r.id]);
+      result.sent += u.rowCount ?? 0;
       continue;
     }
     deps.log?.("email not sent", { status: r.status, error: r.error, notices: ids.length });
@@ -231,7 +274,7 @@ export async function runEmailNotices(deps: EmailRunDeps, opts: { now?: Date; li
           set state = case when $3 and attempts < $4 then 'queued' else 'failed' end,
               reason = case when $3 and attempts < $4 then 'retry' else $5 end,
               scheduled_at = $2::timestamptz + make_interval(mins => 5 * attempts), updated_at = $2
-        where id = any($1) returning state`,
+        where id = any($1) and state = 'sending' returning state`,
       [ids, now, retry, EMAIL_NOTICE_MAX_ATTEMPTS, retry ? "unsent" : "rejected"],
     );
     for (const row of out.rows) {
@@ -239,6 +282,9 @@ export async function runEmailNotices(deps: EmailRunDeps, opts: { now?: Date; li
       else result.failed++;
     }
   }
+  // Stopped early: what was not tried goes back, unchanged (a rate limit waits 5 minutes).
+  const rest = pending.flatMap(([, g]) => g.map((r) => r.notice_id));
+  if (rest.length > 0) await release(rest, result.halted === "time_budget" ? now : new Date(now.getTime() + 5 * 60_000));
   await prune(db, now);
   return result;
 }

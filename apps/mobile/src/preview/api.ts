@@ -333,8 +333,9 @@ export const previewApi = {
 function notificationSettingsView(): NotificationSettings {
   return {
     ...previewState.notifications,
-    // Preview behaves as if gifts are on, so the gift switch can be looked at.
-    gifts: true,
+    // The gift switch only appears for an account that has sent a gift (on the Web); the preview
+    // account has not, as the store review account must not have either.
+    gifts: false,
     devices: previewState.pushTokens.size,
     notifyingCasts: [...previewState.follows.values()].filter(Boolean).length,
   };

@@ -12,7 +12,7 @@ import {
   isPhotobookKind,
   type SentGift,
   signGiftToken,
-  verifyGiftToken,
+  verifyGiftToken, GIFT_CHECKOUT_EXPIRES_MINUTES,
 } from "@mimii/domain";
 import { z } from "zod";
 import type { ApiDeps } from "./api";
@@ -83,6 +83,7 @@ export function createGift(deps: ApiDeps): Handler {
       cancelUrl: `${deps.webBaseUrl}/gift/new/${slug}`,
       idempotencyKey: body.idempotencyKey,
       cardOnly: true,
+      expiresAt: new Date(Date.now() + GIFT_CHECKOUT_EXPIRES_MINUTES * 60_000),
     });
     await deps.db.query(
       "update public.orders set provider_session_id = coalesce(provider_session_id, $2), state = case when state = 'created' then 'pending' else state end, updated_at = now() where id = $1",

@@ -13,8 +13,8 @@ export type EmailNoticeKind = (typeof EMAIL_NOTICE_KINDS)[number];
 /** An e-mail that could not go out within this many hours of the event is dropped (old news). */
 export const EMAIL_NOTICE_WINDOW_HOURS = 72;
 export const EMAIL_NOTICE_MAX_ATTEMPTS = 3;
-/** Rows sent per run; the rest wait for the next run. */
-export const EMAIL_NOTICE_BATCH = 200;
+/** Users served per run (one e-mail each); the rest wait for the next run. */
+export const EMAIL_NOTICE_BATCH = 50;
 
 export const EmailSettings = z.object({
   /** Order e-mails on (the default) or off. */

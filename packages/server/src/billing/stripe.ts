@@ -53,6 +53,8 @@ export interface StripeGateway {
     idempotencyKey: string;
     /** Gifts (ADR-0032 §7): cards only, no deferred or voucher payment methods. */
     cardOnly?: boolean;
+    /** Gifts: close an abandoned checkout early (Stripe: 30 minutes to 24 hours; default 24 hours). */
+    expiresAt?: Date;
   }): Promise<{ id: string; url: string }>;
   createShopCheckoutSession(input: ShopCheckoutInput): Promise<{ id: string; url: string }>;
   createShopCartCheckoutSession(input: ShopCartCheckoutInput): Promise<{ id: string; url: string }>;
@@ -113,6 +115,7 @@ export function createStripeGateway(opts: { secretKey: string; webhookSecret: st
           metadata: { order_id: input.orderId },
           payment_intent_data: { metadata: { order_id: input.orderId } },
           ...(input.cardOnly ? { payment_method_types: ["card" as const] } : {}),
+          ...(input.expiresAt ? { expires_at: Math.floor(input.expiresAt.getTime() / 1000) } : {}),
           success_url: input.successUrl,
           cancel_url: input.cancelUrl,
           locale: "ja",

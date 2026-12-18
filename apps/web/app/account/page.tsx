@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { AccountView } from "../../src/client/AccountView";
 
 export const metadata: Metadata = { title: "アカウント", robots: { index: false } };
+// Feature flags are read at request time, not frozen into the build.
+export const dynamic = "force-dynamic";
 
 export default function AccountPage() {
   const flags = featureFlagsFromEnv(process.env);

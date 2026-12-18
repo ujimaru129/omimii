@@ -369,9 +369,13 @@ function RefundGuidePanel({ o }: { o: AdminOrderDetail }) {
       <div className="panel-head">
         <h2 id="refund-guide">返金の目安（利用規約）</h2>
         {g.handledBy === "store" ? <Status s="draft" label="ストアが判断" />
+          : g.giftRefundDue ? <Status s="review" label="全額を返金する" />
           : g.accidental === "eligible" ? <Status s="ok" label="誤購入の返金の条件を満たす" />
           : <Status s="draft" label="誤購入の返金の条件を満たさない" />}
       </div>
+      {g.giftRefundDue ? (
+        <p className="note">贈った方が、相手が受け取る前にプレゼントを取り消しました。誤購入の条件に関係なく、Stripe のダッシュボードで全額を返金してください。返金の通知が届くまで、この注文は「確認済み」にできません。</p>
+      ) : null}
       {g.handledBy === "store" ? (
         <p className="note">{ORDER_PROVIDER_LABEL[o.provider]}の購入は、ストアが返金を判断します（運営からは返金も、返金を断ることもできません）。購入者にはストアでの手続きを案内してください。ストアが返金すると、その通知で再生できなくなります。</p>
       ) : (

@@ -26,12 +26,15 @@ describe("resend sender", () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ from: "Brand <no-reply@mail.test>", to: ["someone@test.invalid"], subject: "件名", text: "本文" });
   });
 
-  it("refusals fail for good; rate limits, outages and network errors are retried", async () => {
+  it("refusals fail for good; outages and network errors are retried; rate limits and a refused key stop the run", async () => {
     const at = async (status: number, body: unknown = { name: "validation_error", message: "someone@test.invalid is invalid" }) =>
       createResendEmailSender({ apiKey: "k", from: "f", fetchImpl: fakeFetch(status, body, []) }).send(MSG);
     expect(await at(422)).toEqual({ status: "rejected", error: "422 validation_error" });
-    expect(await at(403)).toMatchObject({ status: "rejected" });
-    expect(await at(429)).toMatchObject({ status: "unsent" });
+    expect(await at(400)).toMatchObject({ status: "rejected" });
+    // Our key or domain refused: stop and alert (nothing is failed); a rate limit: stop and wait.
+    expect(await at(401)).toMatchObject({ status: "halt", alert: true });
+    expect(await at(403)).toMatchObject({ status: "halt", alert: true });
+    expect(await at(429)).toMatchObject({ status: "halt", alert: false });
     expect(await at(500)).toMatchObject({ status: "unsent" });
     expect(await at(409)).toMatchObject({ status: "unsent" });
     // The service's message may quote the address: it is never kept.
