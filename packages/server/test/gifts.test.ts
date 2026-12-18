@@ -635,8 +635,13 @@ describe("gifts: order e-mails to the buyer (ADR-0033)", () => {
   it("the buyer can turn e-mails off (queued ones are dropped); a refund before sending drops it; deletion removes it", async () => {
     const ctx = ectx();
     const off = await webGift(ctx);
-    expect(await (await emailSettings(ctx, off.buyer)).json()).toEqual({ updates: true, hasAddress: true });
-    expect(await (await emailSettings(ctx, off.buyer, { updates: false })).json()).toEqual({ updates: false, hasAddress: true });
+    expect(await (await emailSettings(ctx, off.buyer)).json()).toEqual({ updates: true, hasAddress: true, applies: true });
+    expect(await (await emailSettings(ctx, off.buyer, { updates: false })).json()).toEqual({ updates: false, hasAddress: true, applies: true });
+    // The app shows its switch only to people some order e-mail can reach (shop on, or a gift sent).
+    const stranger = await newUser();
+    expect((await (await emailSettings(ctx, stranger)).json()).applies).toBe(false);
+    expect((await (await emailSettings(ectx({ giftsEnabled: false }), off.buyer)).json()).applies).toBe(false);
+    expect((await (await emailSettings(ectx({ shopGoodsEnabled: true }), stranger)).json()).applies).toBe(true);
     await claim(ctx, await newUser(), off.link);
     expect(await emails(off.orderId)).toEqual([]);
     expect((await emailSettings(ctx, off.buyer, { updates: "no" })).status).toBe(400);

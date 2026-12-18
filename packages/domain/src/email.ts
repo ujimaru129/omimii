@@ -21,6 +21,11 @@ export const EmailSettings = z.object({
   updates: z.boolean(),
   /** The account has an address to send to. */
   hasAddress: z.boolean(),
+  /**
+   * Some order e-mail can reach this user: the shop is on, or gifts are on and they have sent one. The app
+   * shows its switch only then (it never mentions gifts, which are bought on the Web). Absent from older servers.
+   */
+  applies: z.boolean().default(false),
 });
 export type EmailSettings = z.infer<typeof EmailSettings>;
 

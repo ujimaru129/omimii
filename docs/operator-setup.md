@@ -18,7 +18,7 @@
 - [ ] 退会時の法定保存年限（会計帳簿）を確認 → ADR-0008 を確定
 
 ## 1.5 認証（Phase1 スプリント1）
-- [ ] Supabase Auth：メールの OTP（コード）ログインを有効化し、メールテンプレートに `{{ .Token }}` を表示する（マジックリンクではなくコード入力にするため）
+- [ ] Supabase Auth：メールの OTP（コード）ログインを有効化し、メールテンプレートに `{{ .Token }}` を表示する（マジックリンクではなくコード入力にするため）。文面は `BRAND_NAME=… WEB_BASE_URL=https://… pnpm auth:email-templates` で `dist/auth-email/` に書き出し、Authentication → Emails → Templates の「Confirm signup」（`confirmation.*`）と「Magic link」（`magic_link.*`）に件名と HTML を貼る。Email OTP expiration は 600 秒（10 分。変えるときは `AUTH_OTP_EXPIRY_MINUTES` も同じに）（ADR-0034、C58）
 - [ ] 送信元メール（独自 SMTP）を設定。Supabase 標準の送信は回数制限が厳しく本番には使えない
 - [ ] アプリには公開用（anon / publishable）キーだけを設定する。service role キーは入れない
 

@@ -13,6 +13,7 @@
     "test:unit": "pnpm --filter @mimii/domain --filter @mimii/media-worker test",
     "test:integration": "pnpm --filter @mimii/server test",
     "db:reset": "bash scripts/db-reset.sh",
+    "auth:email-templates": "tsx scripts/auth-email-templates.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {

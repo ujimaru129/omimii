@@ -10,6 +10,7 @@ import {
   FollowListResponse,
   LibraryResponse,
   MediaLicenseResponse,
+  EmailSettings,
   NotificationSettings,
   type NotificationSettingsUpdate,
   PhotobookDetail,
@@ -145,6 +146,9 @@ const realApi = {
   saveNotificationSettings: (body: NotificationSettingsUpdate) => call("PUT", "/v1/notifications/settings", body, NotificationSettings),
   registerPushDevice: (token: string, platform: "ios" | "android") => call<{ registered: true }>("PUT", "/v1/push/devices", { token, platform }),
   unregisterPushDevice: (token: string) => call<undefined>("DELETE", "/v1/push/devices", { token }),
+  /** Order e-mails (ADR-0033). 404 + reason feature_disabled while the server flag is off. */
+  emailSettings: () => call("GET", "/v1/account/email-settings", undefined, EmailSettings),
+  saveEmailSettings: (updates: boolean) => call("PUT", "/v1/account/email-settings", { updates }, EmailSettings),
 };
 
 /** Preview mode swaps in sample data (dev builds only, see preview/mode.ts). */

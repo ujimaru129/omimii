@@ -1,7 +1,9 @@
+import type { EmailSettings } from "@mimii/domain";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { api } from "../../src/api";
 import { signOut, useAuth } from "../../src/auth";
 import { restorePurchases, storeAvailable, supportId } from "../../src/billing";
 import { Banner, formatBytes, Row, SwitchRow, TabHeader } from "../../src/components";
@@ -20,6 +22,40 @@ import { Button, s, Sub } from "../../src/ui";
  */
 type RestoreMsg = { tone: "info" | "warn"; text: string };
 
+/**
+ * Order e-mails (ADR-0033). Shown only when the server has them on and some order e-mail can reach this
+ * user (`applies`). The wording never mentions gifts or the Web.
+ */
+function useEmailSettings(signedIn: boolean) {
+  const [settings, setSettings] = useState<EmailSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const reload = useCallback(async () => {
+    if (!signedIn) return setSettings(null);
+    try {
+      setSettings(await api.emailSettings());
+    } catch {
+      setSettings(null);
+    }
+  }, [signedIn]);
+  async function save(updates: boolean) {
+    if (!settings) return;
+    const before = settings;
+    setSettings({ ...settings, updates });
+    setSaving(true);
+    setError(null);
+    try {
+      setSettings(await api.saveEmailSettings(updates));
+    } catch (e) {
+      setSettings(before);
+      setError(`保存できませんでした。${errorMessage(e)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { settings, error, saving, reload, save };
+}
+
 export default function Me() {
   const { signedIn, email, ready, userId } = useAuth();
   const { prefs, setPref } = usePrefs();
@@ -27,11 +63,15 @@ export default function Me() {
   const notifications = useNotificationSettings();
   const shop = useShopAvailable();
   const reloadNotifications = notifications.reload;
+  const mail = useEmailSettings(signedIn);
+  const reloadMail = mail.reload;
   useFocusEffect(
     useCallback(() => {
       void reloadNotifications();
-    }, [reloadNotifications]),
+      void reloadMail();
+    }, [reloadNotifications, reloadMail]),
   );
+  const showMail = signedIn && mail.settings?.applies === true;
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState<RestoreMsg | null>(null);
@@ -98,14 +138,29 @@ export default function Me() {
         </Section>
       ) : null}
 
-      {signedIn && notifications.available ? (
+      {signedIn && (notifications.available || showMail) ? (
         <Section title="お知らせ">
-          <Row
-            label="お知らせ設定"
-            icon="notifications-outline"
-            detail={notifications.settings?.enabled ? `オン・おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}` : "オフ"}
-            onPress={() => router.push("/notifications")}
-          />
+          {notifications.available ? (
+            <Row
+              label="お知らせ設定"
+              icon="notifications-outline"
+              detail={notifications.settings?.enabled ? `オン・おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}` : "オフ"}
+              onPress={() => router.push("/notifications")}
+            />
+          ) : null}
+          {showMail && mail.settings ? (
+            <>
+              <SwitchRow
+                label="ご注文のお知らせをメールで受け取る"
+                detail={mail.settings.hasAddress ? "アプリのお知らせが届いたときは送りません" : "メールアドレスが登録されていません"}
+                value={mail.settings.updates}
+                disabled={mail.saving || !mail.settings.hasAddress}
+                onChange={(v) => void mail.save(v)}
+              />
+              <Sub>広告のメールは送りません。</Sub>
+              {mail.error ? <Banner tone="warn">{mail.error}</Banner> : null}
+            </>
+          ) : null}
         </Section>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { type CastDetail, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
+import { type CastDetail, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
   type PhotobookLicenseResponse,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
@@ -218,6 +218,17 @@ export const previewApi = {
       giftUpdates: body.data.giftUpdates ?? previewState.notifications.giftUpdates,
     };
     return notificationSettingsView();
+  },
+  async emailSettings(): Promise<EmailSettings> {
+    await wait();
+    requireSession();
+    return { updates: previewState.emailUpdates, hasAddress: true, applies: true };
+  },
+  async saveEmailSettings(updates: boolean): Promise<EmailSettings> {
+    await wait(200);
+    requireSession();
+    previewState.emailUpdates = updates;
+    return { updates, hasAddress: true, applies: true };
   },
   async registerPushDevice(token: string, platform: "ios" | "android") {
     await wait(150);

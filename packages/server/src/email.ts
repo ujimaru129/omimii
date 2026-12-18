@@ -22,20 +22,22 @@ import { rateLimit } from "./ratelimit";
  * Push goes first: the claim cancels an e-mail whose push went out and holds one whose push is still
  * waiting. Addresses are read when sending and are never logged or stored in the queue.
  */
-export type EmailSettingsDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "emailNoticesEnabled">;
+export type EmailSettingsDeps = Pick<ApiDeps, "db" | "log" | "verifyJwt" | "emailNoticesEnabled" | "giftsEnabled" | "shopGoodsEnabled" | "shopLotteryEnabled">;
 
 function enabled(deps: Pick<ApiDeps, "emailNoticesEnabled">) {
   if (!deps.emailNoticesEnabled) throw new AppError("not_found", "e-mail notices are not enabled", undefined, "feature_disabled");
 }
 
-async function loadEmailSettings(db: Db, userId: string): Promise<EmailSettings> {
-  const r = await db.query<{ updates: boolean; has_address: boolean }>(
+async function loadEmailSettings(deps: EmailSettingsDeps, userId: string): Promise<EmailSettings> {
+  const shop = deps.shopGoodsEnabled === true || deps.shopLotteryEnabled === true;
+  const r = await deps.db.query<{ updates: boolean; has_address: boolean; sent_gift: boolean }>(
     `select coalesce((select p.updates from public.email_prefs p where p.user_id = $1), true) as updates,
-            exists (select 1 from auth.users u where u.id = $1 and u.email is not null and u.email <> '') as has_address`,
-    [userId],
+            exists (select 1 from auth.users u where u.id = $1 and u.email is not null and u.email <> '') as has_address,
+            $2 and exists (select 1 from public.gifts g where g.buyer_id = $1) as sent_gift`,
+    [userId, deps.giftsEnabled === true],
   );
   const row = r.rows[0];
-  return { updates: row?.updates ?? true, hasAddress: row?.has_address ?? false };
+  return { updates: row?.updates ?? true, hasAddress: row?.has_address ?? false, applies: shop || row?.sent_gift === true };
 }
 
 /** GET /v1/account/email-settings */
@@ -43,7 +45,7 @@ export function getEmailSettings(deps: EmailSettingsDeps): Handler {
   return handle(async (req) => {
     enabled(deps);
     const user = await requireUser(req, deps.verifyJwt);
-    return json(await loadEmailSettings(deps.db, user.id));
+    return json(await loadEmailSettings(deps, user.id));
   }, deps.log);
 }
 
@@ -65,7 +67,7 @@ export function putEmailSettings(deps: EmailSettingsDeps): Handler {
         [user.id],
       );
     }
-    return json(await loadEmailSettings(deps.db, user.id));
+    return json(await loadEmailSettings(deps, user.id));
   }, deps.log);
 }
 

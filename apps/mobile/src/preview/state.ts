@@ -13,6 +13,7 @@ export const previewState = {
   /** Notification settings and registered push tokens (Phase2 P2-3). Preview behaves as if the flag is on. */
   notifications: { enabled: false, quietStart: "22:00", quietEnd: "08:00", timeZone: "Asia/Tokyo", showDetails: false, shopUpdates: true, giftUpdates: true },
   pushTokens: new Set<string>(),
+  emailUpdates: true,
 };
 
 export function emitPreview() {
