@@ -102,6 +102,7 @@ const CATALOG_SQL = `
           from public.photos ph1 where ph1.product_id = p.id and p.kind in ('premium','photobook')
       ) ph on true
      where p.status = 'published' and p.published_at is not null
+       and not p.card_only -- sold only on download cards (ADR-0040 §10)
        and (p.sale_starts_at is null or p.sale_starts_at <= now())
        and (p.sale_end_at is null or p.sale_end_at > now())
        and public.cast_sales_permitted(p.cast_id) -- contract ended: new sales stop (playback is separate)

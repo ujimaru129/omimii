@@ -54,7 +54,7 @@ export function ProductsView() {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td><a className="title" href={`/admin/products/${p.id}`}>{p.title}</a><div className="sub">{p.castName}・/{p.slug}</div></td>
+                  <td><a className="title" href={`/admin/products/${p.id}`}>{p.title}</a><div className="sub">{p.castName}・/{p.slug}{p.cardOnly ? "・カード限定" : ""}</div></td>
                   <td>{KIND_LABEL[p.kind]}</td>
                   <td className="num">{p.trackCount}</td>
                   <td className="num">{yen(p.priceJpy)}</td>

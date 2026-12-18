@@ -7,6 +7,7 @@ import {
   AdminCastCreate,
   type AdminCastDetail,
   AdminCastUpdate,
+  AdminCardOnly,
   AdminDelist,
   AdminImageComplete,
   AdminImageReview,
@@ -212,7 +213,7 @@ const READY_SQL = (kind: "delivery" | "preview", t = "t") =>
 
 async function productSummaries(db: Db, where: string, params: unknown[]): Promise<AdminProductSummary[]> {
   const r = await db.query(
-    `select p.id, p.slug, p.title, p.kind, p.status, p.version, p.price_jpy, p.updated_at, c.name as cast_name,
+    `select p.id, p.slug, p.title, p.kind, p.status, p.version, p.price_jpy, p.updated_at, p.card_only, c.name as cast_name,
             (select count(*) from public.product_tracks pt where pt.product_id = p.id)::int as track_count
        from public.products p join public.casts c on c.id = p.cast_id
       ${where}
@@ -221,7 +222,7 @@ async function productSummaries(db: Db, where: string, params: unknown[]): Promi
   );
   return r.rows.map((p) => ({
     id: p.id, slug: p.slug, title: p.title, kind: p.kind, status: p.status, version: p.version, priceJpy: p.price_jpy,
-    castName: p.cast_name, trackCount: p.track_count, updatedAt: iso(p.updated_at) as string,
+    castName: p.cast_name, trackCount: p.track_count, updatedAt: iso(p.updated_at) as string, cardOnly: p.card_only,
   }));
 }
 
@@ -240,7 +241,7 @@ async function loadProductDetail(deps: AdminDeps, id: string, viewer: string): P
     [id],
   );
   const skus = await deps.db.query(
-    "select id, provider, external_id, environment, active from public.skus where product_id = $1 order by provider, created_at",
+    "select id, provider, external_id, environment, active from public.skus where product_id = $1 and provider <> 'card' order by provider, created_at",
     [id],
   );
   // Approvals are bound to a version. Publishing bumps the version, so for a published product show
@@ -1179,6 +1180,17 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
           await db.query("select public.audit($1,'product.publish',$2,$3,'denied')", [user.id, id, JSON.stringify({ error: (e as Error).message })]);
           throw e;
         }
+      },
+    },
+    {
+      // Sold only on download cards, or also in the store (ADR-0040 §10). Owners keep access either way.
+      method: "POST", pattern: ["products", ":id", "card-only"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "product.card_only");
+        const b = await readJson(req, AdminCardOnly);
+        const r = await db.query<{ v: number }>("select public.admin_set_card_only($1,$2,$3,$4,$5) as v", [
+          user.id, uuid.parse(p.id), deps.environment, b.cardOnly, b.expectedVersion,
+        ]);
+        return json({ version: r.rows[0]?.v });
       },
     },
     {

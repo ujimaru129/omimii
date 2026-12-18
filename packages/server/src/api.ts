@@ -76,12 +76,13 @@ export type CatalogReadDeps = Pick<ApiDeps, "db" | "environment" | "previewBaseU
 /**
  * Product detail for P01/W01. Accepts the UUID (apps) or the slug (SEO URLs on the web).
  * Returns null when the product is not published. `userId` adds ownership (duplicate warning).
+ * A card-only product (ADR-0040 §10) is shown only to someone who owns it; to anyone else it does not exist.
  */
 export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userId: string | null): Promise<ProductDetail | null> {
   const byId = uuid.safeParse(idOrSlug).success;
   if (!byId && !PRODUCT_SLUG.test(idOrSlug)) return null;
   const p = await deps.db.query(
-    `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, public.product_on_sale(p.id) as on_sale,
+    `select p.id, p.slug, p.title, p.description, p.kind, p.price_jpy, p.status, public.product_on_sale(p.id) as on_sale, p.card_only,
             c.slug as cast_slug, c.name as cast_name
        from public.products p join public.casts c on c.id = p.cast_id
       where ${byId ? "p.id = $1" : "p.slug = $1"} and p.status = 'published' and c.published`,
@@ -112,6 +113,8 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   // page (buyers can see what they own) but nothing can be bought.
   const onSale = row.on_sale === true;
   const photobook = isPhotobookKind(row.kind) ? await loadPhotobookInfo(deps, productId, userId) : null;
+  const cardOnly = row.card_only === true;
+  if (cardOnly && owned.length === 0 && !photobook?.owned) return null;
   // Purchase bonuses (ADR-0022): titles only; who may open them is has_bonus_access (a paid order).
   const bonuses = deps.bonusEnabled ? await loadBonusTeasers(deps.db, productId) : [];
   const bonusAccess = deps.bonusEnabled === true && userId !== null && bonuses.length > 0
@@ -133,8 +136,9 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     cast: { slug: row.cast_slug, name: row.cast_name },
     tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags, chapters: t.chapters ?? null })),
     durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),
-    skuIds: { apple: sku("apple"), google: sku("google") },
-    webPrice: sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
+    // A card-only product is never sold in the store, even if it still has store SKUs from before.
+    skuIds: cardOnly ? { apple: null, google: null } : { apple: sku("apple"), google: sku("google") },
+    webPrice: !cardOnly && sku("stripe") ? { amount: row.price_jpy, currency: "JPY", taxIncluded: true } : null,
     ownedTrackIds: owned,
     // Photobook kinds: owning every voice track as singles does not own the photos.
     purchasable: onSale && (photobook ? !photobook.owned : owned.length < tracks.rows.length),
@@ -145,6 +149,16 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     bonusAccess,
     fileDownload,
   };
+}
+
+/**
+ * Whether a slug names a published card-only product (ADR-0040 §10). The Web page then asks the API with
+ * the visitor's sign-in, so only an owner sees it; the server-rendered page shows nothing of it.
+ */
+export async function isCardOnlySlug(deps: Pick<CatalogReadDeps, "db">, slug: string): Promise<boolean> {
+  if (!PRODUCT_SLUG.test(slug)) return false;
+  const r = await deps.db.query("select 1 from public.products where slug = $1 and status = 'published' and card_only", [slug]);
+  return r.rows.length > 0;
 }
 
 /** Public part of a premium product: photo count, reviewed public samples, and ownership. */

@@ -42,6 +42,8 @@ export const AdminProductUpdate = z.object({
 export const AdminProductTracks = z.object({ expectedVersion: Version, trackIds: z.array(z.uuid()).min(1).max(20) }).strict();
 export const AdminVersioned = z.object({ expectedVersion: Version }).strict();
 export const AdminDelist = z.object({ reason: Text(500) }).strict();
+/** Sold only on download cards (ADR-0040 §10), or also in the store. Both ways, any time. */
+export const AdminCardOnly = z.object({ cardOnly: z.boolean(), expectedVersion: Version }).strict();
 /**
  * Corrects the wording of a product on sale (or delisted) without stopping sales: typos and
  * notation only (ADR-0039). `from` is the text the editor saw; a different current text is a
@@ -224,6 +226,8 @@ export interface AdminProductSummary {
   castName: string;
   trackCount: number;
   updatedAt: string;
+  /** Sold only on download cards: not listed, not bought in the store (ADR-0040 §10). */
+  cardOnly: boolean;
 }
 
 export interface AdminProductDetail extends AdminProductSummary {

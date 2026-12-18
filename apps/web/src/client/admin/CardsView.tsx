@@ -6,7 +6,7 @@ import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdm
 
 /** Download cards (ADR-0040): a card is sold offline; the buyer redeems its code on the Web. */
 interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[] }
-interface CardProduct { id: string; title: string; kind: string; status: string; priceJpy: number; castName: string }
+interface CardProduct { id: string; title: string; kind: string; status: string; priceJpy: number; castName: string; cardOnly: boolean }
 
 const CARD_STATE: Record<string, string> = { active: "未使用", redeemed: "使用済み", voided: "無効", revoked: "取り消し" };
 const PRODUCT_STATUS: Record<string, string> = { draft: "下書き", review: "公開待ち", published: "販売中", delisted: "販売停止" };
@@ -107,7 +107,7 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
               <option value="">選んでください</option>
               {items.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.title}（{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}・{PRODUCT_STATUS[p.status] ?? p.status}）
+                  {p.title}（{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}・{PRODUCT_STATUS[p.status] ?? p.status}{p.cardOnly ? "・カード限定" : ""}）
                 </option>
               ))}
             </select>

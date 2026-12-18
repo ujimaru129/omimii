@@ -255,7 +255,7 @@ mark.tbd { background: var(--warn-bg); color: var(--warn-text); border-radius: 4
 .price { font-size: 32px; letter-spacing: 0.02em; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .chips li, .chip { font-size: 13px; padding: 6px 14px; border-radius: var(--pill); background: var(--surface-2); color: var(--text); }
-.chip[aria-pressed="true"], .chip[aria-current="page"] { background: var(--text); color: var(--on-accent); }
+.chip[aria-pressed="true"], .chip[aria-checked="true"], .chip[aria-current="page"] { background: var(--text); color: var(--on-accent); }
 .chip.on { background: var(--text); color: var(--on-accent); }
 label.chip { cursor: pointer; }
 button.chip { border: 0; cursor: pointer; }

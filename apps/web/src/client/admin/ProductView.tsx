@@ -20,6 +20,8 @@ const CONDITIONS: { label: string; codes: string[] }[] = [
   { label: "収録内容が確定している", codes: ["composition_not_frozen"] },
   { label: "公開する人とは別の担当者が承認している", codes: ["second_approval_missing"] },
 ];
+/** Store-only conditions: a card-only product does not need them (ADR-0040 §10). */
+const STORE_ONLY_CODES = new Set(["sku_inactive_apple", "sku_inactive_google", "sku_inactive_stripe", "composition_not_frozen"]);
 /** Conditions that are about audio: not shown for a photobook-only product (it has no tracks, ADR-0020). */
 const AUDIO_CODES = new Set(["no_tracks", "multi_cast_not_supported_in_phase1", "artwork_unapproved", "delivery_asset_not_ready", "preview_asset_not_ready"]);
 const PHOTOBOOK_ONLY_CONDITIONS = CONDITIONS.filter((c) => !c.codes.some((code) => AUDIO_CODES.has(code)))
@@ -59,7 +61,8 @@ export function ProductView({ id }: { id: string }) {
     <>
       <PageHead title={p.title} crumbs={[{ href: "/admin/products", label: "作品" }]}>
         <Status s={p.status} />
-        {p.status === "published" ? <a className="btn ghost small" href={`/products/${p.slug}`} target="_blank" rel="noreferrer">ストアで見る</a> : null}
+        {p.cardOnly ? <span className="st review">カード限定</span> : null}
+        {p.status === "published" && !p.cardOnly ? <a className="btn ghost small" href={`/products/${p.slug}`} target="_blank" rel="noreferrer">ストアで見る</a> : null}
       </PageHead>
       <p className="sub">
         {p.castName}・{KIND_LABEL[p.kind]}・{yen(p.priceJpy)}・版 {p.version}・/{p.slug}
@@ -77,9 +80,11 @@ export function ProductView({ id }: { id: string }) {
         </div>
 
         <div className="stack">
+          <Distribution p={p} onSaved={reload} />
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
             <p className="sub">すべてに ✓ が付くと公開できます。「QC 済み」は、音源を耳で聴いて問題なしと確認した状態です（トラックの画面で行います）。</p>
+            {p.cardOnly ? <p className="hint">カード限定の作品は、ストアの販売 ID（SKU）がなくても公開できます。公開した時点で収録内容が確定します。</p> : null}
             <ul className="checks">
               {(p.kind === "sleep"
                 ? [...CONDITIONS, ...SLEEP_CONDITIONS]
@@ -87,7 +92,7 @@ export function ProductView({ id }: { id: string }) {
                   ? [...CONDITIONS, ...PREMIUM_CONDITIONS]
                   : p.kind === "photobook"
                     ? [...PHOTOBOOK_ONLY_CONDITIONS, ...PREMIUM_CONDITIONS]
-                    : CONDITIONS).map((c) => {
+                    : CONDITIONS).filter((c) => !p.cardOnly || !c.codes.some((code) => STORE_ONLY_CODES.has(code))).map((c) => {
                 const failing = c.codes.filter((code) => blockers.has(code));
                 return (
                   <li key={c.label}>
@@ -227,7 +232,7 @@ function Composition({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Pro
         <a className="btn ghost small" href={`/admin/casts/${p.castId}#tracks`}>トラックを追加</a>
       </div>
       {locked ? (
-        <p className="note">{p.compositionFrozen ? "SKU を登録したため収録内容は確定しています（購入者に渡す内容を固定するため変更できません）。" : "下書きに戻すと変更できます。"}</p>
+        <p className="note">{p.compositionFrozen ? `${p.cardOnly ? "カード限定で公開したため" : "SKU を登録したため"}収録内容は確定しています（購入者に渡す内容を固定するため変更できません）。` : "下書きに戻すと変更できます。"}</p>
       ) : null}
       {locked ? (
         <ul className="comp">
@@ -383,6 +388,52 @@ function Delist({ id, onDone }: { id: string; onDone: () => Promise<void> }) {
         <button className="btn danger" disabled={busy != null || reason.trim().length < 3}>販売を停止する</button>
       </form>
       {toast.node}
+    </section>
+  );
+}
+
+/** Store + cards, or cards only (ADR-0040 §10). Owners keep access either way; switching is recorded. */
+function Distribution({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [confirming, setConfirming] = useState<boolean | null>(null);
+  const live = p.status === "published";
+  const set = (cardOnly: boolean) => run("dist", async () => {
+    await adm("POST", `products/${p.id}/card-only`, { cardOnly, expectedVersion: p.version });
+    setConfirming(null);
+    await onSaved();
+  }, cardOnly ? "カード限定にしました" : "通常の配信にしました");
+  const choose = (cardOnly: boolean) => {
+    if (cardOnly === p.cardOnly) return;
+    if (live) setConfirming(cardOnly);
+    else void set(cardOnly);
+  };
+  return (
+    <section className="panel" aria-labelledby="dist">
+      {toast.node}
+      <h2 id="dist">配信のしかた</h2>
+      <div className="chips" role="radiogroup" aria-label="配信のしかた">
+        <button type="button" className="chip" role="radio" aria-checked={!p.cardOnly} disabled={busy != null} onClick={() => choose(false)}>通常の配信（カードも発行できる）</button>
+        <button type="button" className="chip" role="radio" aria-checked={p.cardOnly} disabled={busy != null} onClick={() => choose(true)}>ダウンロードカード限定</button>
+      </div>
+      <p className="sub">
+        {p.cardOnly
+          ? "ストアの一覧・検索・キャストのページに出ず、アプリと Web では買えません（プレゼントもできません）。手に入れられるのはダウンロードカードだけで、作品ページは持っている人だけが見られます。"
+          : "ストアに並び、アプリと Web で買えます。同じ作品のダウンロードカードも発行できます。"}
+      </p>
+      {confirming != null ? (
+        <div className="note warn" role="alert">
+          <p style={{ margin: "0 0 8px" }}>
+            {confirming
+              ? "販売中の作品をカード限定にします。ストアから消え、アプリと Web では買えなくなります。持っている人はそのまま聴けます・見られます。"
+              : "ストアに並べて、アプリと Web で買えるようにします。App Store・Google Play・Stripe の販売 ID（SKU）が有効になっている必要があります。"}
+          </p>
+          <div className="btn-row">
+            <button type="button" className="btn small" disabled={busy != null} onClick={() => void set(confirming)}>{confirming ? "カード限定にする" : "通常の配信にする"}</button>
+            <button type="button" className="btn ghost small" onClick={() => setConfirming(null)}>やめる</button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

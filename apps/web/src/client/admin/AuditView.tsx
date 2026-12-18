@@ -39,7 +39,7 @@ const ACTION_LABEL: Record<string, string> = {
   "payout.read": "支払レポートを表示", "payout.import": "支払レポートを取り込み", "payout.delete": "支払レポートを削除",
   "payout.ack": "照合の差を確認済みにした", "payout.flag": "照合の差に印を付けた", "payee.read": "支払先・担当者を表示",
   // ダウンロードカード
-  "card.read": "ダウンロードカードを表示", "card.issue": "ダウンロードカードを発行", "card.export": "カードのコードを書き出し",
+  "product.card_only": "配信のしかた（カード限定）を変更", "card.read": "ダウンロードカードを表示", "card.issue": "ダウンロードカードを発行", "card.export": "カードのコードを書き出し",
   "card.batch_void": "カードのロットを無効にした", "card.void": "カードを無効にした", "card.revoke": "カードで受け取った作品の権利を取り消し",
   // ショップ（グッズ・くじ）
   "shop.items_read": "ショップ商品を表示", "shop.orders_read": "発送管理を表示", "shop.item_create": "ショップ商品を作成",

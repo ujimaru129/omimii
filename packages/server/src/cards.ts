@@ -212,11 +212,11 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
       method: "GET", pattern: ["cards", "products"], run: async (req) => {
         await staff(req, F, "card.read");
         const r = await db.query(
-          `select p.id, p.title, p.kind, p.status, p.price_jpy, c.name as cast_name
+          `select p.id, p.title, p.kind, p.status, p.price_jpy, p.card_only, c.name as cast_name
              from public.products p join public.casts c on c.id = p.cast_id
             order by p.status = 'published' desc, p.updated_at desc limit 500`,
         );
-        return json({ items: r.rows.map((x) => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, priceJpy: x.price_jpy, castName: x.cast_name })) });
+        return json({ items: r.rows.map((x) => ({ id: x.id, title: x.title, kind: x.kind, status: x.status, priceJpy: x.price_jpy, castName: x.cast_name, cardOnly: x.card_only })) });
       },
     },
     {
