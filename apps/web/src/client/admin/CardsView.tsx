@@ -1,5 +1,8 @@
 "use client";
-import { type AdminCard, type AdminCardBatch, CARD_BATCH_MAX, CARD_DEFAULT_EXPIRY_DAYS } from "@mimii/domain";
+import {
+  type AdminCard, type AdminCardBatch, type AdminCardSale, CARD_BATCH_MAX, CARD_DEFAULT_EXPIRY_DAYS, CARD_SALE_CHANNEL_LABEL,
+  type CardSaleChannel, type CardSaleKind,
+} from "@mimii/domain";
 import { useId, useState } from "react";
 import { apiDownload } from "../api";
 import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
@@ -56,7 +59,7 @@ export function CardsView() {
               <thead>
                 <tr>
                   <th scope="col">ロット</th><th scope="col">作品</th><th scope="col" className="num">枚数</th>
-                  <th scope="col" className="num">使用済み</th><th scope="col">有効期限</th>
+                  <th scope="col" className="num">売れた枚数</th><th scope="col" className="num">使用済み</th><th scope="col">有効期限</th>
                   <th scope="col"><span className="visually-hidden">操作</span></th>
                 </tr>
               </thead>
@@ -136,7 +139,7 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
             <div className="field">
               <label htmlFor={`${id}-y`}>1 枚の販売価格（税込・円）</label>
               <input id={`${id}-y`} className="input sm" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
-              <span className="hint">売上とロイヤリティの計算に使います。引き換えた時点で売上になります。</span>
+              <span className="hint">販売を記録するときの 1 枚の金額の初期値です。ロイヤリティは、ロットの「販売」で記録した売れた枚数で計算します（受け取りでは数えません）。</span>
             </div>
           </div>
           <div className="field" role="group" aria-labelledby={`${id}-e`}>
@@ -163,6 +166,7 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const [voiding, setVoiding] = useState(false);
+  const [selling, setSelling] = useState(false);
   const [reason, setReason] = useState("");
   const id = useId();
   const expired = b.expiresAt != null && new Date(b.expiresAt).getTime() <= Date.now();
@@ -185,6 +189,9 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
         </td>
         <td className="num">{b.quantity.toLocaleString("ja-JP")}</td>
         <td className="num">
+          {b.royaltyBasis === "sold" ? <>{b.sold.toLocaleString("ja-JP")}{b.sold ? <div className="sub">{yen(b.soldAmount)}</div> : null}</> : <span className="sub">受け取りで数える</span>}
+        </td>
+        <td className="num">
           {b.redeemed.toLocaleString("ja-JP")}
           {b.voided || b.revoked ? <div className="sub">無効 {b.voided}{b.revoked ? `・取り消し ${b.revoked}` : ""}</div> : null}
         </td>
@@ -204,6 +211,11 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
                 入稿用 CSV
               </button>
             ) : null}
+            {finance ? (
+              <button type="button" className="btn ghost small" aria-expanded={selling} aria-controls={`${id}-s`} onClick={() => setSelling(!selling)}>
+                販売
+              </button>
+            ) : null}
             {!b.voidedAt ? (
               <button type="button" className="btn danger small" aria-expanded={voiding} aria-controls={`${id}-v`} onClick={() => setVoiding(!voiding)}>
                 無効にする
@@ -212,9 +224,14 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
           </div>
         </td>
       </tr>
+      {selling ? (
+        <tr id={`${id}-s`}>
+          <td colSpan={7}><SalesPanel b={b} onChanged={onChanged} /></td>
+        </tr>
+      ) : null}
       {voiding ? (
         <tr id={`${id}-v`}>
-          <td colSpan={6}>
+          <td colSpan={7}>
             <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void voidBatch(); }}>
               <p className="note warn">このロットの未使用のカードをすべて使えなくします（元に戻せません）。引き換え済みのカードはそのままです。</p>
               <div className="field">
@@ -230,6 +247,142 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
         </tr>
       ) : null}
     </>
+  );
+}
+
+/** Yen with a leading minus sign for returns (¥-1,400 reads badly). */
+const signedYen = (n: number) => (n < 0 ? `−${yen(-n)}` : yen(n));
+
+/** Today in Japan, as YYYY-MM-DD. */
+const todayJst = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+
+/** Card sales of a batch (ADR-0040 §15): royalties are paid on the cards sold, recorded here. */
+function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Promise<void> }) {
+  const sales = useAdmin<{ items: AdminCardSale[] }>(`cards/batches/${b.id}/sales`);
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const id = useId();
+  const [kind, setKind] = useState<CardSaleKind>("sale");
+  const [channel, setChannel] = useState<CardSaleChannel>("direct");
+  const [soldOn, setSoldOn] = useState(todayJst);
+  const [quantity, setQuantity] = useState("");
+  const [unit, setUnit] = useState(String(b.unitPriceJpy));
+  const [counterparty, setCounterparty] = useState("");
+  const [note, setNote] = useState("");
+  const qty = Number(quantity);
+  const unitValue = Number(unit);
+  const sellable = b.quantity - b.voided - b.revoked;
+  const valid = Number.isInteger(qty) && qty >= 1 && qty <= CARD_BATCH_MAX && unit.trim() !== "" && Number.isInteger(unitValue) && !!soldOn
+    && (kind === "return" || !b.voidedAt);
+  const total = valid ? qty * unitValue : null;
+
+  const submit = () => run("sale", async () => {
+    await adm("POST", `cards/batches/${b.id}/sales`, {
+      kind, channel, soldOn, quantity: qty, unitAmountJpy: unitValue,
+      counterparty: counterparty.trim() || null, note: note.trim() || null,
+    });
+    setQuantity("");
+    setNote("");
+    await Promise.all([sales.reload(), onChanged()]);
+  }, kind === "sale" ? `${qty} 枚の販売を記録しました` : `${qty} 枚の返品を記録しました`);
+  const remove = (x: AdminCardSale) => run(`del-${x.id}`, async () => {
+    await adm("DELETE", `cards/sales/${x.id}`);
+    await Promise.all([sales.reload(), onChanged()]);
+  }, "記録を削除しました");
+
+  return (
+    <div className="card-sales">
+      {toast.node}
+      <h3 id={`${id}-h`}>販売の記録（{b.ref}）</h3>
+      {b.royaltyBasis === "sold" ? (
+        <p className="sub">
+          ロイヤリティは、ここに記録した<b>売れた枚数</b>で計算します（お客さんが受け取ったときには数えません）。
+          売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
+        </p>
+      ) : (
+        <p className="note">このロットは販売の記録を始める前に発行したため、お客さんが受け取った時点でロイヤリティを数えます。ここに記録した販売はロイヤリティには入りません。</p>
+      )}
+      <form className="form" aria-labelledby={`${id}-h`} onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
+        <div className="chips" role="group" aria-label="記録の種類">
+          <button type="button" className="chip" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>販売</button>
+          <button type="button" className="chip" aria-pressed={kind === "return"} onClick={() => setKind("return")}>返品（お店から戻った分）</button>
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`${id}-c`}>売り先</label>
+            <select id={`${id}-c`} className="input" value={channel} onChange={(e) => setChannel(e.target.value as CardSaleChannel)}>
+              {(Object.keys(CARD_SALE_CHANNEL_LABEL) as CardSaleChannel[]).map((c) => <option key={c} value={c}>{CARD_SALE_CHANNEL_LABEL[c]}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-d`}>{kind === "sale" ? "売れた日" : "戻った日"}</label>
+            <input id={`${id}-d`} className="input sm" type="date" value={soldOn} max={todayJst()} onChange={(e) => setSoldOn(e.target.value)} />
+          </div>
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`${id}-q`}>枚数</label>
+            <input id={`${id}-q`} className="input sm" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ""))} />
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-u`}>1 枚で受け取る金額（税込・円）</label>
+            <input id={`${id}-u`} className="input sm" inputMode="numeric" value={unit} onChange={(e) => setUnit(e.target.value.replace(/\D/g, ""))} />
+            <span className="hint">お店のときは、お店の取り分を引いた、こちらに入る金額（卸値）。</span>
+          </div>
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`${id}-p`}>お店・イベント名（任意）</label>
+            <input id={`${id}-p`} className="input" maxLength={80} value={counterparty} placeholder="例：〇〇書店 新宿店" onChange={(e) => setCounterparty(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-n`}>メモ（任意）</label>
+            <input id={`${id}-n`} className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+        <div className="btn-row">
+          <button className="btn" disabled={!valid || busy != null}>
+            {kind === "sale" ? "販売を記録" : "返品を記録"}{total != null ? `（${signedYen(kind === "sale" ? total : -total)}）` : ""}
+          </button>
+        </div>
+        {b.voidedAt && kind === "sale" ? <p className="sub">無効にしたロットには販売を記録できません（返品は記録できます）。</p> : null}
+      </form>
+      {!sales.data ? <Loading error={sales.error} /> : sales.data.items.length === 0 ? <p className="empty">まだ記録がありません。</p> : (
+        <div className="table-scroll">
+          <table className="t">
+            <caption className="visually-hidden">販売と返品の記録（新しい順）</caption>
+            <thead>
+              <tr>
+                <th scope="col">日付</th><th scope="col">内容</th><th scope="col" className="num">枚数</th><th scope="col" className="num">金額</th>
+                <th scope="col"><span className="visually-hidden">操作</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sales.data.items.map((x) => (
+                <tr key={x.id}>
+                  <td>{x.soldOn.replace(/-/g, "/")}</td>
+                  <td>
+                    {x.kind === "sale" ? "販売" : "返品"}・{CARD_SALE_CHANNEL_LABEL[x.channel]}{x.counterparty ? `・${x.counterparty}` : ""}
+                    {x.note ? <div className="sub">{x.note}</div> : null}
+                    <div className="sub">{yen(x.unitAmountJpy)}／枚{x.createdByEmail ? `・${x.createdByEmail}` : ""}</div>
+                  </td>
+                  <td className="num">{x.kind === "return" ? "−" : ""}{x.quantity.toLocaleString("ja-JP")}</td>
+                  <td className="num">{signedYen(x.amount)}</td>
+                  <td>
+                    {x.locked ? <span className="sub">確定済み</span> : (
+                      <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => void remove(x)}
+                        aria-label={`${x.soldOn} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除`}>
+                        削除
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -71,6 +71,7 @@ export function adminErrorText(e: unknown): string {
   if (e.reason === "report_duplicate") return "同じファイル（またはすべての行）はすでに取り込み済みです。";
   if (e.reason === "report_overlap") return "この期間の App Store のレポートはすでに取り込み済みです。";
   if (e.reason === "report_locked") return "確定した月の精算で使われているため削除できません。";
+  if (e.reason === "month_closed" && /record a return/.test(m)) return "ロイヤリティを確定した月の記録なので削除できません。取り消すときは「返品」として記録してください。";
   if (e.reason === "month_closed") return "確定済みの月は変更できません。翌月以降の調整で扱ってください。";
   if (/carried balance/.test(m)) return "繰越は削除できません。打ち消す場合は調整を追加してください。";
   if (/future month/.test(m)) return "まだ来ていない月には調整を入れられません。";
@@ -104,6 +105,15 @@ export function adminErrorText(e: unknown): string {
   if (e.reason === "already_void") return "このロットはすでに無効です。画面を読み込み直してください。";
   if (e.reason === "not_active") return "未使用のカードではないため無効にできません。画面を読み込み直してください。";
   if (e.reason === "not_redeemed") return "引き換え済みのカードではないため取り消せません。";
+  if (e.reason === "more_than_issued") {
+    const left = /\((\d+) left\)/.exec(m)?.[1];
+    return `発行した枚数（無効にしたカードを除く）より多くは記録できません${left ? `（あと ${left} 枚）` : ""}。`;
+  }
+  if (e.reason === "more_than_sold") return "売れた枚数より多くは返品にできません。";
+  if (e.reason === "batch_void") return "無効にしたロットには販売を記録できません（返品は記録できます）。";
+  if (e.reason === "returns_exceed_sales") return "この販売を消すと返品の枚数が販売を上回ります。先に返品の記録を消してください。";
+  if (/future date/.test(m)) return "今日より後の日付は記録できません。";
+  if (/before the batch was issued/.test(m)) return "ロットを発行した日より前の日付は記録できません。";
   if (e.reason === "secret_changed") return "カード用の秘密鍵（CARD_CODE_SECRET）が発行時と違うため、コードを書き出せません。秘密鍵を発行時のものに戻してください。";
   if (/CARD_CODE_SECRET/.test(m)) return "カード用の秘密鍵（CARD_CODE_SECRET）がサーバーに設定されていません。";
   if (/WEB_BASE_URL/.test(m)) return "Web の URL（WEB_BASE_URL）が設定されていないため、引き換え URL を作れません。";

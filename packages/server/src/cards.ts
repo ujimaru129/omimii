@@ -4,6 +4,8 @@ import {
   type AdminCardBatch,
   AdminCardBatchCreate,
   AdminCardReason,
+  type AdminCardSale,
+  AdminCardSaleCreate,
   type CardCheckResponse,
   CardCodeRequest,
   CardRedeemOutcome,
@@ -144,7 +146,11 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
     `select b.*, p.title as product_title, p.kind as product_kind, u.email as created_by_email,
             count(cc.*) filter (where cc.state = 'redeemed')::int as redeemed,
             count(cc.*) filter (where cc.state = 'voided')::int as voided,
-            count(cc.*) filter (where cc.state = 'revoked')::int as revoked
+            count(cc.*) filter (where cc.state = 'revoked')::int as revoked,
+            (select coalesce(sum(case when s.kind = 'sale' then s.quantity else -s.quantity end), 0)::int
+               from public.card_sales s where s.batch_id = b.id) as sold,
+            (select coalesce(sum(case when s.kind = 'sale' then 1 else -1 end * s.quantity::bigint * s.unit_amount_jpy), 0)::bigint
+               from public.card_sales s where s.batch_id = b.id) as sold_amount
        from public.card_batches b
        join public.products p on p.id = b.product_id
        left join auth.users u on u.id = b.created_by
@@ -160,6 +166,24 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
     quantity: b.quantity, unitPriceJpy: b.unit_price_jpy, expiresAt: iso(b.expires_at), createdAt: iso(b.created_at) as string,
     createdByEmail: b.created_by_email ?? null, voidedAt: iso(b.voided_at), voidReason: b.void_reason,
     redeemed: b.redeemed, voided: b.voided, revoked: b.revoked,
+    royaltyBasis: b.royalty_basis, sold: b.sold, soldAmount: Number(b.sold_amount),
+  }));
+}
+
+async function loadSales(db: Db, env: string, batchId: string, id: string | null = null): Promise<AdminCardSale[]> {
+  const r = await db.query(
+    `select s.*, to_char(s.sold_on, 'YYYY-MM-DD') as day, u.email as created_by_email,
+            exists (select 1 from public.royalty_entries e where e.card_sale_id = s.id) as locked
+       from public.card_sales s left join auth.users u on u.id = s.created_by
+      where s.environment = $1 and s.batch_id = $2 and ($3::uuid is null or s.id = $3)
+      order by s.sold_on desc, s.created_at desc`,
+    [env, batchId, id],
+  );
+  return r.rows.map((x) => ({
+    id: x.id, batchId: x.batch_id, kind: x.kind, channel: x.channel, soldOn: x.day, quantity: x.quantity,
+    unitAmountJpy: x.unit_amount_jpy, amount: (x.kind === "return" ? -1 : 1) * x.quantity * x.unit_amount_jpy,
+    counterparty: x.counterparty, note: x.note, createdAt: iso(x.created_at) as string, createdByEmail: x.created_by_email ?? null,
+    locked: x.locked,
   }));
 }
 
@@ -301,6 +325,51 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
           await audit(c, user.id, "card.batch_void", id, { voided: n, reason });
         });
         return json((await loadBatches(db, env, id))[0]);
+      },
+    },
+    {
+      // Card sales (ADR-0040 §15): how many cards were sold or returned, for the royalty statement.
+      method: "GET", pattern: ["cards", "batches", ":id", "sales"], run: async (req, p) => {
+        await staff(req, F, "card.sale_read");
+        const id = idOf(p, "batch");
+        if (!(await loadBatches(db, env, id))[0]) throw new AppError("not_found", "batch not found");
+        return json({ items: await loadSales(db, env, id) });
+      },
+    },
+    {
+      method: "POST", pattern: ["cards", "batches", ":id", "sales"], run: async (req, p) => {
+        const user = await staff(req, F, "card.sale");
+        const id = idOf(p, "batch");
+        const b = await readJson(req, AdminCardSaleCreate);
+        const saleId = await withTx(db, async (c) => {
+          const sid = (await c.query<{ id: string }>(
+            "select public.admin_record_card_sale($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10) as id",
+            [user.id, env, id, b.kind, b.channel, b.soldOn, b.quantity, b.unitAmountJpy, b.counterparty ?? null, b.note ?? null],
+          )).rows[0]?.id as string;
+          await audit(c, user.id, b.kind === "sale" ? "card.sale" : "card.sale_return", id, {
+            sale: sid, channel: b.channel, soldOn: b.soldOn, quantity: b.quantity, unitAmountJpy: b.unitAmountJpy,
+            counterparty: b.counterparty ?? null, environment: env,
+          });
+          return sid;
+        });
+        return json({ sale: (await loadSales(db, env, id, saleId))[0], batch: (await loadBatches(db, env, id))[0] }, 201);
+      },
+    },
+    {
+      method: "DELETE", pattern: ["cards", "sales", ":id"], run: async (req, p) => {
+        const user = await staff(req, F, "card.sale_delete");
+        const r = uuid.safeParse(p.id);
+        if (!r.success) throw new AppError("not_found", "card sale not found");
+        const gone = await withTx(db, async (c) => {
+          const x = (await c.query(
+            "select f.*, to_char(f.sold_on, 'YYYY-MM-DD') as day from public.admin_delete_card_sale($1,$2,$3) f", [user.id, env, r.data],
+          )).rows[0];
+          await audit(c, user.id, "card.sale_delete", x.batch_id, {
+            sale: r.data, kind: x.kind, channel: x.channel, soldOn: x.day, quantity: x.quantity, unitAmountJpy: x.unit_amount_jpy, environment: env,
+          });
+          return x;
+        });
+        return json({ batch: (await loadBatches(db, env, gone.batch_id))[0] });
       },
     },
     {

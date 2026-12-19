@@ -147,6 +147,53 @@ export interface AdminCardBatch {
   redeemed: number;
   voided: number;
   revoked: number;
+  /** "sold": royalties on every card sold (card_sales); "redeemed": batches issued before card sales, counted at redemption. */
+  royaltyBasis: CardRoyaltyBasis;
+  /** Cards sold (sales minus returns) and the yen received for them, tax included. */
+  sold: number;
+  soldAmount: number;
+}
+
+export type CardRoyaltyBasis = "sold" | "redeemed";
+
+// ------------------------------------------------------------------------- card sales (ADR-0040 §15)
+export const CardSaleKind = z.enum(["sale", "return"]);
+export type CardSaleKind = z.infer<typeof CardSaleKind>;
+export const CardSaleChannel = z.enum(["direct", "shop"]);
+export type CardSaleChannel = z.infer<typeof CardSaleChannel>;
+export const CARD_SALE_KIND_LABEL: Record<CardSaleKind, string> = { sale: "販売", return: "返品" };
+export const CARD_SALE_CHANNEL_LABEL: Record<CardSaleChannel, string> = { direct: "手売り・自社通販", shop: "お店（卸・委託）" };
+
+const plain = (max: number) => z.string().trim().max(max).regex(/^[^\p{Cc}]*$/u, "control characters are not allowed");
+export const AdminCardSaleCreate = z.object({
+  kind: CardSaleKind,
+  channel: CardSaleChannel,
+  /** The day sold (or returned), in Japan. */
+  soldOn: z.iso.date(),
+  quantity: z.int().min(1).max(CARD_BATCH_MAX),
+  /** Yen the operator receives per card, tax included (the shop's price minus its share, for a shop). */
+  unitAmountJpy: z.int().min(0).max(1_000_000),
+  counterparty: plain(80).nullable().optional(),
+  note: plain(200).nullable().optional(),
+}).strict();
+export type AdminCardSaleCreate = z.infer<typeof AdminCardSaleCreate>;
+
+export interface AdminCardSale {
+  id: string;
+  batchId: string;
+  kind: CardSaleKind;
+  channel: CardSaleChannel;
+  soldOn: string;
+  quantity: number;
+  unitAmountJpy: number;
+  /** quantity × unitAmountJpy, negative for a return. */
+  amount: number;
+  counterparty: string | null;
+  note: string | null;
+  createdAt: string;
+  createdByEmail: string | null;
+  /** In a closed royalty month: cannot be deleted (record a return instead). */
+  locked: boolean;
 }
 
 export interface AdminCard {
