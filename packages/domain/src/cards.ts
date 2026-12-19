@@ -147,14 +147,11 @@ export interface AdminCardBatch {
   redeemed: number;
   voided: number;
   revoked: number;
-  /** "sold": royalties on every card sold (card_sales); "redeemed": batches issued before card sales, counted at redemption. */
-  royaltyBasis: CardRoyaltyBasis;
   /** Cards sold (sales minus returns) and the yen received for them, tax included. */
   sold: number;
   soldAmount: number;
 }
 
-export type CardRoyaltyBasis = "sold" | "redeemed";
 
 // ------------------------------------------------------------------------- card sales (ADR-0040 §15)
 export const CardSaleKind = z.enum(["sale", "return"]);

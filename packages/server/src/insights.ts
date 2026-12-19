@@ -53,9 +53,6 @@ const n = (v: unknown) => (v == null ? 0 : Number(v));
 const JST_DAY = (col: string) => `((${col}) at time zone 'Asia/Tokyo')::date`;
 const SOLD = "('paid','partially_refunded','refunded','revoked')";
 const YEN = "case when o.currency = 'JPY' then coalesce(o.amount_minor, 0) else 0 end";
-/** A card of a batch counted when sold (ADR-0040 §15): its redemption is not a sale again. */
-const CARD_COUNTED_WHEN_SOLD = `exists (select 1 from public.card_codes cc join public.card_batches b on b.id = cc.batch_id
-                                         where cc.order_id = o.id and b.royalty_basis = 'sold')`;
 /**
  * The sales (or refunds) of every day: one row per order, and one per download card sale record (a shop's return is
  * a refund), counted in cards (units) at the list price: the price a shop pays is the operator's own figure (the
@@ -67,12 +64,12 @@ const sales = (refunds: boolean) => `(
          ${YEN} as amount, 1 as units
     from public.orders o
    where ${refunds ? "o.refunded_at is not null and o.state in ('refunded','revoked')" : `o.paid_at is not null and o.state in ${SOLD}`}
-     and not ${CARD_COUNTED_WHEN_SOLD}
+     and o.provider <> 'card' -- a card's redemption only grants the work: cards count when sold (below)
   union all
   select x.environment, b.product_id, 'card', x.id, ${refunds ? "'card_return'" : "'card_sale'"}, 'JPY', x.quantity::bigint * b.unit_price_jpy, null::uuid,
          x.sold_on, public.card_sale_at(x.sold_on), x.quantity::bigint * b.unit_price_jpy, x.quantity
     from public.card_sales x join public.card_batches b on b.id = x.batch_id
-   where x.kind = ${refunds ? "'return'" : "'sale'"} and b.royalty_basis = 'sold'
+   where x.kind = ${refunds ? "'return'" : "'sale'"}
 )`;
 const SALES = sales(false);
 const REFUNDS = sales(true);

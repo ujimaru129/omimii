@@ -170,13 +170,13 @@
 
 | Method/path | 備考 |
 |---|---|
-| GET cards | support・finance。`{enabled, configured, batches[], redeemPageUrl}`（`redeemPageUrl` は全カード共通の受け取りページのアドレス。カードの QR と文字に使う。`WEB_BASE_URL` がなければ null）（ロットごとに枚数・使用済み・無効・取り消しの数、`royaltyBasis`（`sold`：売れた枚数でロイヤリティ、`redeemed`：受け取りで数える古いロット）、`sold`（記録した販売−返品の枚数）、`soldAmount`（その金額）） |
+| GET cards | support・finance。`{enabled, configured, batches[], redeemPageUrl}`（`redeemPageUrl` は全カード共通の受け取りページのアドレス。カードの QR と文字に使う。`WEB_BASE_URL` がなければ null）（ロットごとに枚数・使用済み・無効・取り消しの数、`sold`（記録した販売−返品の枚数）、`soldAmount`（その金額）） |
 | GET cards/products | finance。発行できる作品（販売中が先、500 件まで） |
 | POST cards/batches | finance。`{productId, label (1〜60), quantity (1〜5000), unitPriceJpy, expiresAt (ISO\|null)}` → 201 ロット。過去の期限は 400。カード用の SKU（`card-<作品ID>`）を自動で作る。監査 `card.issue` |
 | GET cards/batches/:id/csv | finance。一覧 CSV（UTF-8 BOM）：カード番号・コード・引き換え URL（QR）・作品・ロット・有効期限（日本時間の日付）・状態。`?format=print` は入稿用（バリアブル印刷）：BOM なし・英数字だけ、未使用のカードだけ 1 行 1 枚、列は `card_no,lot,serial,code,url,#qr,expires`（`serial` は 4 桁、`#qr` は url と同じ値で InDesign のデータ結合が QR を作る列名、`expires` は `YYYY/MM/DD`、期限なしは空）。無効にしたロットは見出しだけ。秘密鍵が発行時と違えば 409 `secret_changed`。`WEB_BASE_URL` がなければ 503。監査 `card.export`（コードは残さない） |
 | POST cards/batches/:id/void | support・finance。`{reason}`（5〜300 文字）。未使用のカードをすべて無効に。すでに無効は 409 `already_void`。監査 `card.batch_void` |
 | GET cards/batches/:id/sales | finance。販売・返品の記録（新しい順）`{items[], counterparties[], rate}`（`rate` はこのロットの作品のタレントの今の契約の `{royaltyBps, cardRoyaltyBps}`、契約がなければ null。`counterparties` は前に記録したお店・イベントの名前、新しく使った順に 100 件まで。入力の候補）。各記録は `kind`（sale\|return）・`channel`（direct\|shop）・`soldOn`（日付）・`quantity`・`unitAmountJpy`・`amount`（返品は負）・`counterparty`・`note`・`createdByEmail`・`locked`（ロイヤリティの月を確定済みで削除できない）。監査 `card.sale_read` |
-| POST cards/batches/:id/sales | finance。`{kind, channel, soldOn (YYYY-MM-DD), quantity (1〜5000), unitAmountJpy, counterparty? (≤80), note? (≤200), royaltyBps? (0〜10000、null＝タレントのカードの料率)}` → 201 `{sale, batch}`。発行枚数（1 枚ずつ無効にした分を除く）より多くは 409 `more_than_issued`、売れた枚数より多い返品は 409 `more_than_sold`、無効にしたロットへの販売は 409 `batch_void`（返品はできる）、未来の日付・発行より前の日付は 400。`royaltyBasis: sold` のロットは売れた日の月のロイヤリティに入る（ADR-0040 §15）。監査 `card.sale`／`card.sale_return` |
+| POST cards/batches/:id/sales | finance。`{kind, channel, soldOn (YYYY-MM-DD), quantity (1〜5000), unitAmountJpy, counterparty? (≤80), note? (≤200), royaltyBps? (0〜10000、null＝タレントのカードの料率)}` → 201 `{sale, batch}`。発行枚数（1 枚ずつ無効にした分を除く）より多くは 409 `more_than_issued`、売れた枚数より多い返品は 409 `more_than_sold`、無効にしたロットへの販売は 409 `batch_void`（返品はできる）、未来の日付・発行より前の日付は 400。売れた日の月のロイヤリティに入る（ADR-0040 §15）。監査 `card.sale`／`card.sale_return` |
 | GET royalties/card-rates | finance。タレントごとの今の契約とカードの料率 `{items[{castId, name, agencyName, contractId, royaltyBps, cardRoyaltyBps}]}` |
 | PUT royalties/card-rates | finance。`{castId, cardRoyaltyBps (0〜10000\|null)}` でタレントの今の契約（開始済みで一番新しいもの）のカードの料率を変える → 一覧。契約がなければ 409 `no_contract`。監査 `contract.card_rate`。確定していない月の販売に効く |
 | GET cards/sales/summary?month= | finance。お店ごとの集計。`month` は `YYYY-MM`（省略は日本時間の今月）か `all`。→ `{month, months[], rows[], total}`。`rows` は売り先・お店の名前（前後の空白を除き NFKC でそろえる。なしは null）・ロットごとの `sold`・`returned`・`net`・`amount`（税込、返品を引いた額）。お店が先、名前・作品名の順。`months` は記録のある月（新しい順）。`format=csv` は CSV（UTF-8 BOM、最後に合計の行）、監査 `card.sale_export` |
@@ -190,7 +190,7 @@
 
 | Method/path | 備考 |
 |---|---|
-| GET sales?from=YYYY-MM-DD&to=YYYY-MM-DD&castId= | `{totals{gross, orders, refunds, refundAmount, netOfRefunds, buyers, otherCurrencyOrders, unknownAmountOrders}, funnel, daily[], byProvider[], byProduct[], byCast[], ops{needsReview, deadEvents, failedJobs, plays}}`。ダウンロードカードは、売れた枚数で数えるロットでは記録した販売を売れた日に**定価 × 枚数**で数え（`orders`・`refunds` はカードの枚数、卸値は使わない）、その受け取り（注文）は数えない。円のみ合計（他通貨は件数だけ）、金額未確定の注文は 0 円で数えて件数を返す。手数料・税は差し引かない |
+| GET sales?from=YYYY-MM-DD&to=YYYY-MM-DD&castId= | `{totals{gross, orders, refunds, refundAmount, netOfRefunds, buyers, otherCurrencyOrders, unknownAmountOrders}, funnel, daily[], byProvider[], byProduct[], byCast[], ops{needsReview, deadEvents, failedJobs, plays}}`。ダウンロードカードは、記録した販売を売れた日に**定価 × 枚数**で数え（`orders`・`refunds` はカードの枚数、卸値は使わない）、受け取り（注文）は数えない。円のみ合計（他通貨は件数だけ）、金額未確定の注文は 0 円で数えて件数を返す。手数料・税は差し引かない |
 | GET reports/sales.csv?from=&to=&castId= | 注文単位の CSV（UTF-8 BOM・CRLF・数式になる文字列は `'` 付き）：日付・種別（売上／返金）・注文 ID・作品・キャスト・決済・金額（返金はマイナス）・通貨・現在の状態・数量（注文は 1、カードの販売の記録はその枚数、状態は「カードの販売（記録）」「カードの返品（記録）」）。購入者の情報は含めない。出力は監査ログ `sales.export` |
 
 ### 内部（cron）

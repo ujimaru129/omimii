@@ -72,7 +72,7 @@ beforeAll(async () => {
 describe("recording card sales", () => {
   it("finance records sales and returns, never more than the cards that can be sold", async () => {
     const b = await issue(5);
-    expect(b).toMatchObject({ royaltyBasis: "sold", sold: 0, soldAmount: 0 });
+    expect(b).toMatchObject({ sold: 0, soldAmount: 0 });
     expect((await cms("GET", `cards/batches/${b.id}/sales`, sup)).status).toBe(403);
     expect((await sale(b, {}, ed)).status).toBe(403);
     expect((await sale(b, {}, sup)).status).toBe(403);
@@ -146,7 +146,7 @@ describe("royalties on cards sold", () => {
       kind: "sale", provider: "card", cast_id: cast, gross: "2200", tax: "200", fee: "0", net: "2000", base: "2000",
       rate_bps: 2000, royalty_base: "gross", royalty_e4: "4000000", in_period: true, review: null, fee_source: "estimate",
     }]);
-    // The card fee setting is for redeemed cards of older batches: a sale on the list price has no fee.
+    // No fee on a card sale (the old card fee setting is not used).
     await db.query("update settlement_settings set fee_card_bps = 1000 where id");
     try {
       expect(await events(s.id)).toMatchObject([{ fee: "0", base: "2000" }]);
@@ -203,24 +203,6 @@ describe("royalties on cards sold", () => {
       const b = await issue(1);
       expect((await cms("GET", `cards/batches/${b.id}/sales`, fin)).body.rate).toEqual({ royaltyBps: 2000, cardRoyaltyBps: 1250 });
       expect((await sale(b, { royaltyBps: 10001 })).status).toBe(400);
-    } finally {
-      await db.query("update cast_contracts set card_royalty_bps = null where cast_id = $1", [cast]);
-    }
-  });
-
-  it("a batch issued before card sales still counts at redemption and its sale records are not royalties", async () => {
-    const b = await issue(1);
-    await db.query("update card_batches set royalty_basis = 'redeemed' where id = $1", [b.id]);
-    const s = (await sale(b)).body.sale as AdminCardSale;
-    expect(await events(s.id)).toEqual([]);
-    // Its redemption is the sale, at the talent's card rate.
-    await db.query("update cast_contracts set card_royalty_bps = 1500 where cast_id = $1", [cast]);
-    try {
-      const u = await newUser();
-      const res = await redeemCard(deps)(post("/v1/cards/redeem", { code: await deriveCardCode(SECRET, b.id, 1) }, { authorization: `Bearer ${await tokenFor(u)}` }));
-      expect((await res.json()).outcome).toBe("redeemed");
-      const order = (await db.query("select order_id from card_codes where batch_id = $1 and serial = 1", [b.id])).rows[0].order_id;
-      expect(await events(order)).toMatchObject([{ kind: "sale", provider: "card", gross: "1000", rate_bps: 1500 }]);
     } finally {
       await db.query("update cast_contracts set card_royalty_bps = null where cast_id = $1", [cast]);
     }
@@ -315,24 +297,18 @@ describe("card sales by shop", () => {
 });
 
 describe("the sales screen", () => {
-  it("counts cards sold (recorded) in cards at the list price, not the redemption; a shop's return is a refund", async () => {
+  it("counts cards sold (recorded) in cards at the list price, never the redemption; a shop's return is a refund", async () => {
     const own = (await db.query<{ id: string }>("insert into casts(slug, name) values ($1,$2) returning id", [`cs-sv-${tag}`, `売上画面の人${tag}`])).rows[0]?.id as string;
     const b = await issue(5, 1100, own);
     expect((await sale(b, { quantity: 3, channel: "shop", unitAmountJpy: 700 })).status).toBe(201);
     expect((await sale(b, { kind: "return", channel: "shop", quantity: 1, unitAmountJpy: 700 })).status).toBe(201);
     const u = await newUser();
     await redeemCard(deps)(post("/v1/cards/redeem", { code: await deriveCardCode(SECRET, b.id, 1) }, { authorization: `Bearer ${await tokenFor(u)}` }));
-    // An older batch counted at redemption: its redemption is the sale.
-    const old = await issue(1, 1100, own);
-    await db.query("update card_batches set royalty_basis = 'redeemed' where id = $1", [old.id]);
-    const oldRes = await redeemCard(deps)(post("/v1/cards/redeem", { code: await deriveCardCode(SECRET, old.id, 1) }, { authorization: `Bearer ${await tokenFor(await newUser())}` }));
-    expect((await oldRes.json()).outcome).toBe("redeemed");
-
     const r = (await cms("GET", `sales?from=${today()}&to=${today()}&castId=${own}`, fin)).body;
-    expect(r.totals).toMatchObject({ gross: 3300 + 1100, orders: 4, refunds: 1, refundAmount: 1100, netOfRefunds: 3300 });
-    expect(r.byProvider).toEqual([{ provider: "card", gross: 4400, orders: 4 }]);
-    expect(r.daily.at(-1)).toMatchObject({ day: today(), gross: 4400, orders: 4, refundAmount: 1100 });
-    expect(r.byCast).toMatchObject([{ castId: own, gross: 4400, orders: 4, refunds: 1, refundAmount: 1100 }]);
+    expect(r.totals).toMatchObject({ gross: 3300, orders: 3, refunds: 1, refundAmount: 1100, netOfRefunds: 2200 });
+    expect(r.byProvider).toEqual([{ provider: "card", gross: 3300, orders: 3 }]);
+    expect(r.daily.at(-1)).toMatchObject({ day: today(), gross: 3300, orders: 3, refundAmount: 1100 });
+    expect(r.byCast).toMatchObject([{ castId: own, gross: 3300, orders: 3, refunds: 1, refundAmount: 1100 }]);
     expect(JSON.stringify(r)).not.toMatch(/2100|700/); // the shop's price is not on the sales screen
 
     const res = await admin(
@@ -344,7 +320,7 @@ describe("the sales screen", () => {
     const lines = (await res.text()).trim().split("\r\n").slice(1);
     expect(lines.filter((l) => l.includes("カードの販売（記録）"))).toEqual([expect.stringMatching(/,ダウンロードカード,3300,JPY,カードの販売（記録）,3$/)]);
     expect(lines.filter((l) => l.includes("カードの返品（記録）"))).toEqual([expect.stringMatching(/^[^,]+,返金,.*,ダウンロードカード,-1100,JPY,カードの返品（記録）,1$/)]);
-    expect(lines).toHaveLength(3); // the sale, the return and the older batch's redemption
+    expect(lines).toHaveLength(2); // the sale and the return; the redemption is not a sale
   });
 });
 

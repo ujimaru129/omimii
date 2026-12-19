@@ -171,7 +171,7 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
     quantity: b.quantity, unitPriceJpy: b.unit_price_jpy, expiresAt: iso(b.expires_at), createdAt: iso(b.created_at) as string,
     createdByEmail: b.created_by_email ?? null, voidedAt: iso(b.voided_at), voidReason: b.void_reason,
     redeemed: b.redeemed, voided: b.voided, revoked: b.revoked,
-    royaltyBasis: b.royalty_basis, sold: b.sold, soldAmount: Number(b.sold_amount),
+    sold: b.sold, soldAmount: Number(b.sold_amount),
   }));
 }
 

@@ -162,22 +162,13 @@ describe("download cards: redeeming on the Web", () => {
     expect(await cms("POST", `orders/${card.order_id}/recheck`, sup)).toMatchObject({ status: 409 });
   });
 
-  it("a batch issued before card sales counts a redeemed card as a sale, at the batch price, with the card fee rate", async () => {
+  it("a redeemed card only grants the work: it is not a sale or a royalty (cards count when sold)", async () => {
     const p = await product();
     const b = await issue(p, 1, { unitPriceJpy: 1100 });
-    expect(b.royaltyBasis).toBe("sold");
-    await db.query("update card_batches set royalty_basis = 'redeemed' where id = $1", [b.id]); // as migrated batches are
     await redeem(await codeOf(b, 1), await newUser());
     const order = (await cardRow(b, 1)).order_id;
-    const ev = (await db.query("select * from royalty_live_events('sandbox') where order_id = $1", [order])).rows;
-    expect(ev).toMatchObject([{ kind: "sale", provider: "card", gross: "1100", fee: "0" }]);
-    await db.query("update settlement_settings set fee_card_bps = 3000 where id");
-    try {
-      const again = (await db.query("select fee from royalty_live_events('sandbox') where order_id = $1", [order])).rows[0];
-      expect(again.fee).toBe("330");
-    } finally {
-      await db.query("update settlement_settings set fee_card_bps = 0 where id");
-    }
+    expect(order).toBeTruthy();
+    expect((await db.query("select * from royalty_live_events('sandbox') where order_id = $1", [order])).rows).toEqual([]);
   });
 
   it("a photobook card gives the photobook", async () => {

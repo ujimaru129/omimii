@@ -191,7 +191,7 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
         </td>
         <td className="num">{b.quantity.toLocaleString("ja-JP")}</td>
         <td className="num">
-          {b.royaltyBasis === "sold" ? <>{b.sold.toLocaleString("ja-JP")}{b.sold ? <div className="sub">{yen(b.soldAmount)}</div> : null}</> : <span className="sub">受け取りで数える</span>}
+          {b.sold.toLocaleString("ja-JP")}{b.sold ? <div className="sub">{yen(b.soldAmount)}</div> : null}
         </td>
         <td className="num">
           {b.redeemed.toLocaleString("ja-JP")}
@@ -302,14 +302,10 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
     <div className="card-sales">
       {toast.node}
       <h3 id={`${id}-h`}>販売の記録（{b.ref}）</h3>
-      {b.royaltyBasis === "sold" ? (
-        <p className="sub">
+      <p className="sub">
           ロイヤリティは、ここに記録した<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で計算します（お客さんが受け取ったときには数えません）。売上の画面も同じ枚数と定価で数えます。
           売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
-        </p>
-      ) : (
-        <p className="note">このロットは販売の記録を始める前に発行したため、お客さんが受け取った時点でロイヤリティを数えます。ここに記録した販売はロイヤリティには入りません。</p>
-      )}
+      </p>
       <form className="form" aria-labelledby={`${id}-h`} onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
         <div className="chips" role="group" aria-label="記録の種類">
           <button type="button" className="chip" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>販売</button>
@@ -351,8 +347,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             <input id={`${id}-n`} className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
         </div>
-        {b.royaltyBasis === "sold" ? (
-          <div className="field">
+        <div className="field">
             <label htmlFor={`${id}-r`}>この記録のロイヤリティの料率（%・任意）</label>
             <span className="unit">
               <input id={`${id}-r`} className="input sm" inputMode="decimal" value={ratePct} aria-invalid={!rateOk}
@@ -361,8 +356,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             <span className="hint">
               空欄のときはタレントのカードの料率{talentBps == null ? "" : `（${talentBps / 100}%）`}を使います。卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties">ロイヤリティ精算</a> で変えられます。
             </span>
-          </div>
-        ) : null}
+        </div>
         <div className="btn-row">
           <button className="btn" disabled={!valid || busy != null}>
             {kind === "sale" ? "販売を記録" : "返品を記録"}{total != null ? `（${signedYen(kind === "sale" ? total : -total)}）` : ""}
