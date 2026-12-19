@@ -624,7 +624,7 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .55); }
 .photo-samples img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-card); background: var(--surface-2); display: block; }
 .photobooks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 16px; }
 .photobooks a { display: grid; gap: 6px; color: inherit; }
-.photobooks a > img, .photobooks .ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-card); background: var(--surface-2); display: block; }
+.photobooks a > img, .photobooks .ph { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-card); background: var(--surface-2); display: block; }
 .photobooks .ph { display: grid; }
 .photobooks b { font-size: 13px; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 640px) {

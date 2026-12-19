@@ -284,9 +284,12 @@ export function artRadius(size: number): number {
  * photo show a person silhouette (`NoImage kind="cast"`), never the first letter. Labelled as a whole
  * (or hidden when label is empty).
  */
-export function Artwork({ uri, size, label, seed, round, style, kind = "voice" }: {
+export function Artwork({ uri, size, height, label, seed, round, style, kind = "voice" }: {
   uri: string | null;
+  /** width (and height, unless `height` is given) */
   size: number;
+  /** for a non-square frame, e.g. 3:4 photobook covers in the library */
+  height?: number;
   label: string;
   seed?: string;
   round?: boolean;
@@ -294,12 +297,13 @@ export function Artwork({ uri, size, label, seed, round, style, kind = "voice" }
   /** icon on the placeholder */
   kind?: NoImageKind;
 }) {
-  const radius = round ? size / 2 : artRadius(size);
+  const h = height ?? size;
+  const radius = round ? size / 2 : artRadius(Math.min(size, h));
   if (uri) {
-    return <Image source={{ uri }} style={[{ width: size, height: size, borderRadius: radius, backgroundColor: theme.surface }, style as object]} accessibilityLabel={label} accessible={Boolean(label)} contentFit="cover" />;
+    return <Image source={{ uri }} style={[{ width: size, height: h, borderRadius: radius, backgroundColor: theme.surface }, style as object]} accessibilityLabel={label} accessible={Boolean(label)} contentFit="cover" />;
   }
   if (round) return <NoImage kind="cast" size={size} round label={label} style={style} />;
-  return <NoImage kind={kind} size={size} label={label} seed={seed ?? label} style={[{ borderRadius: radius }, style]} />;
+  return <NoImage kind={kind} width={size} height={h} label={label} seed={seed ?? label} style={[{ borderRadius: radius }, style]} />;
 }
 
 /** Spoken summary of a work. */

@@ -53,7 +53,7 @@ export default function Photobooks() {
             accessibilityLabel={`${item.title}、${item.castName}、${item.photoCount}枚${item.saved ? "、この端末に保存済み" : ""}`}
             accessibilityHint="写真集を開きます"
           >
-            <Artwork uri={item.coverUrl} size={72} label="" seed={item.title} kind="photobook" />
+            <Artwork uri={item.coverUrl} size={72} height={96} label="" seed={item.title} kind="photobook" />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
               <Sub>{`${item.castName}・${item.photoCount}枚`}</Sub>
