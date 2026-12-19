@@ -1,6 +1,7 @@
 "use client";
 import {
   type AdminPayee,
+  type CardRoyaltyRate,
   castFormula,
   filterRoyaltyRows,
   groupByPayee,
@@ -214,6 +215,7 @@ export function RoyaltiesView() {
             <ClosePanel s={s} canClose={hasRole(me, "finance")} onClosed={async () => { await st.reload(); await months.reload(); }} />
             <SettingsPanel s={s} canEdit={hasRole(me, "finance")} onSaved={st.reload} />
           </div>
+          {hasRole(me, "finance") ? <CardRatesPanel onSaved={st.reload} /> : null}
         </>
       )}
       {toast.node}
@@ -427,6 +429,75 @@ function AdjustPanel({ s, onAdded }: { s: RoyaltyStatement; onAdded: () => Promi
         </div>
         <div className="btn-row"><button className="btn" disabled={!valid || busy != null}>調整を追加</button></div>
       </form>
+      {toast.node}
+    </section>
+  );
+}
+
+/** Each talent's rate for download cards (ADR-0040 §15): card royalties are the list price (tax excluded) × this rate. */
+function CardRatesPanel({ onSaved }: { onSaved: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const rates = useAdmin<{ items: CardRoyaltyRate[] }>("royalties/card-rates");
+  const [edit, setEdit] = useState<Record<string, string>>({});
+  const id = useId();
+  const valid = (v: string) => v.trim() === "" || (/^\d{1,3}(\.\d{1,2})?$/.test(v.trim()) && Number(v) <= 100);
+  const save = (r: CardRoyaltyRate) => run(`rate-${r.castId}`, async () => {
+    const v = (edit[r.castId] ?? "").trim();
+    const out = await adm<{ items: CardRoyaltyRate[] }>("PUT", "royalties/card-rates", { castId: r.castId, cardRoyaltyBps: v === "" ? null : toBps(v) });
+    rates.setData(out);
+    setEdit(({ [r.castId]: _, ...rest }) => rest);
+    await onSaved();
+  }, `${r.name}のカードの料率を保存しました`);
+  return (
+    <section className="panel" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>ダウンロードカードの料率</h2>
+      <p className="sub">
+        カード（フィジカル）のロイヤリティは「定価（税抜）× この料率」で計算します。お店の卸値は明細に出ません。
+        空欄のときは契約の料率を使います。お店によって卸値が違うときは、販売を記録するときにその記録だけ料率を変えられます。
+      </p>
+      <p className="hint">変更は、ロイヤリティを確定していない月の販売に反映されます。タレントの今の契約に保存します。</p>
+      {!rates.data ? <Loading error={rates.error} /> : rates.data.items.length === 0 ? <p className="empty">契約のあるタレントがいません。</p> : (
+        <div className="table-scroll">
+          <table className="t">
+            <caption className="visually-hidden">タレントごとのカードの料率</caption>
+            <thead>
+              <tr><th scope="col">タレント</th><th scope="col" className="num">契約の料率</th><th scope="col">カードの料率</th></tr>
+            </thead>
+            <tbody>
+              {rates.data.items.map((r) => {
+                const editing = edit[r.castId] != null;
+                const v = edit[r.castId] ?? "";
+                return (
+                  <tr key={r.castId}>
+                    <th scope="row">{r.name}<div className="sub">{r.agencyName ?? "個人"}</div></th>
+                    <td className="num">{r.royaltyBps == null ? "未設定" : pct(r.royaltyBps)}</td>
+                    <td>
+                      {editing ? (
+                        <form className="rate-edit" onSubmit={(e) => { e.preventDefault(); if (valid(v)) void save(r); }}>
+                          <label className="visually-hidden" htmlFor={`${id}-${r.castId}`}>{r.name}のカードの料率（%）</label>
+                          <span className="unit">
+                            <input id={`${id}-${r.castId}`} className="input sm" inputMode="decimal" value={v} placeholder="契約と同じ"
+                              aria-invalid={!valid(v)} onChange={(e) => setEdit({ ...edit, [r.castId]: e.target.value })} />%
+                          </span>
+                          <button className="btn small" disabled={!valid(v) || busy != null}>保存</button>
+                          <button type="button" className="btn ghost small" onClick={() => setEdit(({ [r.castId]: _, ...rest }) => rest)}>やめる</button>
+                        </form>
+                      ) : (
+                        <div className="rate-edit">
+                          <span>{r.cardRoyaltyBps == null ? `契約と同じ（${r.royaltyBps == null ? "未設定" : pct(r.royaltyBps)}）` : pct(r.cardRoyaltyBps)}</span>
+                          <button type="button" className="btn ghost small" aria-label={`${r.name}のカードの料率を変更`}
+                            onClick={() => setEdit({ ...edit, [r.castId]: r.cardRoyaltyBps == null ? "" : toPct(r.cardRoyaltyBps) })}>変更</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {toast.node}
     </section>
   );

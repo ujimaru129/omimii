@@ -62,10 +62,13 @@ describe("csv", () => {
       { day: "2026-03-02", kind: "sale", orderId: "o1", productTitle: "=evil", castName: "c", provider: "apple", amount: 1200, currency: "JPY", state: "refunded" },
       { day: "2026-03-04", kind: "refund", orderId: "o1", productTitle: "=evil", castName: "c", provider: "apple", amount: 1200, currency: "JPY", state: "refunded" },
       { day: "2026-03-04", kind: "sale", orderId: "o2", productTitle: "t", castName: "c", provider: "stripe", amount: null, currency: "JPY", state: "paid" },
+      { day: "2026-03-05", kind: "sale", orderId: "s1", productTitle: "t", castName: "c", provider: "card", amount: 3300, currency: "JPY", state: "card_sale", quantity: 3 },
     ]);
     const lines = text.slice(1).trim().split("\r\n");
-    expect(lines[1]).toBe("2026-03-02,売上,o1,'=evil,c,App Store,1200,JPY,refunded");
-    expect(lines[2]).toBe("2026-03-04,返金,o1,'=evil,c,App Store,-1200,JPY,refunded");
-    expect(lines[3]).toBe("2026-03-04,売上,o2,t,c,Web（Stripe）,,JPY,paid");
+    expect(lines[1]).toBe("2026-03-02,売上,o1,'=evil,c,App Store,1200,JPY,refunded,1");
+    expect(lines[2]).toBe("2026-03-04,返金,o1,'=evil,c,App Store,-1200,JPY,refunded,1");
+    expect(lines[3]).toBe("2026-03-04,売上,o2,t,c,Web（Stripe）,,JPY,paid,1");
+    // A download card sale record: its cards at the list price.
+    expect(lines[4]).toBe("2026-03-05,売上,s1,t,c,ダウンロードカード,3300,JPY,カードの販売（記録）,3");
   });
 });

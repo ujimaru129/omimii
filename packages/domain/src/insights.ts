@@ -142,16 +142,19 @@ export interface SalesCsvRow {
   amount: number | null;
   currency: string;
   state: string;
+  /** 1 for an order; the cards of a download card sale record. */
+  quantity?: number;
 }
-export const SALES_CSV_HEADER = ["日付(日本時間)", "種別", "注文ID", "作品", "キャスト", "決済", "金額", "通貨", "現在の状態"] as const;
-const PROVIDER_NAME: Record<string, string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）" };
+export const SALES_CSV_HEADER = ["日付(日本時間)", "種別", "注文ID", "作品", "キャスト", "決済", "金額", "通貨", "現在の状態", "数量"] as const;
+const PROVIDER_NAME: Record<string, string> = { apple: "App Store", google: "Google Play", stripe: "Web（Stripe）", card: "ダウンロードカード" };
+const STATE_NAME: Record<string, string> = { card_sale: "カードの販売（記録）", card_return: "カードの返品（記録）" };
 
 /** Order-level sales and refunds for a period. No buyer data (e-mail, user id) on purpose. */
 export function salesCsv(rows: SalesCsvRow[]): string {
   const out: Cell[][] = [[...SALES_CSV_HEADER]];
   for (const r of rows) {
     out.push([r.day, r.kind === "sale" ? "売上" : "返金", r.orderId, r.productTitle, r.castName, PROVIDER_NAME[r.provider] ?? r.provider,
-      r.amount == null ? null : r.kind === "refund" ? -r.amount : r.amount, r.currency, r.state]);
+      r.amount == null ? null : r.kind === "refund" ? -r.amount : r.amount, r.currency, STATE_NAME[r.state] ?? r.state, r.quantity ?? 1]);
   }
   return csvText(out);
 }

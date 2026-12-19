@@ -175,6 +175,8 @@ export const AdminCardSaleCreate = z.object({
   unitAmountJpy: z.int().min(0).max(1_000_000),
   counterparty: plain(80).nullable().optional(),
   note: plain(200).nullable().optional(),
+  /** Royalty rate for this record only (a shop on another wholesale price); null = the talent's card rate. */
+  royaltyBps: z.int().min(0).max(10000).nullable().optional(),
 }).strict();
 export type AdminCardSaleCreate = z.infer<typeof AdminCardSaleCreate>;
 
@@ -190,11 +192,29 @@ export interface AdminCardSale {
   amount: number;
   counterparty: string | null;
   note: string | null;
+  /** The rate set on this record; null = the talent's card rate. */
+  royaltyBps: number | null;
   createdAt: string;
   createdByEmail: string | null;
   /** In a closed royalty month: cannot be deleted (record a return instead). */
   locked: boolean;
 }
+
+/** A talent's rates for download cards (the royalty screen). Card royalties are on the list price (ADR-0040 §15). */
+export interface CardRoyaltyRate {
+  castId: string;
+  name: string;
+  agencyName: string | null;
+  contractId: string;
+  /** The contract's rate (apps and the Web). */
+  royaltyBps: number | null;
+  /** The rate for cards; null = royaltyBps. */
+  cardRoyaltyBps: number | null;
+}
+export const CardRoyaltyRateUpdate = z.object({
+  castId: z.uuid(),
+  cardRoyaltyBps: z.int().min(0).max(10000).nullable(),
+}).strict();
 
 /** Card sales of a month (or of all time), per channel, shop or event, and batch: what to settle with each shop. */
 export interface AdminCardSalesSummaryRow {

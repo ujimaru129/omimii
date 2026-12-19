@@ -7,6 +7,8 @@ import {
   type AdminCardSale,
   AdminCardSaleCreate,
   type AdminCardSalesSummary,
+  type CardRoyaltyRate,
+  CardRoyaltyRateUpdate,
   CARD_SALE_CHANNEL_LABEL,
   type CardCheckResponse,
   CardCodeRequest,
@@ -185,8 +187,37 @@ async function loadSales(db: Db, env: string, batchId: string, id: string | null
   return r.rows.map((x) => ({
     id: x.id, batchId: x.batch_id, kind: x.kind, channel: x.channel, soldOn: x.day, quantity: x.quantity,
     unitAmountJpy: x.unit_amount_jpy, amount: (x.kind === "return" ? -1 : 1) * x.quantity * x.unit_amount_jpy,
-    counterparty: x.counterparty, note: x.note, createdAt: iso(x.created_at) as string, createdByEmail: x.created_by_email ?? null,
+    counterparty: x.counterparty, note: x.note, royaltyBps: x.royalty_bps, createdAt: iso(x.created_at) as string, createdByEmail: x.created_by_email ?? null,
     locked: x.locked,
+  }));
+}
+
+/** The card rate in force for a batch's work today (the form's default), or null without a contract. */
+async function batchRate(db: Db, batchId: string): Promise<{ royaltyBps: number | null; cardRoyaltyBps: number | null } | null> {
+  const k = (await db.query(
+    `select k.royalty_bps, k.card_royalty_bps
+       from public.card_batches b join public.products p on p.id = b.product_id
+       join lateral (select * from public.cast_contracts c where c.cast_id = p.cast_id and c.starts_at <= now()
+                      order by c.starts_at desc limit 1) k on true
+      where b.id = $1`,
+    [batchId],
+  )).rows[0];
+  return k ? { royaltyBps: k.royalty_bps, cardRoyaltyBps: k.card_royalty_bps } : null;
+}
+
+/** Each talent's current contract and its card rate (the royalty screen). */
+async function loadCardRates(db: Db): Promise<CardRoyaltyRate[]> {
+  const r = await db.query(
+    `select c.id as cast_id, c.name, a.name as agency_name, k.id as contract_id, k.royalty_bps, k.card_royalty_bps
+       from public.casts c
+       join lateral (select * from public.cast_contracts x where x.cast_id = c.id and x.starts_at <= now()
+                      order by x.starts_at desc limit 1) k on true
+       left join public.agencies a on a.id = k.agency_id
+      order by c.name`,
+  );
+  return r.rows.map((x) => ({
+    castId: x.cast_id, name: x.name, agencyName: x.agency_name ?? null, contractId: x.contract_id,
+    royaltyBps: x.royalty_bps, cardRoyaltyBps: x.card_royalty_bps,
   }));
 }
 
@@ -383,7 +414,22 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         await staff(req, F, "card.sale_read");
         const id = idOf(p, "batch");
         if (!(await loadBatches(db, env, id))[0]) throw new AppError("not_found", "batch not found");
-        return json({ items: await loadSales(db, env, id), counterparties: await loadCounterparties(db, env) });
+        return json({ items: await loadSales(db, env, id), counterparties: await loadCounterparties(db, env), rate: await batchRate(db, id) });
+      },
+    },
+    {
+      // Card rates per talent, on the royalty screen (ADR-0040 §15).
+      method: "GET", pattern: ["royalties", "card-rates"], run: async (req) => {
+        await staff(req, F, "royalty.read");
+        return json({ items: await loadCardRates(db) });
+      },
+    },
+    {
+      method: "PUT", pattern: ["royalties", "card-rates"], run: async (req) => {
+        const user = await staff(req, F, "contract.card_rate");
+        const b = await readJson(req, CardRoyaltyRateUpdate);
+        await db.query("select public.admin_set_card_royalty($1,$2,$3)", [user.id, b.castId, b.cardRoyaltyBps]);
+        return json({ items: await loadCardRates(db) });
       },
     },
     {
@@ -418,12 +464,12 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         const b = await readJson(req, AdminCardSaleCreate);
         const saleId = await withTx(db, async (c) => {
           const sid = (await c.query<{ id: string }>(
-            "select public.admin_record_card_sale($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10) as id",
-            [user.id, env, id, b.kind, b.channel, b.soldOn, b.quantity, b.unitAmountJpy, b.counterparty ?? null, b.note ?? null],
+            "select public.admin_record_card_sale($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11) as id",
+            [user.id, env, id, b.kind, b.channel, b.soldOn, b.quantity, b.unitAmountJpy, b.counterparty ?? null, b.note ?? null, b.royaltyBps ?? null],
           )).rows[0]?.id as string;
           await audit(c, user.id, b.kind === "sale" ? "card.sale" : "card.sale_return", id, {
             sale: sid, channel: b.channel, soldOn: b.soldOn, quantity: b.quantity, unitAmountJpy: b.unitAmountJpy,
-            counterparty: b.counterparty ?? null, environment: env,
+            counterparty: b.counterparty ?? null, royaltyBps: b.royaltyBps ?? null, environment: env,
           });
           return sid;
         });

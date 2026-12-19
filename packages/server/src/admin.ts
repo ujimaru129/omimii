@@ -583,7 +583,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const contracts = canSeeContracts
           ? (await db.query(
               `select k.id, k.adult_verified, k.starts_at, k.ends_at, k.continuing_access, k.terms_ref, k.agency_id, a.name as agency_name,
-                      k.royalty_bps, k.royalty_months, k.royalty_base, k.withholding,
+                      k.royalty_bps, k.royalty_months, k.royalty_base, k.withholding, k.card_royalty_bps,
                       (k.starts_at <= now() and (k.ends_at is null or k.ends_at > now())) as active
                  from public.cast_contracts k left join public.agencies a on a.id = k.agency_id
                 where k.cast_id = $1 order by k.starts_at desc`,
@@ -592,7 +592,7 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
               id: k.id, adultVerified: k.adult_verified, startsAt: iso(k.starts_at) as string, endsAt: iso(k.ends_at),
               continuingAccess: k.continuing_access, termsRef: k.terms_ref, active: k.active,
               agencyId: k.agency_id, agencyName: k.agency_name, royaltyBps: k.royalty_bps, royaltyMonths: k.royalty_months,
-              royaltyBase: k.royalty_base, withholding: k.withholding,
+              royaltyBase: k.royalty_base, withholding: k.withholding, cardRoyaltyBps: k.card_royalty_bps,
             }))
           : null;
         const tracks = await db.query(
@@ -629,9 +629,9 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const user = await staff(deps, req, ["admin"], "contract.upsert");
         const b = await readJson(req, ContractBody);
         const r = await db.query<{ id: string }>(
-          "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) as id",
+          "select public.admin_upsert_contract($1,null,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) as id",
           [user.id, b.castId, b.agencyId, b.adultVerified, b.startsAt, b.endsAt, b.continuingAccess, b.termsRef, b.royaltyBps,
-            b.royaltyMonths ?? null, b.royaltyBase ?? "net", b.withholding ?? false],
+            b.royaltyMonths ?? null, b.royaltyBase ?? "net", b.withholding ?? false, b.cardRoyaltyBps ?? null],
         );
         return json({ id: r.rows[0]?.id }, 201);
       },
@@ -1622,6 +1622,8 @@ const ContractBody = z.object({
   endsAt: z.iso.datetime({ offset: true }).nullable(), continuingAccess: z.boolean(), termsRef: z.string().min(1), royaltyBps: z.int().min(0).max(10000).nullable(),
   // Royalty period counted from each product's first publication; separate from the sales permission (endsAt).
   royaltyMonths: z.int().min(1).max(240).nullable().optional(), royaltyBase: RoyaltyBase.optional(), withholding: z.boolean().optional(),
+  // Download cards: on the list price, at this rate (null = royaltyBps). ADR-0040 §15.
+  cardRoyaltyBps: z.int().min(0).max(10000).nullable().optional(),
 }).strict();
 
 function match(routes: Route[], method: string, path: string[]) {

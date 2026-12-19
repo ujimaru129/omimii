@@ -194,6 +194,8 @@ export interface AdminContract {
   royaltyMonths: number | null;
   royaltyBase: "net" | "gross";
   withholding: boolean;
+  /** Rate for download cards, on the list price (ADR-0040 §15); null = the royalty rate. */
+  cardRoyaltyBps: number | null;
 }
 
 export interface AdminCast {

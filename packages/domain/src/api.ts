@@ -38,7 +38,7 @@ export const ErrorReason = z.enum([
   "report_duplicate", "report_overlap", "report_locked", "month_closed", "photos_frozen", "publish_blocked", "nothing_to_flag",
   "bonus_released", "sold_out", "too_many_open_orders", "checkout_closed", "age_required", "minor_limit", "age_locked",
   "gift_limit", "gift_state", "already_void", "not_active", "not_redeemed", "secret_changed",
-  "more_than_issued", "more_than_sold", "batch_void", "returns_exceed_sales",
+  "more_than_issued", "more_than_sold", "batch_void", "returns_exceed_sales", "no_contract",
 ]);
 export type ErrorReason = z.infer<typeof ErrorReason>;
 export const ApiError = z.object({

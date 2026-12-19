@@ -260,7 +260,7 @@ const todayJst = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(
 
 /** Card sales of a batch (ADR-0040 §15): royalties are paid on the cards sold, recorded here. */
 function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Promise<void> }) {
-  const sales = useAdmin<{ items: AdminCardSale[]; counterparties: string[] }>(`cards/batches/${b.id}/sales`);
+  const sales = useAdmin<{ items: AdminCardSale[]; counterparties: string[]; rate: { royaltyBps: number | null; cardRoyaltyBps: number | null } | null }>(`cards/batches/${b.id}/sales`);
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const id = useId();
@@ -271,20 +271,26 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
   const [unit, setUnit] = useState(String(b.unitPriceJpy));
   const [counterparty, setCounterparty] = useState("");
   const [note, setNote] = useState("");
+  const [ratePct, setRatePct] = useState("");
   const qty = Number(quantity);
+  const rateOk = ratePct.trim() === "" || (/^\d{1,3}(\.\d{1,2})?$/.test(ratePct.trim()) && Number(ratePct) <= 100);
+  const r = sales.data?.rate;
+  const talentBps = r ? (r.cardRoyaltyBps ?? r.royaltyBps) : null;
   const unitValue = Number(unit);
   const sellable = b.quantity - b.voided - b.revoked;
   const valid = Number.isInteger(qty) && qty >= 1 && qty <= CARD_BATCH_MAX && unit.trim() !== "" && Number.isInteger(unitValue) && !!soldOn
-    && (kind === "return" || !b.voidedAt);
+    && (kind === "return" || !b.voidedAt) && rateOk;
   const total = valid ? qty * unitValue : null;
 
   const submit = () => run("sale", async () => {
     await adm("POST", `cards/batches/${b.id}/sales`, {
       kind, channel, soldOn, quantity: qty, unitAmountJpy: unitValue,
       counterparty: counterparty.trim() || null, note: note.trim() || null,
+      royaltyBps: ratePct.trim() === "" ? null : Math.round(Number(ratePct) * 100),
     });
     setQuantity("");
     setNote("");
+    setRatePct("");
     await Promise.all([sales.reload(), onChanged()]);
   }, kind === "sale" ? `${qty} 枚の販売を記録しました` : `${qty} 枚の返品を記録しました`);
   const remove = (x: AdminCardSale) => run(`del-${x.id}`, async () => {
@@ -298,7 +304,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
       <h3 id={`${id}-h`}>販売の記録（{b.ref}）</h3>
       {b.royaltyBasis === "sold" ? (
         <p className="sub">
-          ロイヤリティは、ここに記録した<b>売れた枚数</b>で計算します（お客さんが受け取ったときには数えません）。
+          ロイヤリティは、ここに記録した<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で計算します（お客さんが受け取ったときには数えません）。売上の画面も同じ枚数と定価で数えます。
           売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
         </p>
       ) : (
@@ -329,7 +335,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
           <div className="field">
             <label htmlFor={`${id}-u`}>1 枚で受け取る金額（税込・円）</label>
             <input id={`${id}-u`} className="input sm" inputMode="numeric" value={unit} onChange={(e) => setUnit(e.target.value.replace(/\D/g, ""))} />
-            <span className="hint">お店のときは、お店の取り分を引いた、こちらに入る金額（卸値）。</span>
+            <span className="hint">お店のときは、お店の取り分を引いた、こちらに入る金額（卸値）。運営の計算用で、タレントの明細や売上の画面には出ません。</span>
           </div>
         </div>
         <div className="two">
@@ -345,6 +351,18 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             <input id={`${id}-n`} className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
         </div>
+        {b.royaltyBasis === "sold" ? (
+          <div className="field">
+            <label htmlFor={`${id}-r`}>この記録のロイヤリティの料率（%・任意）</label>
+            <span className="unit">
+              <input id={`${id}-r`} className="input sm" inputMode="decimal" value={ratePct} aria-invalid={!rateOk}
+                placeholder={talentBps == null ? "契約の料率" : `空欄＝${talentBps / 100}`} onChange={(e) => setRatePct(e.target.value)} />%
+            </span>
+            <span className="hint">
+              空欄のときはタレントのカードの料率{talentBps == null ? "" : `（${talentBps / 100}%）`}を使います。卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties">ロイヤリティ精算</a> で変えられます。
+            </span>
+          </div>
+        ) : null}
         <div className="btn-row">
           <button className="btn" disabled={!valid || busy != null}>
             {kind === "sale" ? "販売を記録" : "返品を記録"}{total != null ? `（${signedYen(kind === "sale" ? total : -total)}）` : ""}
@@ -358,7 +376,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             <caption className="visually-hidden">販売と返品の記録（新しい順）</caption>
             <thead>
               <tr>
-                <th scope="col">日付</th><th scope="col">内容</th><th scope="col" className="num">枚数</th><th scope="col" className="num">金額</th>
+                <th scope="col">日付</th><th scope="col">内容</th><th scope="col" className="num">枚数</th><th scope="col" className="num">受け取り額</th>
                 <th scope="col"><span className="visually-hidden">操作</span></th>
               </tr>
             </thead>
@@ -369,7 +387,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
                   <td>
                     {x.kind === "sale" ? "販売" : "返品"}・{CARD_SALE_CHANNEL_LABEL[x.channel]}{x.counterparty ? `・${x.counterparty}` : ""}
                     {x.note ? <div className="sub">{x.note}</div> : null}
-                    <div className="sub">{yen(x.unitAmountJpy)}／枚{x.createdByEmail ? `・${x.createdByEmail}` : ""}</div>
+                    <div className="sub">受け取り {yen(x.unitAmountJpy)}／枚{x.royaltyBps != null ? `・料率 ${x.royaltyBps / 100}%` : ""}{x.createdByEmail ? `・${x.createdByEmail}` : ""}</div>
                   </td>
                   <td className="num">{x.kind === "return" ? "−" : ""}{x.quantity.toLocaleString("ja-JP")}</td>
                   <td className="num">{signedYen(x.amount)}</td>
@@ -420,7 +438,7 @@ function ShopSummaryPanel({ version }: { version: unknown }) {
     <section className="panel" aria-labelledby={`${id}-h`}>
       {toast.node}
       <h2 id={`${id}-h`}>お店ごとの集計</h2>
-      <p className="sub">「販売」で記録した枚数と金額を、お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込）です。</p>
+      <p className="sub">「販売」で記録した枚数と金額を、お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込・卸値）で、運営の計算用です（タレントの明細や売上の画面は定価で数えます）。</p>
       <div className="card-sum-bar">
         <div className="field">
           <label htmlFor={`${id}-m`}>期間</label>

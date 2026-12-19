@@ -249,7 +249,7 @@ describe("sales dashboard", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("content-disposition")).toContain('filename="sales-2031-03-02_2031-03-04.csv"');
     const text = r.body as string;
-    expect(text.startsWith("﻿日付(日本時間),種別,注文ID,作品,キャスト,決済,金額,通貨,現在の状態\r\n")).toBe(true);
+    expect(text.startsWith("﻿日付(日本時間),種別,注文ID,作品,キャスト,決済,金額,通貨,現在の状態,数量\r\n")).toBe(true);
     const lines = text.trim().split("\r\n").slice(1);
     expect(lines.length).toBe(8); // 7 sales (incl. USD and unknown) + 1 refund
     const refund = lines.filter((l) => l.split(",")[1] === "返金");

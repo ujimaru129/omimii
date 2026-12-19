@@ -130,7 +130,7 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const agencies = useAdmin<{ items: AdminAgency[] }>(canEdit ? "agencies" : null);
-  const blank = { adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "", agencyId: "", royaltyPct: "", royaltyMonths: "", royaltyBase: "net" as RoyaltyBase, withholding: false };
+  const blank = { adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "", agencyId: "", royaltyPct: "", royaltyMonths: "", royaltyBase: "net" as RoyaltyBase, withholding: false, cardPct: "" };
   const [f, setF] = useState(blank);
   return (
     <section className="panel" aria-labelledby="contracts">
@@ -155,6 +155,8 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
                   {k.royaltyBps == null ? <span className="warn-text">料率未設定</span> : pct(k.royaltyBps)}
                   {"・"}{k.royaltyMonths ? `各作品の公開から${k.royaltyMonths}ヶ月` : "期間の定めなし"}・{k.royaltyBase === "gross" ? "税抜売上" : "純売上"}に対して{k.withholding ? "・源泉あり" : ""}
                 </dd>
+                <dt>ダウンロードカード</dt>
+                <dd>定価（税抜）の {k.cardRoyaltyBps == null ? `${k.royaltyBps == null ? "—" : pct(k.royaltyBps)}（契約の料率と同じ）` : pct(k.cardRoyaltyBps)}</dd>
                 <dt>契約終了後</dt><dd>{k.continuingAccess ? "購入者は再生可" : "再生停止あり"}</dd>
                 <dt>参照</dt><dd className="mono">{k.termsRef}</dd>
               </dl>
@@ -171,6 +173,7 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
               endsAt: f.endsAt ? new Date(f.endsAt).toISOString() : null, continuingAccess: f.continuingAccess, termsRef: f.termsRef,
               royaltyBps: f.royaltyPct === "" ? null : Math.round(Number(f.royaltyPct) * 100),
               royaltyMonths: f.royaltyMonths === "" ? null : Number(f.royaltyMonths), royaltyBase: f.royaltyBase, withholding: f.withholding,
+              cardRoyaltyBps: f.cardPct === "" ? null : Math.round(Number(f.cardPct) * 100),
             });
             setF(blank);
             await onSaved();
@@ -200,6 +203,11 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
               <option value="net">純売上（税込売上 − 消費税 − ストア・決済手数料）</option>
               <option value="gross">税抜売上（手数料を引かない）</option>
             </select>
+          </div>
+          <div className="field">
+            <label htmlFor="k-card">ダウンロードカードの料率（%）</label>
+            <input id="k-card" className="input sm" inputMode="decimal" pattern="^\d{1,3}(\.\d{1,2})?$" placeholder="空欄＝上の料率と同じ" value={f.cardPct} onChange={(e) => setF({ ...f, cardPct: e.target.value })} />
+            <span className="hint">カード（フィジカル）は定価（税抜）にこの料率をかけます。あとから <a href="/admin/royalties">ロイヤリティ精算</a> でも変えられます。</span>
           </div>
           <label className="toggle"><input type="checkbox" checked={f.withholding} onChange={(e) => setF({ ...f, withholding: e.target.checked })} />支払時に源泉徴収する（個人への支払）</label>
           <label className="toggle"><input type="checkbox" checked={f.adultVerified} onChange={(e) => setF({ ...f, adultVerified: e.target.checked })} />本人確認書類で成人であることを確認した</label>
