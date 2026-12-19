@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { api, ApiError } from "./api";
 import { errorMessage } from "./hooks";
-import { FONT_JP, theme } from "./theme";
-import { ja, NoImage, type NoImageKind, s, type TagTone } from "./ui";
+import { glassStyle } from "./glass";
+import { FONT_JP, FONT_NUM_MEDIUM, glass, theme } from "./theme";
+import { artRadius, ja, NoImage, type NoImageKind, s, type TagTone } from "./ui";
 
 /**
  * 「−」「＋」 of a quantity stepper (A56). When it cannot be pressed the outline stays and only the
@@ -20,9 +21,9 @@ export function QtyButton({ sign, onPress, disabled, accessibilityHint }: { sign
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, ...glassStyle, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
     >
-      <Text style={{ fontFamily: FONT_JP, fontSize: 20, lineHeight: 24, color: disabled ? "#C4BFB6" : theme.text }}>{sign}</Text>
+      <Text style={{ fontFamily: FONT_JP, fontSize: 20, lineHeight: 24, color: disabled ? "#55555C" : theme.text }}>{sign}</Text>
     </Pressable>
   );
 }
@@ -59,12 +60,12 @@ export function jaDate(iso: string): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-/** Square photo; without one, the paper placeholder with the kind's icon (voice = waveform, A51). */
+/** Square photo; without one, the night placeholder with the kind's icon (voice = waveform, A51). */
 export function ShopPhoto({ uri, size, label, kind = "goods" }: { uri: string | null; size: number; label: string; kind?: NoImageKind }) {
   return uri ? (
-    <Image source={{ uri }} style={{ width: size, height: size, borderRadius: theme.radiusPhoto, backgroundColor: theme.elevated }} contentFit="cover" accessible accessibilityLabel={label} />
+    <Image source={{ uri }} style={{ width: size, height: size, borderRadius: artRadius(size), backgroundColor: theme.surface }} contentFit="cover" accessible accessibilityLabel={label} />
   ) : (
-    <NoImage kind={kind} size={size} label={label} />
+    <NoImage kind={kind} size={size} label={label} seed={label || kind} />
   );
 }
 
@@ -83,17 +84,17 @@ export function PrizeTable({ item }: { item: ShopItemView }) {
           key={p.id}
           accessible
           accessibilityLabel={`${p.rankLabel}、${p.title}、残り${p.quantityLeft}、全${p.quantityTotal}、次に出る確率${left ? formatOdds(odds.get(p.id) ?? 0) : "なし"}`}
-          style={{ flexDirection: "row", gap: theme.space(1.5), alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.border }}
+          style={{ flexDirection: "row", gap: theme.space(1.5), alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: glass.rule }}
         >
           <ShopPhoto uri={p.imageUrl} size={52} label="" kind={prizeKind(p.digitalKind)} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[s.body, { fontSize: 14 }]} numberOfLines={2}>
-              <Text style={{ color: theme.text }}>{p.rankLabel}</Text>
+            <Text style={[s.body, { fontSize: 13, lineHeight: 19 }]} numberOfLines={2}>
+              <Text style={{ color: theme.accent }}>{p.rankLabel}</Text>
               {` ${ja(p.title)}`}
             </Text>
             <Text style={s.sub}>{`残り${p.quantityLeft}/${p.quantityTotal}`}{p.digitalKind ? `・${p.digitalKind === "wallpaper" ? "壁紙" : p.digitalKind === "audio" ? "ボイス" : "動画"}` : ""}</Text>
           </View>
-          <Text style={{ fontFamily: FONT_JP, fontSize: 14, color: p.quantityLeft ? theme.text : theme.sub, minWidth: 64, textAlign: "right" }}>
+          <Text style={{ fontFamily: FONT_NUM_MEDIUM, fontVariant: ["tabular-nums"], fontSize: 13, color: p.quantityLeft ? theme.text : theme.sub, minWidth: 64, textAlign: "right" }}>
             {left ? formatOdds(odds.get(p.id) ?? 0) : "—"}
           </Text>
         </View>
@@ -103,8 +104,8 @@ export function PrizeTable({ item }: { item: ShopItemView }) {
         <View accessible style={[s.card, { flexDirection: "row", gap: theme.space(1.5), alignItems: "center" }]}>
           <ShopPhoto uri={lastOne.imageUrl} size={52} label="" kind={prizeKind(lastOne.digitalKind)} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[s.body, { fontSize: 14 }]}>
-              <Text style={{ color: theme.text }}>ラストワン賞</Text>
+            <Text style={[s.body, { fontSize: 13, lineHeight: 19 }]}>
+              <Text style={{ color: theme.accent }}>ラストワン賞</Text>
               {` ${ja(lastOne.title)}${lastOne.quantityLeft ? "" : "（渡りました）"}`}
             </Text>
             <Text style={s.sub}>箱の最後の1回を引いた方に、その回の賞とは別に差し上げます。確率と残りの数には入りません。販売が終わるまでに箱が空にならなかったときは、どなたにも差し上げません。</Text>

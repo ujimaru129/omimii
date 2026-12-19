@@ -48,12 +48,14 @@ export interface JacketTone {
   sub: string;
   /** hairline */
   rule: string;
+  /** A+ (ADR-0042): the colour a work without an image glows in, on the night ground */
+  glow: string;
 }
 export const JACKET_TONES: readonly JacketTone[] = [
-  { bg: "#E5E0D7", fg: "#24211C", sub: "#5A5348", rule: "#CCC4B7" },
-  { bg: "#DDE2DE", fg: "#1F2622", sub: "#505A54", rule: "#C2CAC4" },
-  { bg: "#EAE2D9", fg: "#2B241E", sub: "#5F5348", rule: "#D3C7BA" },
-  { bg: "#DEE0E4", fg: "#1E2128", sub: "#525760", rule: "#C4C8CF" },
+  { bg: "#E5E0D7", fg: "#24211C", sub: "#5A5348", rule: "#CCC4B7", glow: "#FF6A2B" },
+  { bg: "#DDE2DE", fg: "#1F2622", sub: "#505A54", rule: "#C2CAC4", glow: "#2F8F9F" },
+  { bg: "#EAE2D9", fg: "#2B241E", sub: "#5F5348", rule: "#D3C7BA", glow: "#D99A45" },
+  { bg: "#DEE0E4", fg: "#1E2128", sub: "#525760", rule: "#C4C8CF", glow: "#3FA88A" },
 ];
 export function jacketTone(seed: string): JacketTone {
   return JACKET_TONES[hashSeed(seed) % JACKET_TONES.length] ?? (JACKET_TONES[0] as JacketTone);

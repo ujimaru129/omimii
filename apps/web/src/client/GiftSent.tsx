@@ -24,7 +24,7 @@ export function GiftCardView({ card, senderName, message, product }: { card: Gif
   return (
     <div className="gift-card">
       <div className="gift-card-head"><Icon name="gift" size={20} />{card === "simple" ? "プレゼント" : GIFT_CARD_LABEL[card]}</div>
-      <b style={{ fontSize: 18 }}><Ja>{senderName ? `${senderName}さんからのプレゼント` : "プレゼントが届いています"}</Ja></b>
+      <b style={{ fontSize: 16 }}><Ja>{senderName ? `${senderName}さんからのプレゼント` : "プレゼントが届いています"}</Ja></b>
       {message ? <p className="gift-card-msg"><Ja>{message}</Ja></p> : null}
       <div className="gift-item">
         <Art src={product.artworkUrl} alt="" seed={product.title} kind={product.kind} />

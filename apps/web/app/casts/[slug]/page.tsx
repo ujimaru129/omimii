@@ -32,6 +32,7 @@ export default async function CastPage({ params }: Props) {
   if (!c) notFound();
   return (
     <div>
+      <div className="page-glow" aria-hidden="true" />
       <section className="hero">
         <div className="hero-in">
           <div className="hero-art round-art"><Art src={c.imageUrl} alt={`${c.name}の写真`} seed={c.name} round /></div>
@@ -43,9 +44,9 @@ export default async function CastPage({ params }: Props) {
       </section>
       <div className="body-wash">
         <main className="wrap" style={{ paddingTop: 24 }}>
-          {c.bio ? <p style={{ color: "var(--sub)", fontSize: 16, maxWidth: 720 }}><Ja>{c.bio}</Ja></p> : null}
+          {c.bio ? <p className="desc" style={{ maxWidth: 720 }}><Ja>{c.bio}</Ja></p> : null}
           <section className="section" aria-labelledby="works">
-            <SectionHead id="works" title="作品" en="Works" />
+            <SectionHead id="works" title="作品" />
             <ProductGrid items={c.products} />
           </section>
         </main>

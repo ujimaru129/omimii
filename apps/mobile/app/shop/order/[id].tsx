@@ -91,7 +91,7 @@ export default function ShopOrderScreen() {
           <Text style={s.h2} accessibilityRole="header">くじの結果</Text>
           {revealed && order.draws.length > 1 ? <Body>{summary(order.draws)}</Body> : null}
           {!revealed ? (
-            <PrimaryCta label="結果を見る" en="OPEN" onPress={() => setRevealed(true)} />
+            <PrimaryCta label="結果を見る" onPress={() => setRevealed(true)} />
           ) : (
             order.draws.map((d) => (
               <View key={d.seq} accessible accessibilityLabel={`${d.lastOne ? "ラストワン賞" : `${d.seq}回目`}、${d.rankLabel}、${d.title}${d.revoked ? "、返金済み" : ""}`} style={[s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: d.revoked ? 0.5 : 1 }]}>

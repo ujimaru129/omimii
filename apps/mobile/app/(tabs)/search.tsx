@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { type CatalogItem, JACKET_TONES, KIND_LABEL_EN, type ProductKind } from "@mimii/domain";
+import { type CatalogItem, type ProductKind } from "@mimii/domain";
 import { router } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,8 +7,9 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { api } from "../../src/api";
 import { IconButton, TabHeader, withAlpha } from "../../src/components";
 import { useAsync, usePaged } from "../../src/hooks";
-import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Chip, EnLabel, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { glassStyle, Glow } from "../../src/glass";
+import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /**
  * H02 探す: 検索、種類、ASMR音、出演者、尺. Cursor paging, explicit 0-result state.
@@ -54,7 +55,7 @@ export default function Search() {
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={{ paddingHorizontal: theme.space(2), gap: theme.space(0.5), paddingBottom: TAB_SCREEN_BOTTOM }}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2.5), gap: theme.space(0.5), paddingBottom: TAB_SCREEN_BOTTOM }}
       data={list.items}
       keyExtractor={(i) => i.id}
       keyboardShouldPersistTaps="handled"
@@ -63,8 +64,8 @@ export default function Search() {
       onEndReached={list.loadMore}
       ListHeaderComponent={
         <TabHeader title="探す">
-          <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius, paddingHorizontal: 12, minHeight: theme.minTap, gap: 8 }}>
-            <Ionicons name="search" size={20} color={theme.sub} accessibilityElementsHidden importantForAccessibility="no" />
+          <View style={{ flexDirection: "row", alignItems: "center", ...glassStyle, borderRadius: 24, paddingLeft: 16, paddingRight: 6, minHeight: 48, gap: 8 }}>
+            <Ionicons name="search" size={18} color={theme.sub} accessibilityElementsHidden importantForAccessibility="no" />
             <TextInput
               value={text}
               onChangeText={setText}
@@ -73,7 +74,7 @@ export default function Search() {
               accessibilityLabel="検索"
               returnKeyType="search"
               onSubmitEditing={() => setQ(text.trim())}
-              style={{ flex: 1, color: theme.text, fontFamily: FONT_JP, fontSize: 16, minHeight: theme.minTap }}
+              style={{ flex: 1, color: theme.text, fontFamily: FONT_JP, fontSize: 14, minHeight: 44 }}
               maxLength={100}
             />
             {text ? <IconButton icon="close-circle" label="検索語を消す" onPress={() => { setText(""); setQ(""); }} color={theme.muted} iconSize={20} size={36} /> : null}
@@ -103,7 +104,7 @@ export default function Search() {
               <View style={{ flexDirection: "row", gap: theme.space(1) }}>
                 {KINDS.map((k, i) => <KindTile key={k.value} kind={k} tone={i} onPress={() => setKind(k.value)} />)}
               </View>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: theme.space(1.5) }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: theme.space(1) }}>
                 {SOUND_TAGS.map((t) => <BrowseTile key={t} label={t} onPress={() => setTag(t)} />)}
               </View>
               <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">すべての作品</Text>
@@ -125,35 +126,35 @@ export default function Search() {
   );
 }
 
-/** Browse tile (2 columns): paper card, a hairline border and the label — no color coding (B 誌面). */
+/** Browse tile (2 columns): a glass card with the label and a chevron (ADR-0042). */
 function BrowseTile({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}で絞り込む`}
       onPress={onPress}
-      style={({ pressed }) => ({ width: "48.4%", minHeight: 64, borderRadius: theme.radius, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
+      style={({ pressed }) => ({ width: "48.8%", minHeight: 52, borderRadius: 16, ...glassStyle, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
     >
-      <Text style={{ flex: 1, color: theme.text, fontFamily: FONT_JP, fontSize: 15 }} numberOfLines={2}>{label}</Text>
-      <Ionicons name="chevron-forward" size={16} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
+      <Text style={{ flex: 1, color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 13 }} numberOfLines={2}>{label}</Text>
+      <Ionicons name="chevron-forward" size={14} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
     </Pressable>
   );
 }
 
-/** Kind tile (A08): paper tone, the English line label, the Japanese name and what it is. */
+/** Kind tile (A08): a glass card with a soft glow of its own colour, the name and what it is. */
+const KIND_GLOW = [theme.accent, theme.teal, "#C9A66B"] as const;
 function KindTile({ kind, tone, onPress }: { kind: (typeof KINDS)[number]; tone: number; onPress: () => void }) {
-  const t = JACKET_TONES[[0, 1, 3][tone] ?? 0] ?? JACKET_TONES[0];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${kind.label}（${kind.note}）で絞り込む`}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, minHeight: 96, borderRadius: theme.radiusPhoto, backgroundColor: t?.bg, padding: 12, justifyContent: "space-between", opacity: pressed ? 0.75 : 1 })}
+      style={({ pressed }) => ({ flex: 1, minHeight: 88, borderRadius: 18, ...glassStyle, overflow: "hidden", padding: 12, justifyContent: "flex-end", opacity: pressed ? 0.75 : 1 })}
     >
-      <EnLabel color={t?.sub} size={10} spacing={2.2}>{KIND_LABEL_EN[kind.value]}</EnLabel>
+      <Glow color={KIND_GLOW[tone] ?? theme.accent} x={-40} y={-70} width={160} height={150} opacity={0.5} />
       <View style={{ gap: 2 }}>
-        <Text style={{ color: t?.fg, fontFamily: FONT_JP, fontSize: 16, lineHeight: 22 }} numberOfLines={1}>{kind.label}</Text>
-        <Text style={{ color: t?.sub, fontFamily: FONT_JP, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>{kind.note}</Text>
+        <Text style={{ color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: 15, lineHeight: 21 }} numberOfLines={1}>{kind.label}</Text>
+        <Text style={{ color: theme.soft, fontFamily: FONT_JP, fontSize: 11, lineHeight: 15 }} numberOfLines={1}>{kind.note}</Text>
       </View>
     </Pressable>
   );
@@ -163,7 +164,7 @@ function KindTile({ kind, tone, onPress }: { kind: (typeof KINDS)[number]; tone:
  * One row of filter chips. The row runs to the screen edges and fades out on the right, so a chip
  * cut at the edge reads as "more this way" (A09).
  */
-const ROW_BLEED = theme.space(2);
+const ROW_BLEED = theme.space(2.5);
 function ChipRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={{ gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel={label}>

@@ -38,9 +38,10 @@ export default async function ShopItemPage({ params }: Props) {
   const physical = i.kind === "goods" || i.lotteryMode === "physical";
   return (
     <div>
+      <div className="page-glow" aria-hidden="true" />
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} /></div>
+          <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} /></div>
           <div className="hero-meta">
             <p className="eyebrow">{i.kind === "lottery" ? (i.lotteryMode === "digital" ? "オンラインくじ（デジタル景品）" : "オンラインくじ") : "グッズ"}</p>
             <h1><Ja>{i.title}</Ja></h1>
@@ -56,7 +57,7 @@ export default async function ShopItemPage({ params }: Props) {
         <main className="wrap" style={{ paddingTop: 24 }}>
           <ShopBuyPanel item={{ id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, priceJpy: i.priceJpy, shippingJpy: i.shippingJpy, maxPerOrder: i.maxPerOrder, stockLeft: i.stockLeft, status: i.status, shipsNote: i.shipsNote }} />
 
-          {i.description ? <section className="section" style={{ maxWidth: 720 }}><p style={{ color: "var(--sub)", fontSize: 16, whiteSpace: "pre-wrap" }}><Ja>{i.description}</Ja></p></section> : null}
+          {i.description ? <section className="section" style={{ maxWidth: 720 }}><p className="desc" style={{ whiteSpace: "pre-wrap" }}><Ja>{i.description}</Ja></p></section> : null}
 
           {i.kind === "lottery" ? (
             <section className="section" aria-labelledby="prizes" style={{ maxWidth: 760 }}>

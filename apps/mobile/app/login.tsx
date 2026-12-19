@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput,
 import { authConfigured, sendCode, verifyCode } from "../src/auth";
 import { Banner } from "../src/components";
 import { previewMode } from "../src/preview/mode";
-import { FONT_JP, theme } from "../src/theme";
+import { FONT_JP, FONT_JP_MEDIUM, theme } from "../src/theme";
 import { Body, Button, goBack, H1, ja, s, Sub, TextButton } from "../src/ui";
 
 /**
@@ -71,7 +71,7 @@ export default function Login() {
 
   // The error sits right under the field it is about (A36), pulled up to it from the screen's 16px gap.
   const errorText = error ? (
-    <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body, lineHeight: 22, marginTop: -theme.space(1) }} accessibilityLiveRegion="assertive">{ja(error)}</Text>
+    <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: 13, lineHeight: 20, marginTop: -theme.space(1) }} accessibilityLiveRegion="assertive">{ja(error)}</Text>
   ) : null;
 
   return (
@@ -131,8 +131,8 @@ export default function Login() {
         )}
         <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします。</Sub>
         <View style={{ flexDirection: "row", gap: theme.space(2) }}>
-          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>利用規約</Text></Pressable>
-          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/privacy")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>プライバシーポリシー</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent, fontFamily: FONT_JP_MEDIUM }]}>利用規約</Text></Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push("/legal/privacy")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.accent, fontFamily: FONT_JP_MEDIUM }]}>プライバシーポリシー</Text></Pressable>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

@@ -3,9 +3,14 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../src/client/auth";
 import { HeaderNav } from "../src/client/HeaderNav";
-// One weight (ADR-0030): Noto Sans JP for text, Jost for short English labels (both OFL).
+// A+ (ADR-0042): Noto Sans JP for Japanese, Inter for latin letters and numbers (both OFL), 400-700.
 import "@fontsource/noto-sans-jp/400.css";
-import "@fontsource/jost/latin-400.css";
+import "@fontsource/noto-sans-jp/500.css";
+import "@fontsource/noto-sans-jp/700.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
 import "./globals.css";
 
 const brand = brandFromEnv(process.env);
@@ -16,7 +21,8 @@ export const metadata: Metadata = {
   applicationName: brand.name,
   ...(process.env.WEB_BASE_URL ? { metadataBase: new URL(process.env.WEB_BASE_URL) } : {}),
 };
-export const viewport: Viewport = { themeColor: "#F8F6EF", colorScheme: "light" };
+// the store is always night (ADR-0042): the browser chrome matches the ground
+export const viewport: Viewport = { themeColor: "#0C0C0E", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

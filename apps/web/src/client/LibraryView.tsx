@@ -70,7 +70,7 @@ export function LibraryView() {
 
   return (
     <>
-      <section className="hero">
+      <section className="hero lib-hero">
         <div className="hero-in" style={{ display: "grid", gap: 8 }}>
           <p className="eyebrow">ライブラリ</p>
           <h1>購入した作品</h1>

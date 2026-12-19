@@ -2,7 +2,7 @@
 import type { AdminOverview } from "@mimii/domain";
 import { BillingAttentionCards } from "./OrdersView";
 import { Ja } from "../Ja";
-import { fmtDate, Help, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
+import { ArtThumb, fmtDate, Help, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
 
 export function OverviewView() {
   const me = useMe();
@@ -114,7 +114,7 @@ export function OverviewView() {
               <tbody>
                 {data.reviewQueue.map((r) => (
                   <tr key={r.id}>
-                    <td className="col-title"><a className="title" href={`/admin/products/${r.id}`}><Ja>{r.title}</Ja></a><div className="sub">{r.castName}・{KIND_LABEL[r.kind]}</div></td>
+                    <td className="col-title"><div className="title-cell"><ArtThumb seed={r.title} /><div><a className="title" href={`/admin/products/${r.id}`}><Ja>{r.title}</Ja></a><div className="sub">{r.castName}・{KIND_LABEL[r.kind]}</div></div></div></td>
                     <td className="num"><Status s={r.status} /></td>
                   </tr>
                 ))}

@@ -20,23 +20,22 @@ export default async function ShopPage() {
   const goods = items.filter((i) => i.kind === "goods");
   return (
     <main className="wrap" style={{ paddingTop: 40 }}>
-      {/* browsing page top: the heading with its English label beside it; ご注文の確認 is its own link (W29) */}
+      {/* browsing page top: the heading; ご注文の確認 is its own link (W29) */}
       <section className="section">
         <div className="title-row">
           <h1>ショップ</h1>
-          <span className="en" aria-hidden="true">Shop</span>
           <a className="head-link" href="/shop/orders">ご注文の確認</a>
         </div>
         <p className="sub"><Ja>キャストのグッズと、ハズレなしのオンラインくじ。</Ja></p>
       </section>
-      {[{ id: "shop-lottery", label: "オンラインくじ", en: "Lottery", list: lotteries }, { id: "shop-goods", label: "グッズ", en: "Goods", list: goods }].map((g) => g.list.length ? (
+      {[{ id: "shop-lottery", label: "オンラインくじ", list: lotteries }, { id: "shop-goods", label: "グッズ", list: goods }].map((g) => g.list.length ? (
         <section key={g.id} className="section" aria-labelledby={g.id}>
-          <SectionHead id={g.id} title={g.label} en={g.en} />
+          <SectionHead id={g.id} title={g.label} />
           <ul className="grid">
             {g.list.map((i) => (
               <li key={i.id}>
                 <a className="tile" href={`/shop/${i.slug}`}>
-                  <Art src={i.imageUrl} alt="" seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} />
+                  <Art src={i.imageUrl} alt="" seed={i.title} />
                   <span className="t"><Ja>{i.title}</Ja></span>
                   <span className="s">{`${formatYen(i.priceJpy)}${i.kind === "lottery" ? "／1回" : ""}`}</span>
                   {i.status === "on_sale" ? null : <Tag>{SHOP_STATUS_LABEL[i.status]}</Tag>}

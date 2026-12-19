@@ -12,8 +12,8 @@ import { usePhotobookOffline } from "../../src/photobook-offline";
 import { usePhotobooks } from "../../src/photobooks";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
-import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Button, Chip, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
+import { FONT_NUM_SEMIBOLD, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { Artwork, Button, Chip, GlassIconButton, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
  * L01 ライブラリ: purchased tracks with grant state, newest purchase or recently played first.
@@ -52,7 +52,7 @@ export default function Library() {
   if (!ready) return <StateView loading />;
   if (!signedIn) {
     return (
-      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+      <View style={[s.screen, { paddingHorizontal: theme.space(2.5) }]}>
         <TabHeader title="ライブラリ" />
         <LoginPrompt message="購入した作品は、ログインすると表示されます。" onLogin={() => router.push("/login")} />
       </View>
@@ -75,7 +75,7 @@ export default function Library() {
     <>
     <FlatList
       style={s.screen}
-      contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM }}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM }}
       data={items}
       keyExtractor={(i) => i.trackId}
       onEndReached={list.loadMore}
@@ -83,7 +83,7 @@ export default function Library() {
       ListHeaderComponent={
         <TabHeader
           title="ライブラリ"
-          right={<IconButton icon="download-outline" label="ダウンロードの管理" onPress={() => router.push("/downloads")} iconSize={24} />}
+          right={<GlassIconButton icon="download-outline" label="ダウンロードの管理" onPress={() => router.push("/downloads")} />}
         >
           {!net.online ? <Banner tone="caution">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner> : null}
           {playlists.enabled ? (
@@ -94,9 +94,9 @@ export default function Library() {
               accessibilityLabel={`プレイリスト、${playlists.items.length}件`}
               accessibilityHint="プレイリストの一覧を開きます"
             >
-              <Icon name="list" size={24} color={theme.accent} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.body}>プレイリスト</Text>
+              <Icon name="list" size={22} color={theme.accent} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.rowTitle, { fontSize: 14 }]}>プレイリスト</Text>
                 <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => ja(p.name)).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
@@ -110,15 +110,15 @@ export default function Library() {
               accessibilityLabel={`写真集、${bookTitles.length}冊`}
               accessibilityHint="購入した写真集の一覧を開きます"
             >
-              <Icon name="images-outline" size={24} color={theme.accent} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.body}>写真集</Text>
+              <Icon name="images-outline" size={22} color={theme.accent} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.rowTitle, { fontSize: 14 }]}>写真集</Text>
                 <Sub numberOfLines={1}>{bookTitles.slice(0, 3).map(ja).join("・")}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
             </Pressable>
           ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             <Chip label="購入順" selected={sort === "purchased"} onPress={() => setSort("purchased")} />
             <Chip label="最近再生" selected={sort === "played"} onPress={() => setSort("played")} />
             <Chip label="ダウンロード済み" selected={filter === "downloaded"} onPress={() => setFilter(filter === "downloaded" ? "all" : "downloaded")} />
@@ -162,24 +162,24 @@ export default function Library() {
               accessibilityLabel={[item.title, item.cast.name, formatDuration(item.durationMs), progress, dl?.status === "done" ? "ダウンロード済み" : null, note ?? offlineNote, isCurrent ? "再生中" : null].filter(Boolean).join("、")}
               accessibilityHint={can ? (isCurrent ? "プレイヤーを開きます" : "再生します") : undefined}
             >
-              {/* A19: how far it has been played runs along the bottom edge of the jacket, not under the text. */}
-              <View style={{ width: 60, height: 60, borderRadius: theme.radiusPhoto, overflow: "hidden" }}>
-                <Artwork uri={item.artworkUrl} size={60} label="" seed={item.title} />
+              {/* A19: how far it has been played runs along the bottom edge of the square, not under the text. */}
+              <View style={{ width: 48, height: 48, borderRadius: theme.radiusArt.small, overflow: "hidden" }}>
+                <Artwork uri={item.artworkUrl} size={48} label="" seed={item.title} />
                 {progress ? (
-                  <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(248,246,239,0.75)" }}>
-                    <View style={{ width: `${Math.round(Math.min(1, (item.positionMs ?? 0) / item.durationMs) * 100)}%`, height: 3, backgroundColor: theme.text }} />
+                  <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(0,0,0,0.5)" }}>
+                    <View style={{ width: `${Math.round(Math.min(1, (item.positionMs ?? 0) / item.durationMs) * 100)}%`, height: 3, backgroundColor: theme.accent }} />
                   </View>
                 ) : null}
               </View>
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={s.body} numberOfLines={2}>{ja(item.title)}</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.rowTitle, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{ja(item.title)}</Text>
                 {/* The playing mark lives on the sub line, so the title keeps its own left edge (A16). */}
-                <Text style={s.sub} numberOfLines={1}>
-                  {isCurrent ? <Text style={{ color: theme.text }}>再生中・</Text> : null}
+                <Text style={s.meta} numberOfLines={1}>
+                  {isCurrent ? <Text style={{ color: theme.accent }}>再生中・</Text> : null}
                   {/* Length first, then the cast (A17): on a narrow screen the cast name is what gets cut. */}
                   {[formatDuration(item.durationMs), ja(item.cast.name), progress].filter(Boolean).join("・")}
                 </Text>
-                {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{ja(note ?? offlineNote ?? "")}</Text> : null}
+                {note || offlineNote ? <Text style={[s.meta, { color: note ? theme.error : theme.sub }]}>{ja(note ?? offlineNote ?? "")}</Text> : null}
               </View>
             </Pressable>
             {/* The two row actions sit side by side with no gap, pulled into the edge padding (A17: more room for the text). */}
@@ -296,7 +296,7 @@ function DownloadButton({ item, entry }: { item: LibraryItem; entry: DownloadEnt
         style={{ width: theme.minTap, height: theme.minTap, alignItems: "center", justifyContent: "center" }}
       >
         <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: theme.accent, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: theme.accent, fontFamily: FONT_JP, fontSize: 9 }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
+          <Text style={{ color: theme.accent, fontFamily: FONT_NUM_SEMIBOLD, fontSize: 9 }} allowFontScaling={false}>{`${Math.round(entry.progress * 100)}`}</Text>
         </View>
       </Pressable>
     );

@@ -18,7 +18,7 @@ import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
-import { Body, Button, goBack, s, StateView, Sub } from "../../src/ui";
+import { Body, Button, goBack, ja, s, StateView, Sub } from "../../src/ui";
 
 /** Tickets are renewed this long before they expire (the list is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -162,10 +162,10 @@ export function BonusCard({ b, product, keep = true }: { b: BonusItem; product: 
   const file = local && "uri" in local ? local.uri : null;
   const playable = b.kind === "audio" || b.kind === "video";
   return (
-    <View style={{ gap: theme.space(1), padding: theme.space(2), borderRadius: theme.radiusLg, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border }}>
+    <View style={[s.card, { gap: theme.space(1) }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
-        <Text style={s.sub}>{BONUS_KIND_LABEL[b.kind]}</Text>
-        <Text style={[s.body, { flex: 1 }]} accessibilityRole="header">{b.title}</Text>
+        <Text style={[s.sub, { color: theme.accent }]}>{BONUS_KIND_LABEL[b.kind]}</Text>
+        <Text style={[s.rowTitle, { flex: 1, fontSize: 14 }]} accessibilityRole="header">{ja(b.title)}</Text>
       </View>
       {!b.available ? <Sub>この特典は配信を終了しました。</Sub>
         : b.kind === "wallpaper" ? <Wallpaper b={b} />

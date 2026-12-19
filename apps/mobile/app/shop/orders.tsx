@@ -5,7 +5,7 @@ import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { useAsync } from "../../src/hooks";
 import { FULFILMENT, jaDate, ORDER_STATUS, orderTag, ShopPhoto, yen } from "../../src/shop";
-import { theme } from "../../src/theme";
+import { FONT_JP_MEDIUM, theme } from "../../src/theme";
 import { ja, LoginPrompt, s, StateView, Sub, Tag } from "../../src/ui";
 
 /** Shop order history (ADR-0031): the signed-in user's own orders only (server-enforced). */
@@ -51,7 +51,7 @@ export default function ShopOrdersScreen() {
           );
         })}
       <Pressable accessibilityRole="button" onPress={() => router.push("/shop/prizes")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
-        <Text style={[s.body, { textDecorationLine: "underline" }]}>くじの特典</Text>
+        <Text style={[s.body, { color: theme.accent, fontFamily: FONT_JP_MEDIUM, fontSize: 13 }]}>くじの特典</Text>
       </Pressable>
     </ScrollView>
   );

@@ -2,7 +2,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FONT_JP, theme } from "./theme";
+import { glassStyle } from "./glass";
+import { FONT_JP, glass, theme } from "./theme";
 import { ja, s } from "./ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -17,8 +18,9 @@ export function Icon({ name, size, color }: { name: AnyIcon; size: number; color
 }
 
 /**
- * Round icon button (Ionicons). Always ≥ 48pt hit area and labelled.
- * `primary` / `light` = ink disc with a white glyph (the big play buttons).
+ * Round icon button (Ionicons). Always ≥ 44pt hit area and labelled.
+ * `primary` = accent disc (dark glyph), `light` = white disc (dark glyph; the big play buttons),
+ * `glass` = a glass circle (ADR-0042 5 丸いアイコンボタン).
  */
 export function IconButton(props: {
   icon: AnyIcon;
@@ -31,13 +33,15 @@ export function IconButton(props: {
   color?: string;
   disabled?: boolean;
   selected?: boolean;
-  /** disc colour for primary/light (default ink); e.g. paper on the night player */
+  /** glass circle behind the glyph */
+  glass?: boolean;
+  /** disc colour for primary/light */
   fill?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const size = props.size ?? theme.minTap;
   const filled = props.primary || props.light;
-  const color = props.color ?? (filled ? theme.onAccent : props.selected ? theme.accent : theme.text);
+  const color = props.color ?? (props.primary ? theme.onAccent : props.light ? theme.bg : props.selected ? theme.accent : theme.text);
   return (
     <Pressable
       accessibilityRole="button"
@@ -49,7 +53,8 @@ export function IconButton(props: {
       style={({ pressed }) => [
         {
           width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
-          backgroundColor: filled ? (props.fill ?? theme.accent) : "transparent",
+          backgroundColor: filled ? (props.fill ?? (props.primary ? theme.accent : theme.text)) : "transparent",
+          ...(props.glass && !filled ? glassStyle : null),
           opacity: props.disabled ? 0.35 : pressed ? 0.65 : 1,
           transform: [{ scale: pressed && filled ? 0.96 : 1 }],
         },
@@ -70,7 +75,7 @@ export function ProgressBar({ value, height = 3, label }: { value: number; heigh
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
     <View
-      style={{ height, backgroundColor: theme.border, borderRadius: height, overflow: "hidden" }}
+      style={{ height, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: height, overflow: "hidden" }}
       accessible={Boolean(label)}
       accessibilityRole="progressbar"
       accessibilityLabel={label}
@@ -86,18 +91,18 @@ export function ProgressBar({ value, height = 3, label }: { value: number; heigh
  * `warn` (red) only for errors — red is for errors and destructive actions (UI rule 4).
  */
 const BANNER_TONE = {
-  info: { bg: theme.elevated, line: theme.accent, fg: theme.text },
-  caution: { bg: "#FBF1CC", line: "#C9A227", fg: "#4A3B00" },
-  warn: { bg: theme.warnBg, line: theme.error, fg: theme.error },
+  info: { bg: "rgba(255,255,255,0.06)", line: theme.muted, fg: theme.text },
+  caution: { bg: "rgba(245,200,76,0.1)", line: theme.caution, fg: "#F7DC8E" },
+  warn: { bg: "rgba(255,92,108,0.1)", line: theme.error, fg: "#FF8A95" },
 } as const;
 export function Banner({ tone = "info", children }: { tone?: "info" | "caution" | "warn"; children: ReactNode }) {
   const c = BANNER_TONE[tone];
   return (
     <View
-      style={{ backgroundColor: c.bg, borderLeftWidth: 3, borderLeftColor: c.line, paddingHorizontal: theme.space(2), paddingVertical: theme.space(1), borderRadius: 6 }}
+      style={{ backgroundColor: c.bg, borderLeftWidth: 3, borderLeftColor: c.line, paddingHorizontal: theme.space(2), paddingVertical: theme.space(1), borderRadius: 10 }}
       accessibilityLiveRegion="polite"
     >
-      <Text style={{ color: c.fg, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 19 }}>{typeof children === "string" ? ja(children) : children}</Text>
+      <Text style={{ color: c.fg, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 18 }}>{typeof children === "string" ? ja(children) : children}</Text>
     </View>
   );
 }
@@ -107,12 +112,12 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(31,29,36,0.4)" }} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={onClose} accessibilityLabel="閉じる" accessibilityRole="button" />
       <View
-        style={{ backgroundColor: theme.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: theme.space(2), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
+        style={{ backgroundColor: theme.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderBottomWidth: 0, borderColor: glass.line, padding: theme.space(2.5), paddingBottom: theme.space(2) + insets.bottom, gap: theme.space(1) }}
         accessibilityViewIsModal
       >
-        <View style={{ alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: theme.border, marginBottom: theme.space(1) }} />
+        <View style={{ alignSelf: "center", width: 40, height: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.2)", marginBottom: theme.space(1) }} />
         <Text style={s.h2} accessibilityRole="header">{title}</Text>
         {children}
       </View>
@@ -123,8 +128,8 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
 /** Settings/list row: label + optional detail, chevron or trailing control. */
 export function Row(props: { label: string; detail?: string; icon?: IconName; onPress?: () => void; trailing?: ReactNode; danger?: boolean; disabled?: boolean }) {
   const body = (
-    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 56, gap: theme.space(1.5), opacity: props.disabled ? 0.45 : 1 }}>
-      {props.icon ? <Ionicons name={props.icon} size={22} color={props.danger ? theme.error : theme.sub} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, gap: theme.space(1.5), opacity: props.disabled ? 0.45 : 1 }}>
+      {props.icon ? <Ionicons name={props.icon} size={20} color={props.danger ? theme.error : theme.sub} accessibilityElementsHidden importantForAccessibility="no" /> : null}
       <View style={{ flex: 1 }}>
         <Text style={[s.body, props.danger ? { color: theme.error } : null]}>{ja(props.label)}</Text>
         {props.detail ? <Text style={s.sub}>{ja(props.detail)}</Text> : null}
@@ -157,14 +162,14 @@ export function SwitchRow({ label, detail, value, onChange, disabled, icon }: { 
         label={label}
         {...(detail ? { detail } : {})}
         {...(icon ? { icon } : {})}
-        trailing={<Switch value={value} onValueChange={onChange} disabled={disabled === true} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={value ? theme.onAccent : theme.sub} {...({ activeThumbColor: theme.onAccent } as object)} />}
+        trailing={<Switch value={value} onValueChange={onChange} disabled={disabled === true} accessibilityLabel={label} trackColor={{ true: theme.accent, false: "#3A3A40" }} thumbColor={theme.text} {...({ activeThumbColor: theme.text } as object)} />}
       />
     </View>
   );
 }
 
 export function Divider() {
-  return <View style={{ height: 1, backgroundColor: theme.border }} />;
+  return <View style={{ height: 1, backgroundColor: glass.rule }} />;
 }
 
 export function formatBytes(n: number): string {
@@ -181,11 +186,11 @@ export function formatRemaining(ms: number): string {
   return `残り${min}分`;
 }
 
-/** Large left-aligned title for tab screens (they have no navigation header). */
+/** Left-aligned screen heading (20 / 700, ADR-0042 4) for tab screens (they have no navigation header). */
 export function TabHeader({ title, right, children }: { title: string; right?: ReactNode; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top + theme.space(2), gap: theme.space(1.5) }}>
+    <View style={{ paddingTop: insets.top + theme.space(1.5), gap: theme.space(1.5) }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: theme.minTap }}>
         <Text style={s.h1} accessibilityRole="header">{title}</Text>
         {right}

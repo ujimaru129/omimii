@@ -3,7 +3,7 @@ import type { AdminCast, AdminProductSummary } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Ja } from "../Ja";
-import { adm, fmtDate, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
+import { adm, ArtThumb, fmtDate, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
 
 const TABS = [
   { v: "", label: "すべて" },
@@ -64,7 +64,7 @@ export function ProductsView() {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td className="col-title"><a className="title" href={`/admin/products/${p.id}`}><Ja>{p.title}</Ja></a><div className="sub">{p.castName}<span className="ph-hide">・/{p.slug}</span></div></td>
+                  <td className="col-title"><div className="title-cell"><ArtThumb seed={p.title} /><div><a className="title" href={`/admin/products/${p.id}`}><Ja>{p.title}</Ja></a><div className="sub">{p.castName}<span className="ph-hide">・/{p.slug}</span></div></div></div></td>
                   <td className="ph-hide">{KIND_LABEL[p.kind]}</td>
                   <td className="num ph-hide">{p.trackCount}</td>
                   <td className="num">{yen(p.priceJpy)}</td>

@@ -46,7 +46,7 @@ export default async function LegalPage({ params }: Props) {
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
-        <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{LEGAL_TITLES[doc]}</h1>
+        <h1 className="legal-h">{LEGAL_TITLES[doc]}</h1>
         {legalIsFinal(t, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
         {/* W28: a table of contents with in-page links (the text itself is unchanged) */}
         <nav className="panel legal-toc" aria-labelledby="legal-toc-h" id="toc">
@@ -83,7 +83,7 @@ export default async function LegalPage({ params }: Props) {
     return (
       <main className="wrap legal" style={{ maxWidth: 760, paddingTop: 40 }}>
         <p className="eyebrow sub">{brand.name}</p>
-        <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{k.title}</h1>
+        <h1 className="legal-h">{k.title}</h1>
         {legalIsFinal(k, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
         <section className="panel">
           <dl className="legal-rows">
@@ -103,7 +103,7 @@ export default async function LegalPage({ params }: Props) {
   return (
     <main className="wrap" style={{ maxWidth: 760, paddingTop: 40 }}>
       <p className="eyebrow sub">{brand.name}</p>
-      <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{LEGAL_TITLES[doc]}</h1>
+      <h1 className="legal-h">{LEGAL_TITLES[doc]}</h1>
       <p className="note warn">{LEGAL_PENDING_NOTE}</p>
       <section className="panel">
         <h2>窓口</h2>

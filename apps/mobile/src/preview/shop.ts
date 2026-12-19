@@ -64,7 +64,7 @@ const items: ItemState[] = [
     id: "00000000-0000-4000-8000-00000000b003", slug: "acrylic-preview", kind: "goods", lotteryMode: null,
     title: "アクリルスタンド（テスト）", description: "高さ 15cm のアクリルスタンドです。",
     notes: "画像はイメージです。", imageUrl: art(curtain), cast: c1 ? { slug: c1.slug, name: c1.name } : null,
-    priceJpy: 1980, shippingJpy: 600, shipsNote: "ご注文から 14 日以内に発送", maxPerOrder: 5,
+    priceJpy: 1980, shippingJpy: 600, shipsNote: "ご注文から14日以内に発送", maxPerOrder: 5,
     stockLeft: 37, stockTotal: 200, status: "on_sale", saleStartsAt: null, saleEndsAt: null, prizes: [], storeSkus: [],
   },
 ];

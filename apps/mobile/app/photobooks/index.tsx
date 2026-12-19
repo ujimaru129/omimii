@@ -7,7 +7,7 @@ import { usePhotobookOffline } from "../../src/photobook-offline";
 import { usePhotobooks } from "../../src/photobooks";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
-import { Artwork, goBack, s, StateView, Sub } from "../../src/ui";
+import { Artwork, goBack, ja, s, StateView, Sub } from "../../src/ui";
 
 type Row = { productId: string; title: string; castName: string; photoCount: number; coverUrl: string | null; saved: boolean };
 
@@ -53,9 +53,9 @@ export default function Photobooks() {
             accessibilityLabel={`${item.title}、${item.castName}、${item.photoCount}枚${item.saved ? "、この端末に保存済み" : ""}`}
             accessibilityHint="写真集を開きます"
           >
-            <Artwork uri={item.coverUrl} size={72} label="" seed={item.title} />
+            <Artwork uri={item.coverUrl} size={72} label="" seed={item.title} kind="photobook" />
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={s.body} numberOfLines={2}>{item.title}</Text>
+              <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
               <Sub>{`${item.castName}・${item.photoCount}枚`}</Sub>
               {item.saved ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

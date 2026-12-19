@@ -166,11 +166,11 @@ export default function PlaylistScreen() {
                 accessibilityLabel={[`${index + 1}曲目`, item.title, item.cast.name, formatDuration(item.durationMs), downloaded(item.trackId) ? "ダウンロード済み" : null, note, isCurrent ? "再生中" : null].filter(Boolean).join("、")}
                 accessibilityHint={can ? (isCurrent ? "プレイヤーを開きます" : "ここから続けて再生します") : undefined}
               >
-                <Artwork uri={item.artworkUrl} size={52} label="" seed={item.title} />
+                <Artwork uri={item.artworkUrl} size={48} label="" seed={item.title} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.body} numberOfLines={2}>{ja(item.title)}</Text>
+                  <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
                   <Text style={s.sub} numberOfLines={1}>
-                    {isCurrent ? <Text style={{ color: theme.text }}>再生中・</Text> : null}
+                    {isCurrent ? <Text style={{ color: theme.accent }}>再生中・</Text> : null}
                     {[ja(item.cast.name), formatDuration(item.durationMs)].join("・")}
                   </Text>
                   {note ? <Text style={[s.sub, { color: item.grant === "active" ? theme.sub : theme.error }]}>{note}</Text> : null}

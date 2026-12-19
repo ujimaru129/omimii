@@ -11,7 +11,7 @@ import { Banner } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { previewMode } from "../../src/preview/mode";
-import { FONT_JP, theme } from "../../src/theme";
+import { FONT_JP_BOLD, FONT_NUM_BOLD, theme } from "../../src/theme";
 import { Artwork, Body, Button, Card, Chip, H2, ja, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 import { track } from "../../src/analytics";
 
@@ -109,10 +109,10 @@ export default function PurchaseScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={[s.pad, { paddingBottom: theme.space(4) + insets.bottom }]}>
       <View style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center" }}>
-        <Artwork uri={product.artworkUrl} size={88} label="" seed={product.title} style={s.shadow} />
+        <Artwork uri={product.artworkUrl} size={88} label="" seed={product.title} kind={product.kind === "photobook" ? "photobook" : "voice"} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={s.body} numberOfLines={2}>{ja(product.title)}</Text>
-          <Sub>{product.cast.name}</Sub>
+          <Text style={[s.rowTitle, { fontSize: 15, lineHeight: 21, fontFamily: FONT_JP_BOLD }]} numberOfLines={2}>{ja(product.title)}</Text>
+          <Text style={[s.sub, { color: theme.accent }]}>{ja(product.cast.name)}</Text>
           <Sub>{product.kind === "photobook"
             ? `${KIND_LABEL[product.kind]}・写真${product.photobook?.photoCount ?? 0}枚`
             : `${KIND_LABEL[product.kind]}・${product.photobook ? `写真${product.photobook.photoCount}枚・` : ""}${product.tracks.length}本・合計${formatDuration(product.durationMs)}`}</Sub>
@@ -121,7 +121,7 @@ export default function PurchaseScreen() {
 
       {phase.kind === "done" ? (
         <Card style={{ alignItems: "center", gap: theme.space(2), paddingVertical: theme.space(3) }}>
-          <Ionicons name="checkmark-circle" size={56} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" />
+          <Ionicons name="checkmark-circle" size={56} color={theme.done} accessibilityElementsHidden importantForAccessibility="no" />
           <H2>購入が完了しました</H2>
           <Body style={{ textAlign: "center", color: theme.sub }}>{product.kind === "photobook"
             ? "ライブラリの「写真集」に追加しました。同じアカウントでログインすれば、別の端末でも閲覧できます。"
@@ -156,12 +156,12 @@ export default function PurchaseScreen() {
       ) : (
         <>
           <Card style={{ gap: theme.space(1.5) }}>
-            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Body>お支払い金額</Body>
               {price === undefined ? (
                 <ActivityIndicator color={theme.accent} />
               ) : price ? (
-                <Text style={{ color: theme.text, fontFamily: FONT_JP, fontSize: 28 }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
+                <Text style={{ color: theme.text, fontFamily: FONT_NUM_BOLD, fontSize: 24, lineHeight: 30 }} accessibilityLabel={`価格 ${price} 税込`}>{price}</Text>
               ) : (
                 <Sub>取得できません</Sub>
               )}

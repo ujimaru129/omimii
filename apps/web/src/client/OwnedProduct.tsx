@@ -36,7 +36,7 @@ export function OwnedProduct({ slug, brandName }: { slug: string; brandName: str
     return (
       <main className="wrap narrow" style={{ paddingTop: 64 }}>
         <div className="center">
-          <h1 style={{ fontSize: 36 }}>ページが見つかりません</h1>
+          <h1 className="page-title">ページが見つかりません</h1>
           <p className="sub">販売が終了したか、URL が変わった可能性があります。</p>
           {signedIn ? null : <p className="sub">お持ちの作品は、ログインするとライブラリで見られます。</p>}
           <div className="cta">

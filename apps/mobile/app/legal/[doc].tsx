@@ -86,7 +86,7 @@ export default function Legal() {
         {legalIsFinal(k, op) ? null : <Banner tone="warn">{LEGAL_DRAFT_NOTE}</Banner>}
         <Card>
           {k.rows.map((r) => (
-            <View key={r.label} style={{ gap: 2, paddingVertical: 6, borderTopWidth: r === k.rows[0] ? 0 : 1, borderTopColor: theme.border }}>
+            <View key={r.label} style={{ gap: 2, paddingVertical: 6, borderTopWidth: r === k.rows[0] ? 0 : 1, borderTopColor: "rgba(255,255,255,0.08)" }}>
               <Text style={s.sub}>{r.label}</Text>
               <Marked text={r.value} />
             </View>

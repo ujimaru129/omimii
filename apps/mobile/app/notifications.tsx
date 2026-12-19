@@ -16,7 +16,7 @@ import {
 import { api } from "../src/api";
 import { useAuth } from "../src/auth";
 import { useShopAvailable } from "../src/shop";
-import { FONT_JP, theme } from "../src/theme";
+import { theme } from "../src/theme";
 import { Card, Chip, LoginPrompt, s, StateView, Sub } from "../src/ui";
 
 /**
@@ -155,7 +155,7 @@ export default function NotificationSettingsScreen() {
       </Card>
 
       <View style={{ gap: theme.space(1) }}>
-        <Text style={[s.h2, { fontFamily: FONT_JP, fontSize: 18 }]} accessibilityRole="header">おやすみ時間</Text>
+        <Text style={s.h2} accessibilityRole="header">おやすみ時間</Text>
         <Sub>この時間はお知らせしません。この間のお知らせは、おやすみ時間が終わってから届きます。</Sub>
         <Text style={s.sub} nativeID="quiet-start">開始</Text>
         {/* One row each that scrolls sideways, instead of 5 + 1 wrapped chips (A43). */}

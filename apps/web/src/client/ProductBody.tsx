@@ -1,4 +1,5 @@
-import { BONUS_KIND_LABEL, bonusSummary, formatDuration, itemLengthLabel, KIND_LABEL, KIND_LABEL_EN, type ProductDetail } from "@mimii/domain";
+import { BONUS_KIND_LABEL, bonusSummary, formatDuration, jacketTone, KIND_LABEL, type ProductDetail } from "@mimii/domain";
+import type { CSSProperties } from "react";
 import { Art } from "../components";
 import { Ja } from "./Ja";
 import { ChapterList } from "./ChapterList";
@@ -12,47 +13,49 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
   const tags = [...new Set(p.tracks.flatMap((t) => t.tags))];
   const photoSaveNote = p.fileDownload.photos ? "（写真のファイルも保存できます）" : "（オンラインで表示・保存はできません）";
 
+  // the page-top glow (ADR-0042 §2): accent behind an image, else the work's jacketTone glow colour
+  const glow = (p.artworkUrl ? { "--glow": "var(--accent)" } : { "--glow": jacketTone(p.title).glow }) as unknown as CSSProperties;
+  const length = p.kind === "photobook" ? null : `合計${formatDuration(p.durationMs)}`;
+  const rows: [string, string][] = [
+    ["収録", [p.kind === "photobook" ? null : `${p.tracks.length}本`, p.photobook ? `写真${p.photobook.photoCount}枚` : null].filter(Boolean).join("・")],
+    ...(p.bonuses.length ? [["購入特典", bonusSummary(p.bonuses)] as [string, string]] : []),
+    ...(gift && p.purchasable ? [["プレゼント", "贈れます"] as [string, string]] : []),
+    ...(p.fileDownload.audio || p.fileDownload.photos ? [["ファイルの保存", "購入後にできます"] as [string, string]] : []),
+  ];
+
   return (
     <>
-      <section className="hero">
+      <div className="page-glow" style={glow} aria-hidden="true" />
+      <section className="hero product-hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={p.kind} label={KIND_LABEL_EN[p.kind]} caption={p.cast.name} meta={itemLengthLabel({ kind: p.kind, durationMs: p.durationMs, photoCount: p.photobook?.photoCount })} /></div>
+          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={p.kind} /></div>
           <div className="hero-meta">
-            {/* the kind once, in Japanese (W19); the English kind label is only on the jacket */}
+            {/* the kind once, in Japanese (W19) */}
             <h1><Ja>{p.title}</Ja></h1>
+            <a className="cast-name" href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
             <p className="meta-line">
               <span>{KIND_LABEL[p.kind]}</span>
-              <span className="dot" />
-              <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
-              <span className="dot" />
-              {p.photobook ? <span>{`写真${p.photobook.photoCount}枚`}</span> : null}
-              {p.kind === "photobook" ? null : (
-                <>
-                  {p.photobook ? <span className="dot" /> : null}
-                  <span>{`${p.tracks.length}本`}</span>
-                  <span className="dot" />
-                  <span>{`合計${formatDuration(p.durationMs)}`}</span>
-                </>
-              )}
+              {p.photobook ? <><span className="dot" /><span>{`写真${p.photobook.photoCount}枚`}</span></> : null}
+              {length ? <><span className="dot" /><span>{`${p.tracks.length}本`}</span><span className="dot" /><span>{length}</span></> : null}
             </p>
             {/* W18: preview, price and purchase sit with the title (no gap across the page on PC) */}
             <ProductActions
               product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, previewUrl: p.previewUrl, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }}
               gift={gift}
             />
+            <div className="product-info stack">
+              {p.description ? <p className="desc"><Ja>{p.description}</Ja></p> : null}
+              <dl className="kv-panel glass">
+                {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+              {tags.length ? <ul className="chips" aria-label="タグ">{tags.map((t) => <li key={t}>{t}</li>)}</ul> : null}
+            </div>
           </div>
         </div>
       </section>
 
       <div className="body-wash">
-        <main className="wrap" style={{ paddingTop: 24 }}>
-          {p.description || tags.length ? (
-            <section className="section" style={{ maxWidth: 720 }}>
-              {p.description ? <p style={{ color: "var(--sub)", fontSize: 16 }}><Ja>{p.description}</Ja></p> : null}
-              {tags.length ? <ul className="chips" aria-label="タグ">{tags.map((t) => <li key={t}>{`#${t}`}</li>)}</ul> : null}
-            </section>
-          ) : null}
-
+        <main className="wrap" style={{ paddingTop: 32 }}>
           {p.photobook ? (
             <section className="section" aria-labelledby="photobook">
               <h2 id="photobook">写真集</h2>
@@ -94,7 +97,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
           {/* W21: a single (one track) has no track table: the title, length and tags above say it all */}
           {p.kind === "photobook" || (p.kind === "short" && p.tracks.length === 1) ? null : <section className="section" aria-labelledby="tracks">
             <h2 id="tracks">{p.photobook ? "収録音声" : "収録内容"}</h2>
-            <div>
+            <div className="track-panel glass">
               <div className="track-head" aria-hidden="true"><span style={{ textAlign: "right" }}>#</span><span>タイトル</span><span /><span>時間</span></div>
               <ol className="tracks">
                 {p.tracks.map((t) => (
@@ -115,7 +118,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
               <h2 id="breakdown">内訳</h2>
               {p.tracks.map((t) => (t.chapters ? (
                 <div key={t.id}>
-                  {p.tracks.length > 1 ? <h3 style={{ fontSize: 15, margin: "12px 0 4px" }}>{t.title}</h3> : null}
+                  {p.tracks.length > 1 ? <h3 style={{ fontSize: 14, margin: "12px 0 4px" }}>{t.title}</h3> : null}
                   <ChapterList chapters={t.chapters} durationMs={t.durationMs} />
                 </div>
               ) : null))}

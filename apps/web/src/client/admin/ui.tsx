@@ -1,6 +1,6 @@
 "use client";
-import type { AdminMe, ContentStatus, StaffRole } from "@mimii/domain";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type AdminMe, type ContentStatus, jacketTone, type StaffRole } from "@mimii/domain";
+import { createContext, type CSSProperties, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError } from "../api";
 
@@ -221,6 +221,15 @@ export function useAction(toast: ReturnType<typeof useToast>) {
     [toast],
   );
   return { busy, run };
+}
+
+/**
+ * A product's square artwork placeholder in CMS lists (ADR-0042 §3: 1:1, radius 8). The summaries carry no
+ * image, so it is a glow in a colour derived from the seed (the same work keeps the same colour). No purple.
+ */
+export function ArtThumb({ seed }: { seed: string }) {
+  // same colour as the work shows in the store and the app (ADR-0042 §3)
+  return <span className="art" aria-hidden="true" style={{ "--art": jacketTone(seed).glow } as CSSProperties} />;
 }
 
 export function PageHead({ title, crumbs, children }: { title: ReactNode; crumbs?: { href: string; label: string }[]; children?: ReactNode }) {

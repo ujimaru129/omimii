@@ -91,9 +91,9 @@ export default function Playlists() {
             accessibilityLabel={`${item.name}、${playlistCountText(item)}、${formatDuration(item.durationMs)}`}
             accessibilityHint="プレイリストを開きます"
           >
-            <PlaylistArt urls={item.artworkUrls} size={60} />
+            <PlaylistArt urls={item.artworkUrls} size={48} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
+              <Text style={s.rowTitle} numberOfLines={2}>{ja(item.name)}</Text>
               <Sub numberOfLines={1}>{[playlistCountText(item), item.durationMs ? formatDuration(item.durationMs) : null].filter(Boolean).join("・")}</Sub>
             </View>
             <Icon name="chevron-forward" size={20} color={theme.sub} />

@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fontsource/jost": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/noto-sans-jp": "^5.3.2",
     "@mimii/domain": "workspace:*",
     "@mimii/server": "workspace:*",

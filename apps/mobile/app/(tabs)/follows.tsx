@@ -60,7 +60,7 @@ export default function Follows() {
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(0.5) }}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(0.5) }}
       data={list}
       keyExtractor={(f) => f.castId}
       ListHeaderComponent={
@@ -76,7 +76,7 @@ export default function Follows() {
               </Sub>
             </Pressable>
           ) : null}
-          {error ? <Text style={{ color: theme.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
+          {error ? <Text style={[s.sub, { color: theme.error }]} accessibilityLiveRegion="polite">{error}</Text> : null}
           <View style={{ height: theme.space(1) }} />
         </TabHeader>
       }
@@ -98,20 +98,20 @@ export default function Follows() {
         return (
           <View style={s.row}>
             <Pressable accessibilityRole="button" accessibilityLabel={works ? `${item.name}、${works}` : item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
-              <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
-              <View style={{ flex: 1 }}>
-                <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
+              <Artwork uri={item.imageUrl} size={52} label="" seed={item.name} round />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={2}>{ja(item.name)}</Text>
                 {/* A11: what the row holds, and what the switch on the right does, in one line. */}
-                <Sub>{works ? `${works}・新作のお知らせ` : "新作のお知らせ"}</Sub>
+                <Text style={s.meta}>{works ? `${works}・新作のお知らせ` : "新作のお知らせ"}</Text>
               </View>
             </Pressable>
             <Switch
               value={item.notify}
               onValueChange={(v) => void setNotify(item, v)}
               accessibilityLabel={`${item.name}の新作のお知らせ`}
-              trackColor={{ true: theme.accent, false: theme.border }}
-              thumbColor={item.notify ? theme.onAccent : theme.sub}
-              {...({ activeThumbColor: theme.onAccent } as object)}
+              trackColor={{ true: theme.accent, false: "#3A3A40" }}
+              thumbColor={theme.text}
+              {...({ activeThumbColor: theme.text } as object)}
             />
           </View>
         );

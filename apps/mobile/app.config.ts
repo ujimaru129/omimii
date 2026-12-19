@@ -12,6 +12,9 @@ const bundleId = process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev";
 // The store name is the brand alone; test builds say which they are on the home screen.
 const appName = variant === "production" ? brand : `${brand} ${variant === "preview" ? "β" : "dev"}`;
 const paper = "#F6F4EF";
+// A+ (ADR-0042): every screen is on the night ground, so the root view and system UI are dark too.
+// The splash and icon artwork stay on paper until the operator supplies night versions.
+const night = "#0C0C0E";
 
 const config: ExpoConfig = {
   name: appName,
@@ -21,8 +24,8 @@ const config: ExpoConfig = {
   // Marketing version; build numbers are counted by EAS (eas.json "autoIncrement").
   version: process.env.APP_VERSION ?? "1.0.0",
   orientation: "portrait",
-  userInterfaceStyle: "light",
-  backgroundColor: paper,
+  userInterfaceStyle: "dark",
+  backgroundColor: night,
   icon: "./assets/app/icon.png",
   ios: {
     bundleIdentifier: bundleId,

@@ -13,11 +13,11 @@ import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiDownload } from "../api";
 import { Ja } from "../Ja";
-import { fmtDay, Help, KIND_LABEL, Loading, PageHead, TestEnvNote, useAdmin, useToast, yen } from "./ui";
+import { ArtThumb, fmtDay, Help, KIND_LABEL, Loading, PageHead, TestEnvNote, useAdmin, useToast, yen } from "./ui";
 
 const PRESETS: SalesPreset[] = ["7d", "30d", "90d", "thisMonth", "lastMonth"];
-/** Single-series bar color: validated against the dark chart surface (dataviz validator, L 0.48–0.70). */
-const BAR = "#DDE768"; // brand lime (no purple in the UI)
+/** Single-series bar color: the A+ accent (ember, ADR-0042), about 6:1 against the dark panel. No purple. */
+const BAR = "#FF6A2B";
 
 /** 売上ダッシュボード (finance / admin): confirmed sales, refunds, funnel, per product and per cast. */
 export function SalesView() {
@@ -159,7 +159,7 @@ function Report({ r }: { r: SalesReport }) {
             <tbody>
               {r.byProduct.map((p) => (
                 <tr key={p.productId}>
-                  <th scope="row" className="col-title"><span className="title"><Ja>{p.title}</Ja></span><div className="sub">{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}</div></th>
+                  <th scope="row" className="col-title"><div className="title-cell"><ArtThumb seed={p.title} /><div><span className="title"><Ja>{p.title}</Ja></span><div className="sub">{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}</div></div></div></th>
                   <td className="num">{yen(p.gross)}</td>
                   <td className="num">{p.orders}</td>
                   <td className="num">{p.refunds ? `${p.refunds} 件・${yen(p.refundAmount)}` : "—"}</td>

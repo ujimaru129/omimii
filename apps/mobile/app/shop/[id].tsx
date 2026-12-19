@@ -10,7 +10,7 @@ import { Banner, SwitchRow } from "../../src/components";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, QtyButton, shopError, ShopPhoto, yen } from "../../src/shop";
 import { addToCart } from "../../src/cart";
-import { FONT_JP, theme } from "../../src/theme";
+import { FONT_JP_MEDIUM, FONT_NUM_BOLD, theme } from "../../src/theme";
 import { Body, Button, ja, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -28,7 +28,7 @@ export default function ShopItemScreen() {
   if (!item) {
     return <View style={s.screen}><Stack.Screen options={{ title: "" }} /><StateView loading={st.loading} error={st.error} onRetry={st.reload} /></View>;
   }
-  const photo = Math.min(width - theme.space(4), 420);
+  const photo = Math.min(width - theme.space(5), 420);
   const lottery = item.kind === "lottery";
   // A58: a short goods note (one line, e.g. 「画像はイメージです。」) goes under the description without
   // a heading; longer notes and every lottery's rules keep theirs.
@@ -41,13 +41,13 @@ export default function ShopItemScreen() {
     </View>
   ) : null;
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2.5), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
       <Stack.Screen options={{ title: "" }} />
       <ShopPhoto uri={item.imageUrl} size={photo} label={item.title} />
       <View style={{ gap: 6 }}>
-        <Text style={s.h1} accessibilityRole="header" accessibilityLabel={item.title}>{ja(item.title)}</Text>
+        <Text style={s.display} accessibilityRole="header" accessibilityLabel={item.title}>{ja(item.title)}</Text>
         <Sub>{`${kindLabel(item)}${item.cast ? `・${item.cast.name}` : ""}・${ITEM_STATUS[item.status]}`}</Sub>
-        <Text style={{ fontFamily: FONT_JP, fontSize: 22, color: theme.text }}>
+        <Text style={{ fontFamily: FONT_NUM_BOLD, fontSize: 20, lineHeight: 28, color: theme.text }}>
           {lottery ? `1回 ${yen(item.priceJpy)}` : yen(item.priceJpy)}
           <Text style={s.sub}>{`（税込）${item.shippingJpy ? ` 送料 ${yen(item.shippingJpy)}／1注文` : ""}`}</Text>
         </Text>
@@ -70,14 +70,15 @@ export default function ShopItemScreen() {
       <Buy item={item} onChanged={st.reload} />
       {lottery ? null : notes}
       <View style={{ gap: 6 }}>
-        <Text style={s.h2} accessibilityRole="header">お届けと返品</Text>
+        {/* Returns are stated once, beside the buy button (「返品・キャンセル：…」); this part is only how it arrives. */}
+        <Text style={s.h2} accessibilityRole="header">{item.lotteryMode === "digital" ? "特典の受け取り" : "お届け"}</Text>
         {item.lotteryMode === "digital" ? (
-          <Sub>当たった特典は、お支払いの確認後すぐにアプリの「くじの特典」で見られます。デジタル商品のため、お客様の都合による返品・返金はできません。</Sub>
+          <Sub>当たった特典は、お支払いの確認後すぐにアプリの「くじの特典」で見られます。</Sub>
         ) : (
-          <Sub>{`${item.shipsNote ? `${item.shipsNote.replace(/。$/, "")}。` : "発送時期は商品ページでお知らせします。"}送料は1注文 ${yen(item.shippingJpy)}。お届けは日本国内のみです。初期不良・誤配送は到着から7日以内にお問い合わせください（お客様のご都合による返品はお受けできません）。`}</Sub>
+          <Sub>{`${item.shipsNote ? `${item.shipsNote.replace(/。$/, "")}。` : "発送時期は商品ページでお知らせします。"}送料は1注文 ${yen(item.shippingJpy)}。お届けは日本国内のみです。`}</Sub>
         )}
         <Pressable accessibilityRole="link" onPress={() => router.push("/legal/tokushoho")} style={{ minHeight: 44, justifyContent: "center" }}>
-          <Text style={[s.sub, { textDecorationLine: "underline" }]}>特定商取引法に基づく表記</Text>
+          <Text style={[s.sub, { color: theme.accent, fontFamily: FONT_JP_MEDIUM }]}>特定商取引法に基づく表記</Text>
         </Pressable>
       </View>
     </ScrollView>
@@ -157,13 +158,13 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
         <Text style={s.body}>{item.kind === "lottery" ? "回数" : "数量"}</Text>
         <QtyButton sign="−" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1つ減らします" />
-        <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${qty}${item.kind === "lottery" ? "回" : "個"}`}>{qty}</Text>
+        <Text style={[s.h2, s.num, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${qty}${item.kind === "lottery" ? "回" : "個"}`}>{qty}</Text>
         <QtyButton sign="＋" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1つ増やします" />
         <Text style={[s.sub, { marginLeft: "auto" }]}>{`上限 ${max}`}</Text>
       </View>
       <Text style={s.body}>{`合計 ${yen(total)}（税込・送料込み）`}</Text>
       {err ? <Banner tone="warn">{err}</Banner> : null}
-      <PrimaryCta label="お支払いへ進む" en="CHECKOUT" sub="ブラウザで開きます（クレジットカードなど）" busy={busy} disabled={!agreed} onPress={() => void go()} />
+      <PrimaryCta label="お支払いへ進む" sub="ブラウザで開きます" busy={busy} disabled={!agreed} onPress={() => void go()} />
       {item.kind === "goods" ? (
         <>
           <Button label="カートに入れる" kind="secondary" disabled={busy} onPress={() => void toCart()} accessibilityHint="ほかのグッズと送料1回でまとめて購入できます" />
@@ -237,7 +238,6 @@ function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; use
           <PrimaryCta
             key={k.sku}
             label={`${k.draws}回引く`}
-            en="DRAW"
             sub={price === undefined ? "価格を確認中…" : price ?? "ストアで価格を確認できません"}
             busy={busy === k.sku}
             disabled={!agreed || busy != null || !price || !enough}

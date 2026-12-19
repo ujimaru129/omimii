@@ -1,55 +1,53 @@
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
 import { type ColorValue, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Banner, type IconName } from "../../src/components";
+import { Glass } from "../../src/glass";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { useConnectivity } from "../../src/prefs";
-import { FONT_JP, theme } from "../../src/theme";
+import { FONT_JP_MEDIUM, TAB_BAR_GAP, TAB_BAR_H, theme } from "../../src/theme";
 
 /**
- * Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ. The floating mini player sits
- * above the bar; the bar is frosted paper (blur + 72% paper) with a hairline, so photos scrolling
- * under it stay faintly visible (D, ADR-0030).
+ * Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ. A+ (ADR-0042 5): a pill of strong
+ * glass floating 12 from the sides and 18 from the bottom (radius 33, 66 high); the glass mini player
+ * floats just above it. Pages scroll under both (TAB_SCREEN_BOTTOM).
  */
 const icon = (on: IconName, off: IconName) =>
   function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
-    return <Ionicons name={focused ? on : off} size={24} color={color as string} accessibilityElementsHidden importantForAccessibility="no" />;
+    return <Ionicons name={focused ? on : off} size={22} color={color as string} accessibilityElementsHidden importantForAccessibility="no" />;
   };
 
 export default function TabsLayout() {
   const net = useConnectivity();
   const insets = useSafeAreaInsets();
+  const bottom = Math.max(TAB_BAR_GAP, insets.bottom);
   return (
     <Tabs
       tabBar={(props) => (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingBottom: bottom }}>
           {!net.online ? (
-            <View style={{ paddingHorizontal: theme.space(1), paddingBottom: theme.space(1) }}>
+            <View style={{ paddingHorizontal: theme.space(1.5), paddingBottom: theme.space(1) }}>
               <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner>
             </View>
           ) : null}
           <MiniPlayer />
-          <View style={{ borderTopWidth: 1, borderTopColor: theme.border, overflow: "hidden" }}>
-            <BlurView intensity={40} tint="light" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
-            <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(248,246,239,0.74)" }} />
-            <BottomTabBar {...props} />
-          </View>
+          <Glass strong radius={TAB_BAR_H / 2} style={{ marginHorizontal: theme.space(1.5), height: TAB_BAR_H, justifyContent: "center" }}>
+            <BottomTabBar {...props} insets={{ ...props.insets, bottom: 0, left: 0, right: 0 }} />
+          </Glass>
         </View>
       )}
       screenOptions={{
         headerStyle: { backgroundColor: theme.bg },
         headerTintColor: theme.text,
-        headerTitleStyle: {},
         headerShadowVisible: false,
         sceneStyle: { backgroundColor: theme.bg },
-        tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: 60 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) },
+        tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: TAB_BAR_H - 2, paddingTop: 8, paddingBottom: 8 },
         tabBarActiveTintColor: theme.text,
-        tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontFamily: FONT_JP, fontSize: 10, lineHeight: 13 },
+        tabBarInactiveTintColor: theme.soft,
+        tabBarLabelStyle: { fontFamily: FONT_JP_MEDIUM, fontSize: 10, lineHeight: 13 },
         // Own Text: the default label is width-measured and clipped "推し" to "推l" on the web preview.
-        tabBarLabel: ({ color, children }) => <Text style={{ fontFamily: FONT_JP, fontSize: 10, lineHeight: 13, color }}>{children}</Text>,
+        tabBarLabel: ({ color, children }) => <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 10, lineHeight: 13, color, marginTop: 2 }}>{children}</Text>,
       }}
     >
       <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />
@@ -60,4 +58,3 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
-

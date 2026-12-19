@@ -49,41 +49,40 @@ export function ProductActions({ product: p, gift = false }: Props) {
     else a.pause();
   }
 
+  const previewing = p.previewUrl && !allOwned;
+  const status = previewError ? "試聴を再生できませんでした。もう一度お試しください" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴";
+
   return (
     <div className="actions">
-      {p.previewUrl && !allOwned ? (
-        <>
-          {/* W22: after a failed preview the button shows "try again" and the message is in the error colour */}
-          <button className="round light" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴（約1分）"}>
-            <Icon name={playing ? "pause" : previewError ? "retry" : "play"} size={26} />
-          </button>
-          <audio
-            ref={audio}
-            src={p.previewUrl}
-            preload="none"
-            onPlay={() => {
-              setPlaying(true);
-              if (!previewCounted.current) track({ name: "preview_start", productId: p.id });
-              previewCounted.current = true;
-            }}
-            onPause={() => setPlaying(false)}
-            onEnded={() => { setPlaying(false); setLeft(null); track({ name: "preview_complete", productId: p.id }); }}
-            onTimeUpdate={(e) => setLeft(Math.max(0, Math.ceil(e.currentTarget.duration - e.currentTarget.currentTime)) || null)}
-          />
-          <span className={previewError ? "error" : "sub"} aria-live="polite" style={{ minWidth: 92 }}>{previewError ? "試聴を再生できませんでした。もう一度お試しください" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴"}</span>
-        </>
-      ) : null}
-
-      <div className="buy">
-        {ownedCount > 0 && !allOwned ? <span className="sub">{premium ? `音声のうち${ownedCount}本はシングルで購入済み（写真集は含まれません・差額の精算はありません）` : `このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
-        {/* W20: a small "購入済み" tag beside the button when the visitor owns the whole product */}
-        {allOwned ? <Tag tone="done">購入済み</Tag> : null}
+      <div className="act-row">
+        {previewing ? (
+          <>
+            {/* the preview as a white pill (A+); W22: after a failed preview it says "try again" */}
+            <button className="btn light" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴（約1分）"}>
+              <Icon name={playing ? "pause" : previewError ? "retry" : "play"} size={18} />
+              {playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴"}
+            </button>
+            <audio
+              ref={audio}
+              src={p.previewUrl ?? undefined}
+              preload="none"
+              onPlay={() => {
+                setPlaying(true);
+                if (!previewCounted.current) track({ name: "preview_start", productId: p.id });
+                previewCounted.current = true;
+              }}
+              onPause={() => setPlaying(false)}
+              onEnded={() => { setPlaying(false); setLeft(null); track({ name: "preview_complete", productId: p.id }); }}
+              onTimeUpdate={(e) => setLeft(Math.max(0, Math.ceil(e.currentTarget.duration - e.currentTarget.currentTime)) || null)}
+            />
+          </>
+        ) : null}
         {allOwned ? (
           premium ? (
-            <span style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <>
               <a className="btn" href={`/library/photobooks/${p.id}`}>写真集を見る</a>
               {withVoice ? <a className="btn ghost" href="/library"><Icon name="play" size={18} />音声を聴く</a> : null}
-            </span>
+            </>
           ) : <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
         ) : !p.purchasable || p.price == null ? (
           <span className="btn" role="button" aria-disabled="true">現在販売していません</span>
@@ -94,9 +93,16 @@ export function ProductActions({ product: p, gift = false }: Props) {
         ) : (
           <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/${p.slug}`)}`}>{`ログインして購入・${formatYen(p.price)}`}</a>
         )}
-        {gift && p.purchasable && p.price != null ? (
-          <a className="btn ghost" href={`/gift/new/${p.slug}`}><Icon name="gift" size={18} />プレゼントする</a>
-        ) : null}
+      </div>
+      {gift && p.purchasable && p.price != null ? (
+        <a className="btn ghost" href={`/gift/new/${p.slug}`}><Icon name="gift" size={18} />プレゼントする</a>
+      ) : null}
+      <div className="act-notes">
+        {/* the preview's state, read out as it changes; idle it repeats the button's words, so it is only for screen readers */}
+        {previewing ? <span className={previewError ? "error" : playing ? "sub" : "visually-hidden"} aria-live="polite">{status}</span> : null}
+        {/* W20: a small "購入済み" tag when the visitor owns the whole product */}
+        {allOwned ? <Tag tone="done">購入済み</Tag> : null}
+        {ownedCount > 0 && !allOwned ? <span className="sub">{premium ? `音声のうち${ownedCount}本はシングルで購入済み（写真集は含まれません・差額の精算はありません）` : `このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
       </div>
     </div>
   );

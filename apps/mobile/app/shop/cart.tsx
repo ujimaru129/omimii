@@ -90,7 +90,7 @@ export default function ShopCartScreen() {
                   {ok ? (
                     <>
                       <QtyButton sign="−" onPress={() => void setCartQuantity(line.itemId, Math.max(1, q - 1))} disabled={busy || q <= 1} accessibilityHint="1つ減らします" />
-                      <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${item.title}、${q}個`}>{q}</Text>
+                      <Text style={[s.h2, s.num, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${item.title}、${q}個`}>{q}</Text>
                       <QtyButton sign="＋" onPress={() => void setCartQuantity(line.itemId, Math.min(max, q + 1))} disabled={busy || q >= max} accessibilityHint="1つ増やします" />
                     </>
                   ) : null}
@@ -111,7 +111,7 @@ export default function ShopCartScreen() {
           <Sub>{`返品・キャンセル：${shopReturnSummary("goods", true)}`}</Sub>
           {err ? <Banner tone="warn">{err}</Banner> : null}
           {signedIn ? (
-            <PrimaryCta label="まとめてお支払いへ進む" en="CHECKOUT" sub="ブラウザで開きます（クレジットカードなど）" busy={busy} disabled={buyable.length === 0} onPress={() => void go()} />
+            <PrimaryCta label="まとめてお支払いへ進む" sub="ブラウザで開きます" busy={busy} disabled={buyable.length === 0} onPress={() => void go()} />
           ) : (
             <LoginPrompt message="購入するにはログインしてください。" onLogin={() => router.push("/login")} />
           )}

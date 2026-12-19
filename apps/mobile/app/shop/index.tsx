@@ -6,8 +6,8 @@ import { api, ApiError } from "../../src/api";
 import { useCart } from "../../src/cart";
 import { useAsync } from "../../src/hooks";
 import { ITEM_STATUS, kindLabel, ShopPhoto, yen } from "../../src/shop";
-import { FONT_JP, theme } from "../../src/theme";
-import { EnLabel, ja, s, StateView, Tag } from "../../src/ui";
+import { FONT_JP_MEDIUM, theme } from "../../src/theme";
+import { ja, s, StateView, Tag, TextButton } from "../../src/ui";
 
 /**
  * Shop (ADR-0031, FEATURE_SHOP_*): goods and box lotteries. Goods and goods-prize lotteries are paid
@@ -28,8 +28,8 @@ export default function ShopScreen() {
   const lotteries = items.filter((i) => i.kind === "lottery");
   const goods = items.filter((i) => i.kind === "goods");
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
-      {/* One heading: the screen title. The sections below carry the quiet English labels (A52). */}
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2.5), gap: theme.space(4), paddingBottom: insets.bottom + theme.space(6) }}>
+      {/* One heading: the screen title; the sections below are plain Japanese headings (A52, ADR-0042). */}
       <Stack.Screen options={{ title: "グッズ・くじ" }} />
       {!st.data ? (
         <StateView loading={st.loading} error={st.error} onRetry={st.reload} />
@@ -39,37 +39,26 @@ export default function ShopScreen() {
         <>
           {lotteries.length ? (
             <View style={{ gap: theme.space(1.5) }}>
-              <Head title="くじ" en="LOTTERY" />
+              <Head title="くじ" />
               {lotteries.map((i) => <ItemCard key={i.id} item={i} />)}
             </View>
           ) : null}
           {goods.length ? (
             <View style={{ gap: theme.space(1.5) }}>
-              <Head title="グッズ" en="GOODS" />
+              <Head title="グッズ" />
               {goods.map((i) => <ItemCard key={i.id} item={i} />)}
             </View>
           ) : null}
         </>
       )}
-      {pieces > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`カート、${pieces}個`} onPress={() => router.push("/shop/cart")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
-          <Text style={[s.body, { textDecorationLine: "underline" }]}>{`カート（${pieces}個）`}</Text>
-        </Pressable>
-      ) : null}
-      <Pressable accessibilityRole="button" onPress={() => router.push("/shop/orders")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
-        <Text style={[s.body, { textDecorationLine: "underline" }]}>ショップのご注文</Text>
-      </Pressable>
+      {pieces > 0 ? <TextButton label={`カート（${pieces}個）`} accessibilityLabel={`カート、${pieces}個`} onPress={() => router.push("/shop/cart")} /> : null}
+      <TextButton label="ショップのご注文" onPress={() => router.push("/shop/orders")} />
     </ScrollView>
   );
 }
 
-function Head({ title, en }: { title: string; en: string }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>
-      <Text style={[s.h2, { fontSize: 18, lineHeight: 24 }]} accessibilityRole="header">{title}</Text>
-      <EnLabel>{en}</EnLabel>
-    </View>
-  );
+function Head({ title }: { title: string }) {
+  return <Text style={s.h2} accessibilityRole="header">{title}</Text>;
 }
 
 function ItemCard({ item }: { item: ShopItemView }) {
@@ -83,16 +72,16 @@ function ItemCard({ item }: { item: ShopItemView }) {
       onPress={() => router.push(`/shop/${item.id}`)}
       style={({ pressed }) => [s.card, { flexDirection: "row", gap: theme.space(1.5), alignItems: "center", opacity: pressed ? 0.75 : 1 }]}
     >
-      <ShopPhoto uri={item.imageUrl} size={88} label="" kind={lottery && item.lotteryMode === "digital" ? (item.prizes.some((p) => p.digitalKind === "audio") ? "voice" : "wallpaper") : "goods"} />
+      <ShopPhoto uri={item.imageUrl} size={80} label="" kind={lottery && item.lotteryMode === "digital" ? (item.prizes.some((p) => p.digitalKind === "audio") ? "voice" : "wallpaper") : "goods"} />
       <View style={{ flex: 1, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: theme.space(1) }}>
-          <Text style={{ flex: 1, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 18, color: theme.sub }} numberOfLines={1}>{kindLabel(item)}</Text>
+          <Text style={{ flex: 1, fontFamily: FONT_JP_MEDIUM, fontSize: 11, lineHeight: 16, color: theme.accent }} numberOfLines={1}>{kindLabel(item)}</Text>
           {off ? <Tag label={ITEM_STATUS[item.status]} tone={item.status === "upcoming" ? "caution" : "neutral"} /> : null}
         </View>
         <Text style={s.tileTitle} numberOfLines={2}>{ja(item.title)}</Text>
         {/* Cast on its own line, cut with … rather than broken mid-name (A53). */}
-        {item.cast ? <Text style={s.sub} numberOfLines={1}>{ja(item.cast.name)}</Text> : null}
-        <Text style={s.sub} numberOfLines={1}>{meta}</Text>
+        {item.cast ? <Text style={s.meta} numberOfLines={1}>{ja(item.cast.name)}</Text> : null}
+        <Text style={[s.sub, { color: theme.soft }]} numberOfLines={1}>{meta}</Text>
       </View>
     </Pressable>
   );

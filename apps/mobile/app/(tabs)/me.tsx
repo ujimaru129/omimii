@@ -13,7 +13,8 @@ import { errorMessage } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { useShopAvailable } from "../../src/shop";
 import { usePrefs } from "../../src/prefs";
-import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { glassStyle } from "../../src/glass";
+import { FONT_JP_BOLD, FONT_NUM_BOLD, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Button, s, Sub } from "../../src/ui";
 
 /**
@@ -97,23 +98,23 @@ export default function Me() {
   }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
+    <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
       <TabHeader title="マイページ" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
         {signedIn ? (
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Text style={{ color: theme.onAccent, fontFamily: FONT_JP, fontSize: 26 }}>{(email?.[0] ?? "・").toUpperCase()}</Text>
+          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Text style={{ color: theme.onAccent, fontFamily: FONT_NUM_BOLD, fontSize: 22 }}>{(email?.[0] ?? "・").toUpperCase()}</Text>
           </View>
         ) : (
           // Signed out: a person icon, not a question mark (A39).
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: theme.elevated, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Ionicons name="person-outline" size={30} color={theme.sub} />
+          <View style={{ width: 56, height: 56, borderRadius: 28, ...glassStyle, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Ionicons name="person-outline" size={26} color={theme.sub} />
           </View>
         )}
         <View style={{ flex: 1, gap: 2 }}>
           {!ready ? <Sub>確認中…</Sub> : signedIn ? (
             <>
-              <Text style={[s.body, { fontFamily: FONT_JP, fontSize: 17 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
+              <Text style={[s.body, { fontFamily: FONT_JP_BOLD, fontSize: 15 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
               <Sub>ログイン中</Sub>
             </>
           ) : (
@@ -204,7 +205,9 @@ export default function Me() {
             }}
           />
           <Sub>ログアウトすると、この端末のダウンロードは削除されます。</Sub>
-          <Row label="退会" icon="person-remove-outline" danger onPress={() => router.push("/account/delete")} />
+          <View style={[s.card, { paddingVertical: 0, marginTop: theme.space(2) }]}>
+            <Row label="退会" icon="person-remove-outline" danger onPress={() => router.push("/account/delete")} />
+          </View>
         </View>
       ) : null}
 
@@ -214,11 +217,12 @@ export default function Me() {
   );
 }
 
+/** A heading (17 / 700) over a glass card of rows (ADR-0042). */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 2 }}>
-      <Text style={[s.h2, { fontFamily: FONT_JP, fontSize: 18, marginBottom: 4 }]} accessibilityRole="header">{title}</Text>
-      {children}
+    <View style={{ gap: theme.space(1) }}>
+      <Text style={s.h2} accessibilityRole="header">{title}</Text>
+      <View style={[s.card, { paddingVertical: 4, gap: 2 }]}>{children}</View>
     </View>
   );
 }

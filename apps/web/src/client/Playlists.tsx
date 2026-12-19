@@ -219,7 +219,7 @@ function PlaylistView({ id, onBack, onPlay, currentTrackId, playing, onToggle }:
         <Art src={d.artworkUrls[0] ?? null} alt="" seed={d.name} />
         <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
           <p className="eyebrow">プレイリスト</p>
-          <h2 id="pl-title" ref={heading} tabIndex={-1} style={{ fontSize: 28, margin: 0, overflowWrap: "anywhere" }}>{d.name}</h2>
+          <h2 id="pl-title" ref={heading} tabIndex={-1} className="pl-title">{d.name}</h2>
           <p className="sub">{[playlistCountText(d), d.durationMs ? formatDuration(d.durationMs) : null].filter(Boolean).join("・")}</p>
         </div>
       </div>
