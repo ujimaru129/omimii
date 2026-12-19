@@ -126,8 +126,8 @@ export function Row(props: { label: string; detail?: string; icon?: IconName; on
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 56, gap: theme.space(1.5), opacity: props.disabled ? 0.45 : 1 }}>
       {props.icon ? <Ionicons name={props.icon} size={22} color={props.danger ? theme.error : theme.sub} accessibilityElementsHidden importantForAccessibility="no" /> : null}
       <View style={{ flex: 1 }}>
-        <Text style={[s.body, props.danger ? { color: theme.error } : null]}>{props.label}</Text>
-        {props.detail ? <Text style={s.sub}>{props.detail}</Text> : null}
+        <Text style={[s.body, props.danger ? { color: theme.error } : null]}>{ja(props.label)}</Text>
+        {props.detail ? <Text style={s.sub}>{ja(props.detail)}</Text> : null}
       </View>
       {props.trailing ?? (props.onPress ? <Ionicons name="chevron-forward" size={18} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" /> : null)}
     </View>
@@ -146,13 +146,17 @@ export function Row(props: { label: string; detail?: string; icon?: IconName; on
   );
 }
 
-/** `disabled`: shown dimmed and cannot be changed (e.g. a sub-setting while its main switch is off). */
-export function SwitchRow({ label, detail, value, onChange, disabled }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+/**
+ * `disabled`: shown dimmed and cannot be changed (e.g. a sub-setting while its main switch is off).
+ * `icon`: give one when the rows around it have icons, so the labels share one left edge (A41).
+ */
+export function SwitchRow({ label, detail, value, onChange, disabled, icon }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; icon?: IconName }) {
   return (
     <View style={disabled ? { opacity: 0.45 } : undefined}>
       <Row
         label={label}
         {...(detail ? { detail } : {})}
+        {...(icon ? { icon } : {})}
         trailing={<Switch value={value} onValueChange={onChange} disabled={disabled === true} accessibilityLabel={label} trackColor={{ true: theme.accent, false: theme.border }} thumbColor={value ? theme.onAccent : theme.sub} {...({ activeThumbColor: theme.onAccent } as object)} />}
       />
     </View>
@@ -164,6 +168,7 @@ export function Divider() {
 }
 
 export function formatBytes(n: number): string {
+  if (n <= 0) return "0 KB"; // nothing stored (A45); any real file still shows at least 1 KB
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
   if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
   return `${Math.max(1, Math.round(n / 1e3))} KB`;

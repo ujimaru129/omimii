@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { usePreparingPoll } from "./poll";
+import { Ja } from "./Ja";
 import { LoginPrompt } from "./ui";
 
 const fmtLen = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
@@ -167,8 +168,8 @@ export function FileDownloads({ id }: { id: string }) {
           {data.photos.status === "preparing" ? <p className="note" aria-live="polite">あなた専用の写真を用意しています。数秒で保存できるようになります。</p> : null}
           {data.photos.status === "failed" ? <p className="note warn" role="alert">写真の準備に失敗しました。時間をおいて開き直してください。続く場合はお問い合わせください。</p> : null}
           <div className="btn-row">
-            <button type="button" className="btn" disabled={busy !== null || !photosReady || photoCount === 0} onClick={() => void saveZip()}>
-              {zip ? `まとめています… ${zip.done}/${zip.total}` : `すべての写真をまとめて保存（ZIP・${photoCount}枚）`}
+            <button type="button" className="btn" style={{ whiteSpace: "normal", maxWidth: "100%", textAlign: "center" }} disabled={busy !== null || !photosReady || photoCount === 0} onClick={() => void saveZip()}>
+              <Ja>{zip ? `まとめています… ${zip.done}/${zip.total}` : `写真をまとめて保存（ZIP・${photoCount}枚）`}</Ja>
             </button>
           </div>
           {zip ? <progress max={zip.total} value={zip.done} aria-label="写真をまとめています" style={{ width: "100%", maxWidth: 360 }} /> : null}
@@ -224,11 +225,12 @@ export function LibraryFiles() {
   return (
     <section className="section" aria-labelledby="lib-files">
       <h2 id="lib-files">ファイルを保存できる作品</h2>
-      <ul className="file-list" style={{ maxWidth: 760 }}>
+      {/* W42: a narrow mark column, and the same width as the track list below */}
+      <ul className="file-list lib-file-list">
         {items.map((f) => (
           <li key={f.productId}>
             <span className="n" aria-hidden="true">↓</span>
-            <span className="t">{f.title}<span className="sub">{[f.audio ? "音声" : null, f.photos ? "写真" : null].filter(Boolean).join("・")}</span></span>
+            <span className="t"><Ja>{f.title}</Ja><span className="sub">{[f.audio ? "音声" : null, f.photos ? "写真" : null].filter(Boolean).join("・")}</span></span>
             <a className="btn small ghost" href={`/library/files/${f.productId}`} aria-label={`${f.title}のファイルを保存する`}>保存する</a>
           </li>
         ))}

@@ -109,14 +109,19 @@ export default function ShopOrderScreen() {
       ) : null}
 
       {order.cart ? (
+        // A60: plain wording — what this order holds, then the items paid for together (each opens its own order).
         <View style={{ gap: 6 }}>
-          <Text style={s.h2} accessibilityRole="header">まとめてお支払いしたご注文</Text>
-          {order.cart.orders.map((o) => (
-            o.orderId === order.orderId
-              ? <Body key={o.orderId}>{`${o.title} × ${o.quantity}（このご注文）`}</Body>
-              : <Button key={o.orderId} label={`${o.title} × ${o.quantity}`} kind="secondary" onPress={() => router.push(`/shop/order/${o.orderId}`)} />
-          ))}
-          <Sub>{`合計 ${yen(order.cart.amount)}（送料 ${yen(order.cart.shippingJpy)} を含みます。送料はまとめて 1 回）。原則として 1 つの荷物でお届けします。`}</Sub>
+          <Text style={s.h2} accessibilityRole="header">ご注文の内容</Text>
+          {order.cart.orders.filter((o) => o.orderId === order.orderId).map((o) => <Body key={o.orderId}>{`${o.title} ${o.quantity}個`}</Body>)}
+          {order.cart.orders.some((o) => o.orderId !== order.orderId) ? (
+            <>
+              <Sub>いっしょにお支払いした商品</Sub>
+              {order.cart.orders.filter((o) => o.orderId !== order.orderId).map((o) => (
+                <Button key={o.orderId} label={`${o.title} ${o.quantity}個`} kind="secondary" accessibilityHint="この商品のご注文を開きます" onPress={() => router.push(`/shop/order/${o.orderId}`)} />
+              ))}
+            </>
+          ) : null}
+          <Sub>{`お支払いの合計 ${yen(order.cart.amount)}（送料 ${yen(order.cart.shippingJpy)}を含みます。送料は1回分だけ）。原則として1つの荷物でお届けします。`}</Sub>
         </View>
       ) : null}
 

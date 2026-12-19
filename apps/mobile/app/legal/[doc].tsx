@@ -8,7 +8,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Banner } from "../../src/components";
 import { useShopAvailable } from "../../src/shop";
 import { theme } from "../../src/theme";
-import { Body, Card, H2, s, StateView, Sub } from "../../src/ui";
+import { Body, Card, H2, ja, s, StateView, Sub } from "../../src/ui";
 
 /**
  * 規約・プライバシー・特商法・お問い合わせ.
@@ -103,7 +103,13 @@ export default function Legal() {
       {brand ? <Sub>{`${brand} ${title}`}</Sub> : null}
       <Card>
         <H2>窓口</H2>
-        <Marked text={op.email ? `メール：${op.email}` : "【運営者確認待ち：問い合わせ用メールアドレス】"} />
+        {/* A70: the address on its own line, a little smaller; the pending marker breaks only between phrases. */}
+        <Text style={s.sub}>メール</Text>
+        {op.email ? (
+          <Text selectable style={[s.body, { fontSize: 14 }]}>{op.email}</Text>
+        ) : (
+          <Text style={[s.body, { color: theme.error, backgroundColor: theme.warnBg, alignSelf: "flex-start", maxWidth: "100%" }]}>{ja("【運営者確認待ち：問い合わせ用メールアドレス】")}</Text>
+        )}
       </Card>
       {CONTACT.map((sec) => (
         <Card key={sec.h}>

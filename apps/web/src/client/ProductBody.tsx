@@ -91,7 +91,8 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
             </section>
           ) : null}
 
-          {p.kind === "photobook" ? null : <section className="section" aria-labelledby="tracks">
+          {/* W21: a single (one track) has no track table: the title, length and tags above say it all */}
+          {p.kind === "photobook" || (p.kind === "short" && p.tracks.length === 1) ? null : <section className="section" aria-labelledby="tracks">
             <h2 id="tracks">{p.photobook ? "収録音声" : "収録内容"}</h2>
             <div>
               <div className="track-head" aria-hidden="true"><span style={{ textAlign: "right" }}>#</span><span>タイトル</span><span /><span>時間</span></div>

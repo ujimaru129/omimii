@@ -1,4 +1,4 @@
-import { type BonusItem, type BonusLicenseResponse, type ShopBuyerStatus, type LotteryPrizeView, lotteryBoxLeft, type ShopCartCheckoutResponse, shopCartShipping, type ShopDrawView, type ShopItemView, type ShopOrderView, type ShopPrizeListResponse, type ShopReserveResponse } from "@mimii/domain";
+import { type BonusItem, type BonusLicenseResponse, type ShopBuyerStatus, type LotteryPrizeView, lotteryBoxLeft, type ShopCartCheckoutResponse, shopCartShipping, type ShopDrawView, type ShopItemView, type ShopOrderView, type ShopPrizeListResponse, type ShopReserveResponse, SHOP_MINOR_MONTHLY_LIMITS } from "@mimii/domain";
 import { Asset } from "expo-asset";
 import { ApiError } from "../api-error";
 import bokeh from "./art/bokeh.jpg";
@@ -86,6 +86,22 @@ const find = (idOrSlug: string) => {
 function session() {
   if (!previewState.session) throw new ApiError(401, "unauthenticated", "missing bearer token");
   return previewState.session;
+}
+
+/**
+ * Birth month per preview address (A63). The sample account has declared already; an address that
+ * starts with "new" (new@example.com) has not, so the declaration screen before the first lottery can
+ * be reviewed. Kept until reload.
+ */
+const declared = new Map<string, string>();
+const birthMonthOf = (email: string): string | null => declared.get(email) ?? (/^new/i.test(email) ? null : "1995-04");
+function buyerStatus(birthMonth: string | null): ShopBuyerStatus {
+  if (!birthMonth) return { birthMonth: null, minor: false, monthlyLimitJpy: null, spentThisMonthJpy: 0, remainingJpy: null };
+  const [y, m] = birthMonth.split("-").map(Number);
+  const now = new Date();
+  const age = now.getFullYear() - (y ?? 0) - (now.getMonth() + 1 < (m ?? 1) ? 1 : 0);
+  const limit = SHOP_MINOR_MONTHLY_LIMITS.find((l) => age <= l.maxAge)?.jpy ?? null;
+  return { birthMonth, minor: age < 18, monthlyLimitJpy: limit, spentThisMonthJpy: 0, remainingJpy: limit };
 }
 
 function draw(i: ItemState, n: number): ShopDrawView[] {
@@ -228,16 +244,17 @@ export const previewShopApi = {
     }
     return { prizes, status: "ready", expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() };
   },
-  /** Preview: an adult who has declared already (the declaration screen is reviewed on the Web). */
+  /** Preview: the sample account is an adult who has declared; sign in as new@… to see the declaration (A63). */
   async shopBuyer(): Promise<ShopBuyerStatus> {
     await wait();
-    session();
-    return { birthMonth: "1995-04", minor: false, monthlyLimitJpy: null, spentThisMonthJpy: 0, remainingJpy: null };
+    return buyerStatus(birthMonthOf(session().email));
   },
-  async declareBirthMonth(_birthMonth: string): Promise<ShopBuyerStatus> {
+  async declareBirthMonth(birthMonth: string): Promise<ShopBuyerStatus> {
     await wait();
-    session();
-    throw new ApiError(409, "conflict", "already declared", undefined, "age_locked");
+    const { email } = session();
+    if (birthMonthOf(email)) throw new ApiError(409, "conflict", "already declared", undefined, "age_locked");
+    declared.set(email, birthMonth);
+    return buyerStatus(birthMonth);
   },
   /** Preview mode keeps nothing offline (the save button is not shown there). */
   async prizeLicense(_itemId: string, _deviceId: string): Promise<BonusLicenseResponse> {

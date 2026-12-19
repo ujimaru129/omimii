@@ -48,6 +48,13 @@ export default async function LegalPage({ params }: Props) {
         <p className="eyebrow sub">{brand.name}</p>
         <h1 style={{ fontSize: "clamp(26px, 7vw, 36px)", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{LEGAL_TITLES[doc]}</h1>
         {legalIsFinal(t, op) ? null : <p className="note warn">{LEGAL_DRAFT_NOTE}</p>}
+        {/* W28: a table of contents with in-page links (the text itself is unchanged) */}
+        <nav className="panel legal-toc" aria-labelledby="legal-toc-h" id="toc">
+          <h2 id="legal-toc-h">目次</h2>
+          <ol>
+            {t.articles.map((a) => <li key={a.no}><a href={`#art-${a.no}`}>{`第${a.no}条（${a.heading}）`}</a></li>)}
+          </ol>
+        </nav>
         <section className="panel">
           {t.articles.map((a) => {
             const single = a.paras.length === 1 && a.paras[0]?.no === null ? a.paras[0] : undefined;
@@ -65,6 +72,7 @@ export default async function LegalPage({ params }: Props) {
             );
           })}
           <p><Marked text={t.supplement} /></p>
+          <p className="legal-top"><a href="#toc">目次へ戻る</a></p>
         </section>
       </main>
     );

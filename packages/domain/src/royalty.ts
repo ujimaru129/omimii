@@ -396,7 +396,10 @@ export const pct = (bps: number) => `${(bps / 100).toLocaleString("ja-JP", { max
  */
 export function lineFormula(
   l: Pick<RoyaltyLine, "gross" | "tax" | "fee" | "net" | "base" | "rateBps" | "royaltyBase" | "inPeriod" | "periodEnd" | "royaltyE4"> & { kind?: RoyaltyLine["kind"]; feeSource?: FeeSource },
+  /** wholeYen: the screen shows each line without the part under ¥1 (UI review M72); the CSV keeps it exact. */
+  opts: { wholeYen?: boolean } = {},
 ): string {
+  const amount = (e4: number) => (opts.wholeYen ? yenFmt(Math.trunc(e4 / 10000)) : yenE4(e4));
   const refund = l.kind === "refund";
   const v = (n: number) => yenFmt(refund ? -n : n);
   const head = l.royaltyBase === "gross"
@@ -405,8 +408,8 @@ export function lineFormula(
   const prefix = refund ? "返金：" : "";
   if (!l.inPeriod) return `${prefix}${head}（ロイヤリティ期間外${l.periodEnd ? `：${l.periodEnd.slice(0, 10)} 終了` : ""}）→ 分配額 ¥0`;
   return refund
-    ? `${prefix}${head} × ${pct(l.rateBps)} = ${yenE4(-l.royaltyE4)} を差し引き`
-    : `${head} × ${pct(l.rateBps)} = 分配額 ${yenE4(l.royaltyE4)}`;
+    ? `${prefix}${head} × ${pct(l.rateBps)} = ${amount(-l.royaltyE4)} を差し引き`
+    : `${head} × ${pct(l.rateBps)} = 分配額 ${amount(l.royaltyE4)}`;
 }
 
 /** 「分配額計 ＋ 調整 → 1円未満切捨て − 源泉 = 支払額」 for one talent; a negative total is carried, not paid. */

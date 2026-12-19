@@ -160,6 +160,7 @@ export default function Me() {
             <>
               <SwitchRow
                 label="ご注文のお知らせをメールで受け取る"
+                icon="mail-outline"
                 detail={mail.settings.hasAddress ? "アプリのお知らせが届いたときは送りません" : "メールアドレスが登録されていません"}
                 value={mail.settings.updates}
                 disabled={mail.saving || !mail.settings.hasAddress}
@@ -175,7 +176,7 @@ export default function Me() {
       <Section title="再生とダウンロード">
         {/* Signed out there is nothing to manage: the row is hidden rather than greyed out (A42). */}
         {signedIn ? <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} icon="download-outline" /> : null}
-        <SwitchRow label="Wi-Fi接続時のみダウンロード" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
+        <SwitchRow label="Wi-Fi接続時のみダウンロード" icon="wifi-outline" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
       </Section>
 
       <Section title="サポート・規約">

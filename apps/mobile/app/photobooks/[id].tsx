@@ -12,7 +12,7 @@ import { errorMessage } from "../../src/hooks";
 import { usePhotobookOffline } from "../../src/photobook-offline";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
-import { Button, s, StateView, Sub } from "../../src/ui";
+import { Button, goBack, s, StateView, Sub } from "../../src/ui";
 
 /** Tickets are renewed this long before they expire (the photobook is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -37,6 +37,8 @@ export default function PhotobookViewer() {
   const saved = offline.get(productId);
   const [book, setBook] = useState<PhotobookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 404: the viewer is off (or this book is not shown now). A grey notice with 「戻る」, not a red error with 再試行 (A68).
+  const [unavailable, setUnavailable] = useState(false);
   const [license, setLicense] = useState<LicenseState | null>(null);
   const [index, setIndex] = useState(0);
   const list = useRef<FlatList<Page>>(null);
@@ -51,11 +53,16 @@ export default function PhotobookViewer() {
       const b = await api.photobook(productId);
       setBook(b);
       setError(null);
+      setUnavailable(false);
       void reconcile(b);
     } catch (e) {
       // Refunded: the saved copy goes too (the renewal would do the same).
       if (e instanceof ApiError && e.status === 403 && savedRef.current) void remove(productId);
-      setError(e instanceof ApiError && e.status === 403 ? "この写真集を表示する権限がありません（未購入、または返金済み）。" : e instanceof ApiError && e.status === 404 ? "写真集は現在表示できません。" : errorMessage(e));
+      if (e instanceof ApiError && e.status === 404) {
+        setUnavailable(true);
+        return;
+      }
+      setError(e instanceof ApiError && e.status === 403 ? "この写真集を表示する権限がありません（未購入、または返金済み）。" : errorMessage(e));
     }
   }, [productId, net.online, reconcile, remove]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -106,6 +113,7 @@ export default function PhotobookViewer() {
       ? license.reason === "clock_rollback" ? "端末の時刻を確認してください。" : "オフライン表示の期限が切れています。オンラインで開くと更新されます。"
       : "写真集はオンラインのときに表示できます。";
     if (!net.online) return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={savedDone && !license} error={savedDone && !license ? null : offlineMessage} onRetry={() => void load()} /></View>;
+    if (unavailable) return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView empty="写真集は現在利用できません。" action={{ label: "戻る", onPress: goBack }} /></View>;
     return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
   }
 

@@ -103,10 +103,13 @@ function Report({ r }: { r: SalesReport }) {
         <div className="stat"><b>{t.orders.toLocaleString("ja-JP")}</b><span>件数・購入者 {t.buyers.toLocaleString("ja-JP")} 人</span></div>
         <div className={`stat${t.refunds ? " alert" : ""}`}><b>{yen(t.refundAmount)}</b><span>返金 {t.refunds} 件（返金率 {rateText(t.refunds, t.orders)}）</span></div>
         <div className="stat"><b>{yen(t.netOfRefunds)}</b><span>返金を差し引いた売上</span></div>
-        <div className="stat">
-          <b>{previews == null ? "記録なし" : rateText(f.purchases, previews)}</b>
-          <span>試聴→購入{previews == null ? "" : `（${f.purchases} / ${previews}）`}</span>
-        </div>
+        {/* M48: no preview on record in the period → no rate to show, so no tile (the funnel below says 「記録なし」). */}
+        {previews ? (
+          <div className="stat">
+            <b>{rateText(f.purchases, previews)}</b>
+            <span>試聴から購入した割合（試聴{previews.toLocaleString("ja-JP")}回・購入{f.purchases.toLocaleString("ja-JP")}件）</span>
+          </div>
+        ) : null}
       </div>
 
       <section className="panel" aria-labelledby="daily-h">
@@ -124,6 +127,7 @@ function Report({ r }: { r: SalesReport }) {
             <Step label="購入手続きへ" n={val("checkoutStarts")} prev={previews} prevLabel="試聴開始から" />
             <Step label="購入が確定（アプリ・Web）" n={f.purchases} prev={val("checkoutStarts")} />
           </ol>
+          <p className="hint">購入した作品の再生開始（この期間）：{r.ops.plays.toLocaleString("ja-JP")}回</p>
           {startedLate ? <p className="hint">表示・試聴の記録は {fmtDay(startedLate)} から始まりました。それより前の日は数えていないため、割合は目安です。</p> : null}
           <Help field lead={`ダウンロードカード${cardUnits ? `（${cardUnits.toLocaleString("ja-JP")}枚）` : ""}はお店・イベントで買うため、この流れに入れていません（売上には入ります）。`}>
             表示・試聴・購入手続きは、個人を特定しない日ごとの合計だけを記録しています（アプリとWeb）。購入の確定はサーバーで確認したアプリ・Web の注文の数です。記録を始める前の段階は「記録なし」と出します。
@@ -141,12 +145,7 @@ function Report({ r }: { r: SalesReport }) {
               </tbody>
             </table>
           )}
-          <div className="ops">
-            <a href="/admin/orders?review=1">要確認の注文 <b>{r.ops.needsReview}</b></a>
-            <a href="/admin/orders?tab=events&status=dead">停止した決済通知 <b>{r.ops.deadEvents}</b></a>
-            <span>処理に失敗した音源 <b>{r.ops.failedJobs}</b></span>
-            <span>再生開始 <b>{r.ops.plays.toLocaleString("ja-JP")}</b> 回</span>
-          </div>
+          {/* M47: the to-do counts (要確認の注文・停止した決済通知・失敗した音源) live on the dashboard, not here. */}
         </section>
       </div>
 
@@ -225,6 +224,11 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 function DailyChart({ days }: { days: SalesDay[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const [asTable, setAsTable] = useState(false);
+  // M50: the table lists only days with something on them (a month of empty days was very long on a phone).
+  const [allDays, setAllDays] = useState(false);
+  const active = days.filter((d) => d.gross || d.orders || d.refundAmount || d.previewStarts);
+  const rows = allDays ? days : active;
+  const quiet = days.length - active.length;
   const max = useMemo(() => niceMax(Math.max(0, ...days.map((d) => d.gross))), [days]);
   const W = 960, H = 220, L = 64, B = 24, T = 8;
   const plotW = W - L - 8, plotH = H - B - T;
@@ -242,14 +246,22 @@ function DailyChart({ days }: { days: SalesDay[] }) {
       </div>
       {asTable ? (
         <div className="table-scroll">
+          {quiet > 0 ? (
+            <p className="hint daily-quiet">
+              {allDays ? "売上・返金・試聴のない日も表示しています。" : `売上・返金・試聴のない${quiet}日は省いています。`}
+              <button type="button" className="btn-text" onClick={() => setAllDays(!allDays)}>{allDays ? "動きのあった日だけにする" : "すべての日を表示"}</button>
+            </p>
+          ) : null}
+          {rows.length === 0 ? <p className="empty">この期間の売上・返金・試聴はありません。</p> : (
           <table className="t">
             <thead><tr><th scope="col">日付</th><th scope="col" className="num">売上</th><th scope="col" className="num">件数</th><th scope="col" className="num">返金</th><th scope="col" className="num">試聴開始</th></tr></thead>
             <tbody>
-              {days.map((d) => (
+              {rows.map((d) => (
                 <tr key={d.day}><th scope="row">{fmtDay(d.day)}</th><td className="num">{yen(d.gross)}</td><td className="num">{d.orders}</td><td className="num">{d.refundAmount ? yen(d.refundAmount) : "—"}</td><td className="num">{d.previewStarts}</td></tr>
               ))}
             </tbody>
           </table>
+          )}
         </div>
       ) : (
         <div className="chart daily-chart" onMouseLeave={() => setHover(null)}>

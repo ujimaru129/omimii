@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { formatDuration } from "@mimii/domain";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { type SavedBook, usePhotobookOffline } from "../src/photobook-offline";
 import { usePlayer } from "../src/player";
 import { useConnectivity, usePrefs } from "../src/prefs";
 import { theme } from "../src/theme";
-import { Artwork, Button, Card, s, StateView, Sub } from "../src/ui";
+import { Artwork, Button, Card, ja, s, Sub } from "../src/ui";
 
 /**
  * L03 ダウンロード管理: progress / cancel / delete, storage used and free, Wi-Fi-only setting,
@@ -60,7 +61,7 @@ export default function Downloads() {
             {(photobooks.books.length || bonuses.entries.length) && entries.length ? <Text style={[s.h2, { marginTop: theme.space(1) }]} accessibilityRole="header">音声</Text> : null}
           </View>
         }
-        ListEmptyComponent={photobooks.books.length || bonuses.entries.length ? undefined : <StateView empty={"ダウンロードした作品はありません。\nライブラリの ↓ からダウンロードできます。"} />}
+        ListEmptyComponent={photobooks.books.length || bonuses.entries.length ? undefined : <EmptyDownloads />}
         renderItem={({ item }) => <EntryRow entry={item} />}
         ListFooterComponent={
           entries.length ? (
@@ -74,6 +75,21 @@ export default function Downloads() {
           ) : undefined
         }
       />
+    </View>
+  );
+}
+
+/** Nothing downloaded: the hint shows the same icon as the button on each library row (A46). */
+function EmptyDownloads() {
+  return (
+    <View style={s.state}>
+      <Text style={[s.sub, { textAlign: "center" }]}>{ja("ダウンロードした作品はありません。")}</Text>
+      <Text style={[s.sub, { textAlign: "center" }]} accessibilityLabel="ライブラリの各作品のダウンロードボタンからダウンロードできます。">
+        {"ライブラリの "}
+        <Ionicons name="arrow-down-circle-outline" size={18} color={theme.text} />
+        {` ${ja("からダウンロードできます。")}`}
+      </Text>
+      <Button label="ライブラリを開く" kind="secondary" onPress={() => router.navigate("/library")} style={{ alignSelf: "stretch" }} />
     </View>
   );
 }

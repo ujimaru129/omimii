@@ -224,7 +224,7 @@ export function PhotobookViewer({ id }: { id: string }) {
     <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
       <a href="/library" className="back-link">‹ ライブラリ</a>
       <h1 className="viewer-title">{book.title}</h1>
-      <p className="sub" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
+      <p className="sub viewer-links" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <section className="viewer" aria-label="写真集ビューア" aria-roledescription="スライド">
         {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
@@ -266,7 +266,7 @@ export function PhotobookViewer({ id }: { id: string }) {
             );
           })}
         </ol>
-        <p className="sub">← → キーでも移動できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
+        <p className="sub"><span className="key-hint">← → キーでも移動できます。</span>写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
       </section>
     </main>
   );

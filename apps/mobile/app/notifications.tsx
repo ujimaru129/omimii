@@ -158,17 +158,18 @@ export default function NotificationSettingsScreen() {
         <Text style={[s.h2, { fontFamily: FONT_JP, fontSize: 18 }]} accessibilityRole="header">おやすみ時間</Text>
         <Sub>この時間はお知らせしません。この間のお知らせは、おやすみ時間が終わってから届きます。</Sub>
         <Text style={s.sub} nativeID="quiet-start">開始</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }} accessibilityLabelledBy="quiet-start">
+        {/* One row each that scrolls sideways, instead of 5 + 1 wrapped chips (A43). */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabelledBy="quiet-start">
           {withValue(STARTS, s0.quietStart).map((t) => (
             <Chip key={t} label={t} a11yLabel={`開始 ${t}`} selected={s0.quietStart === t} onPress={() => void save({ quietStart: t }, s0)} />
           ))}
-        </View>
+        </ScrollView>
         <Text style={s.sub} nativeID="quiet-end">終了</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1) }} accessibilityLabelledBy="quiet-end">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabelledBy="quiet-end">
           {withValue(ENDS, s0.quietEnd).map((t) => (
             <Chip key={t} label={t} a11yLabel={`終了 ${t}`} selected={s0.quietEnd === t} onPress={() => void save({ quietEnd: t }, s0)} />
           ))}
-        </View>
+        </ScrollView>
         <Sub>{`いまの設定：${s0.quietStart}〜${s0.quietEnd}（${s0.timeZone}）`}</Sub>
       </View>
 
@@ -181,12 +182,15 @@ export default function NotificationSettingsScreen() {
         />
       </Card>
 
+      {/* While the main switch is off, the sub-switches show off (not a greyed "on") and say why above them (A44). */}
+      {!on && (shop || s0.gifts) ? <Sub>お知らせをオンにすると、次の項目を選べます。</Sub> : null}
+
       {shop ? (
         <Card>
           <SwitchRow
             label="グッズの発送のお知らせ"
             detail="ショップのご注文を発送したときにお知らせします（おやすみ時間は避けます）"
-            value={s0.shopUpdates}
+            value={on && s0.shopUpdates}
             disabled={!on}
             onChange={(v) => void save({ shopUpdates: v }, s0)}
           />
@@ -198,14 +202,12 @@ export default function NotificationSettingsScreen() {
           <SwitchRow
             label="プレゼントのお知らせ"
             detail="贈ったプレゼントが受け取られたとき・相手がすでに持っていて戻ってきたときにお知らせします（おやすみ時間は避けます）"
-            value={s0.giftUpdates}
+            value={on && s0.giftUpdates}
             disabled={!on}
             onChange={(v) => void save({ giftUpdates: v }, s0)}
           />
         </Card>
       ) : null}
-      {!on && (shop || s0.gifts) ? <Sub>お知らせをオンにすると選べます。</Sub> : null}
-
       <Row
         label="お知らせするキャスト"
         detail={s0.notifyingCasts > 0 ? `${s0.notifyingCasts}人` : "まだありません。「推し」で選べます"}

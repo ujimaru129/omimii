@@ -162,6 +162,8 @@ export function CardRedeem({ links }: { links: AppLinks }) {
         <div className="cta">
           {state === "already_owned" ? <a className="btn" href="/library">ライブラリを見る</a> : null}
           <button className={state === "already_owned" ? "btn ghost" : "btn"} type="button" onClick={another}>別のシリアルコードを入力する</button>
+          {/* W59: the text says "お問い合わせください": give the way there */}
+          {state === "used" || state === "void" ? <a className="btn ghost" href="/legal/contact">お問い合わせ</a> : null}
         </div>
       </div>
     );

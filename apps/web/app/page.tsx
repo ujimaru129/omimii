@@ -1,6 +1,6 @@
 import { brandFromEnv, featureFlagsFromEnv } from "@mimii/domain";
 import { queryCasts, queryCatalog } from "@mimii/server";
-import { Ja } from "../src/client/Ja";
+import { HomeIntro } from "../src/client/HomeIntro";
 import { CastShelf, SectionHead, Shelf } from "../src/components";
 import { readDeps } from "../src/deps";
 
@@ -36,7 +36,8 @@ export default async function Home() {
             <h1 className="tagline">{brand.tagline}</h1>
             <span className="en" aria-hidden="true">Voice &amp; Photo</span>
           </div>
-          <p className="sub" style={{ fontSize: 15, maxWidth: 640 }}><Ja>キャストの声で過ごす、10分以内のひととき。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</Ja></p>
+          {/* W17: signed in, the line points to the library instead of repeating the sign-in wording */}
+          <HomeIntro />
         </div>
       </section>
       <main className="wrap" style={{ paddingTop: 8 }}>

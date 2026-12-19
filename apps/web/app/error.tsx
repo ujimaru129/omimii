@@ -13,7 +13,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         {error.digest ? <p className="sub">問い合わせ番号：{error.digest}</p> : null}
         <div className="cta">
           <button type="button" className="btn" onClick={() => reset()}>もう一度読み込む</button>
-          <a href="/" className="btn ghost">トップへ</a>
+          <a href="/" className="btn ghost">ホームへ</a>
         </div>
       </div>
     </main>

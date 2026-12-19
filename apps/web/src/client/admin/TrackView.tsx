@@ -19,20 +19,24 @@ export function TrackView({ id }: { id: string }) {
       <PageHead title={t.title} crumbs={[{ href: "/admin/casts", label: "キャスト" }, { href: `/admin/casts/${t.castId}`, label: t.castName }]}>
         <Status s={t.status} />
         {t.playbackBlocked ? <Status s="blocked" label="再生停止中" /> : null}
-        <span className="sub">{fmtDur(t.durationMs)}</span>
+        {/* M34: say what the number is. */}
+        <span className="sub nowrap">長さ {fmtDur(t.durationMs)}</span>
       </PageHead>
       {t.products.length ? (
         <p className="sub">収録作品：{t.products.map((p, i) => <span key={p.id}>{i ? "、" : ""}<a href={`/admin/products/${p.id}`}>{p.title}</a>（<Status s={p.status} />）</span>)}</p>
       ) : <p className="sub">まだどの作品にも入っていません。作品の「収録トラック」から追加します。</p>}
 
+      {/* M35: when the master cannot be replaced, one line instead of an upload panel with only that text in it. */}
+      {t.contentLocked ? (
+        <div className="note">
+          <Help lead="審査中・販売中（または販売停止）の作品に入っているため、音源は差し替えられません。">
+            購入者が審査前の音声を聴くことになるためです。差し替えるときは、作品を編集して下書きに戻してから行い、再度「聴いて確認」・承認・公開します。
+          </Help>
+        </div>
+      ) : null}
       <div className="cols">
         <div className="stack">
-          {t.contentLocked ? (
-            <section className="panel" aria-labelledby="upload">
-              <h2 id="upload">収録マスターをアップロード</h2>
-              <p className="note">審査中・販売中（または販売停止）の作品に入っているため、音源を差し替えられません。購入者が審査前の音声を聴くことになるためです。差し替えるときは、作品を編集して下書きに戻してから行い、再度「聴いて確認」・承認・公開します。</p>
-            </section>
-          ) : <Upload trackId={id} onDone={reload} />}
+          {t.contentLocked ? null : <Upload trackId={id} onDone={reload} />}
           <section className="panel" aria-labelledby="versions">
             <h2 id="versions">音源と聴いて確認</h2>
             <Help lead="配信用と試聴をそれぞれ聴いて、問題がなければ「合格」を押します（QC＝品質確認）。">
@@ -42,14 +46,15 @@ export function TrackView({ id }: { id: string }) {
               <Version key={v} version={v} latest={v === versions[0]} assets={t.assets.filter((a) => a.version === v)} jobs={t.jobs.filter((j) => j.sourceVersion === v)} onChanged={reload} />
             ))}
           </section>
-        </div>
-        <div className="stack">
-          <Meta t={t} locked={locked} onSaved={reload} />
-          <ChaptersPanel key={JSON.stringify(t.chapters)} t={t} locked={locked} onSaved={reload} />
+          {/* M35: the picture sits under the audio, so the two columns end closer together. */}
           <section className="panel" aria-labelledby="artwork">
             <h2 id="artwork">このトラックのジャケット画像</h2>
             <ImageField target="track" id={id} url={t.artworkUrl} approved={t.artworkApproved} hideLabel onChanged={reload} />
           </section>
+        </div>
+        <div className="stack">
+          <Meta t={t} locked={locked} onSaved={reload} />
+          <ChaptersPanel key={JSON.stringify(t.chapters)} t={t} locked={locked} onSaved={reload} />
           {t.products.some((p) => p.status === "published" || p.status === "delisted") || t.playbackBlocked ? <Playback t={t} onChanged={reload} /> : null}
         </div>
       </div>

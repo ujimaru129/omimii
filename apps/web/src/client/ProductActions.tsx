@@ -5,6 +5,7 @@ import { Icon } from "../icons";
 import { api } from "./api";
 import { useAuth } from "./auth";
 import { track } from "./track";
+import { Tag } from "./ui";
 
 type Props = {
   product: { id: string; slug: string; title: string; kind: string; previewUrl: string | null; purchasable: boolean; price: number | null; trackIds: string[] };
@@ -52,8 +53,9 @@ export function ProductActions({ product: p, gift = false }: Props) {
     <div className="actions">
       {p.previewUrl && !allOwned ? (
         <>
-          <button className="round light" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : "無料で試聴（約1分）"}>
-            <Icon name={playing ? "pause" : "play"} size={26} />
+          {/* W22: after a failed preview the button shows "try again" and the message is in the error colour */}
+          <button className="round light" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴（約1分）"}>
+            <Icon name={playing ? "pause" : previewError ? "retry" : "play"} size={26} />
           </button>
           <audio
             ref={audio}
@@ -68,12 +70,14 @@ export function ProductActions({ product: p, gift = false }: Props) {
             onEnded={() => { setPlaying(false); setLeft(null); track({ name: "preview_complete", productId: p.id }); }}
             onTimeUpdate={(e) => setLeft(Math.max(0, Math.ceil(e.currentTarget.duration - e.currentTarget.currentTime)) || null)}
           />
-          <span className="sub" aria-live="polite" style={{ minWidth: 92 }}>{previewError ? "試聴を再生できませんでした" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴"}</span>
+          <span className={previewError ? "error" : "sub"} aria-live="polite" style={{ minWidth: 92 }}>{previewError ? "試聴を再生できませんでした。もう一度お試しください" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴"}</span>
         </>
       ) : null}
 
       <div className="buy">
         {ownedCount > 0 && !allOwned ? <span className="sub">{premium ? `音声のうち${ownedCount}本はシングルで購入済み（写真集は含まれません・差額の精算はありません）` : `このセットのうち${ownedCount}本は購入済み（差額の精算はありません）`}</span> : null}
+        {/* W20: a small "購入済み" tag beside the button when the visitor owns the whole product */}
+        {allOwned ? <Tag tone="done">購入済み</Tag> : null}
         {allOwned ? (
           premium ? (
             <span style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

@@ -3,6 +3,7 @@ import type { EmailSettings } from "@mimii/domain";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 import { signOut, useAuth } from "./auth";
+import { Ja } from "./Ja";
 import { LoginPrompt } from "./ui";
 
 /** Order e-mails (ADR-0033): one switch, on by default. Only service messages about the user's own orders. */
@@ -67,7 +68,7 @@ function EmailNotices({ shop, gifts }: { shop: boolean; gifts: boolean }) {
 }
 
 /** Minimal account page. 退会 is done in the app (re-authentication flow, T26). */
-export function AccountView({ shop = false, gifts = false, email: emailNotices = false }: { shop?: boolean; gifts?: boolean; email?: boolean }) {
+export function AccountView({ shop = false, gifts = false, email: emailNotices = false, cards = false }: { shop?: boolean; gifts?: boolean; email?: boolean; cards?: boolean }) {
   const { ready, signedIn, email } = useAuth();
   const [busy, setBusy] = useState(false);
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
@@ -76,6 +77,7 @@ export function AccountView({ shop = false, gifts = false, email: emailNotices =
       <>
         <h1 className="page-title">アカウント</h1>
         <LoginPrompt next="/account" reason="ログインすると、メールアドレスやご注文のお知らせの設定を確認できます。" />
+        {cards ? <p className="sub"><Ja>ダウンロードカードをお持ちの方は</Ja><a href="/redeem" style={{ textDecoration: "underline" }}>シリアルコードを入力</a><Ja>してください。</Ja></p> : null}
       </>
     );
   }
@@ -87,6 +89,8 @@ export function AccountView({ shop = false, gifts = false, email: emailNotices =
         <a className="btn" href="/library">ライブラリ</a>
         {shop ? <a className="btn ghost" href="/shop/orders">ショップのご注文</a> : null}
         {gifts ? <a className="btn ghost" href="/gifts">送ったプレゼント</a> : null}
+        {/* W61: a way to the download card page for anyone who could not scan the QR code */}
+        {cards ? <a className="btn ghost" href="/redeem">シリアルコードを入力</a> : null}
       </div>
       {emailNotices ? <EmailNotices shop={shop} gifts={gifts} /> : null}
       <div className="cta">

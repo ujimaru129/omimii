@@ -27,8 +27,9 @@ export function ProductsView() {
   });
   return (
     <>
+      {/* M19: the button hides while the form it opens is on the screen (and when the empty list carries it, M17). */}
       <PageHead title="作品">
-        <button type="button" className="btn" onClick={() => setCreating(true)}>作品を追加</button>
+        {creating || data?.items.length === 0 ? null : <button type="button" className="btn" onClick={() => setCreating(true)}>作品を追加</button>}
       </PageHead>
       {creating ? <NewProduct onClose={() => setCreating(false)} /> : null}
       <nav className="chips" aria-label="状態で絞り込み">
@@ -38,19 +39,27 @@ export function ProductsView() {
           </a>
         ))}
       </nav>
-      <div className="roy-tools">
-        <input type="search" className="input sm" placeholder="タイトル・キャスト名・URL 用 ID で検索" aria-label="作品を検索" value={q} onChange={(e) => setQ(e.target.value)} />
-        {data && words.length ? <span className="sub" role="status">{items.length} 件</span> : null}
-      </div>
+      {/* M17: how many there are (「3 / 6 件」 while searching); with none, nothing to search. */}
+      {data && data.items.length ? (
+        <div className="roy-tools">
+          <input type="search" className="input sm" placeholder="タイトル・キャスト名・URL 用 ID で検索" aria-label="作品を検索" value={q} onChange={(e) => setQ(e.target.value)} />
+          <span className="sub" role="status">{words.length ? `${items.length} / ${data.items.length} 件` : `${data.items.length} 件`}</span>
+        </div>
+      ) : null}
       {!data ? (
         <Loading error={error} />
+      ) : data.items.length === 0 ? (
+        <div className="empty-box">
+          <p>{status ? `${TABS.find((t) => t.v === status)?.label ?? ""}の作品はありません。` : "まだ作品がありません。"}</p>
+          {creating ? null : <button type="button" className="btn" onClick={() => setCreating(true)}>作品を追加</button>}
+        </div>
       ) : items.length === 0 ? (
-        <p className="empty">{words.length ? "条件に合う作品はありません。" : "該当する作品はありません。"}</p>
+        <p className="empty">条件に合う作品はありません。</p>
       ) : (
         <section className="panel">
           <table className="t">
             <thead>
-              <tr><th>作品</th><th className="ph-hide">種類</th><th className="ph-hide">トラック</th><th>参考価格</th><th>状態</th><th className="ph-hide">更新</th></tr>
+              <tr><th>作品</th><th className="ph-hide">種類</th><th className="num ph-hide">トラック</th><th className="num">参考価格</th><th>状態</th><th className="num ph-hide">更新</th></tr>
             </thead>
             <tbody>
               {items.map((p) => (
@@ -98,9 +107,9 @@ function NewProduct({ onClose }: { onClose: () => void }) {
             <input id="np-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
           </div>
           <div className="field">
-            <label htmlFor="np-slug">URL 用 ID</label>
+            <label htmlFor="np-slug">URL 用 ID（半角英数とハイフン）</label>
             <input id="np-slug" className="input" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase() })} />
-            <span className="hint">半角英小文字・数字・ハイフン。公開後は変更できません（Web の URL になります）。</span>
+            <span className="hint">公開後は変更できません（Web の URL になります）。</span>
           </div>
         </div>
         <div className="two">

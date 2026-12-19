@@ -7,7 +7,7 @@ import { usePhotobookOffline } from "../../src/photobook-offline";
 import { usePhotobooks } from "../../src/photobooks";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
-import { Artwork, s, StateView, Sub } from "../../src/ui";
+import { Artwork, goBack, s, StateView, Sub } from "../../src/ui";
 
 type Row = { productId: string; title: string; castName: string; photoCount: number; coverUrl: string | null; saved: boolean };
 
@@ -42,7 +42,8 @@ export default function Photobooks() {
         ListEmptyComponent={
           !net.online
             ? <StateView empty={offline.supported ? "この端末に保存した写真集はありません。\nオンラインのときに写真集を開いて「この端末に保存」を押すと、オフラインでも見られます。" : undefined} />
-            : <StateView loading={books.loading} error={books.error} empty={books.enabled ? "購入した写真集はまだありません。" : "写真集は現在利用できません。"} onRetry={() => void books.reload()} />
+            // Feature off: the same grey notice with 「戻る」 as the viewer and the bonus screen (A68).
+            : <StateView loading={books.loading} error={books.error} empty={books.enabled ? "購入した写真集はまだありません。" : "写真集は現在利用できません。"} onRetry={() => void books.reload()} action={books.enabled ? undefined : { label: "戻る", onPress: goBack }} />
         }
         renderItem={({ item }) => (
           <Pressable

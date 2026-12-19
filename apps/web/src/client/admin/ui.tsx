@@ -229,9 +229,11 @@ export function PageHead({ title, crumbs, children }: { title: ReactNode; crumbs
       <div>
         {crumbs?.length ? (
           <nav className="crumbs" aria-label="パンくず">
-            {crumbs.map((c) => (
+            {/* M07: a slash only between links, not after the last one (the page title follows on its own line). */}
+            {crumbs.map((c, i) => (
               <span key={c.href}>
-                <a href={c.href}>{c.label}</a> /
+                {i ? <span aria-hidden="true">/ </span> : null}
+                <a href={c.href}>{c.label}</a>
               </span>
             ))}
           </nav>

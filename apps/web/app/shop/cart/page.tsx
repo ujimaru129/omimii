@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "カート", robots: { index: false }
 export default function ShopCartPage() {
   if (readDeps().shopGoodsEnabled !== true) notFound();
   return (
-    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+    <main className="wrap proc" style={{ maxWidth: 760, paddingTop: 48 }}>
       <h1 className="page-title">カート</h1>
       <ShopCartView />
     </main>

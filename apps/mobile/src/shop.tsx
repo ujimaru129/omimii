@@ -1,11 +1,31 @@
 import { formatOdds, lotteryBoxLeft, lotteryOdds, type ShopItemView, type ShopOrderView } from "@mimii/domain";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { api, ApiError } from "./api";
 import { errorMessage } from "./hooks";
 import { FONT_JP, theme } from "./theme";
 import { ja, NoImage, type NoImageKind, s, type TagTone } from "./ui";
+
+/**
+ * 「−」「＋」 of a quantity stepper (A56). When it cannot be pressed the outline stays and only the
+ * sign fades, so the stepper keeps its shape at 1 or at the limit.
+ */
+export function QtyButton({ sign, onPress, disabled, accessibilityHint }: { sign: "−" | "＋"; onPress: () => void; disabled?: boolean; accessibilityHint?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={sign === "−" ? "減らす" : "増やす"}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.card, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+    >
+      <Text style={{ fontFamily: FONT_JP, fontSize: 20, lineHeight: 24, color: disabled ? "#C4BFB6" : theme.text }}>{sign}</Text>
+    </Pressable>
+  );
+}
 
 /** Shared bits of the shop screens (ADR-0031). */
 export const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;

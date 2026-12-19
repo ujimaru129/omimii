@@ -79,7 +79,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
   return (
     <section className="panel" aria-labelledby="photos">
       <div className="panel-head">
-        <h2 id="photos">写真集（{book.photos.length} 枚）</h2>
+        <h2 id="photos">写真集（{book.photos.length}枚）</h2>
         <span className="sub">見本 {samples}/{PHOTO_SAMPLES_MAX}</span>
       </div>
       <Help lead="契約で使用が認められた写真だけを登録します。">

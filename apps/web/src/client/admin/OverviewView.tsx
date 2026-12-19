@@ -32,15 +32,33 @@ export function OverviewView() {
       <PageHead title="ダッシュボード">
         <a className="btn" href="/admin/products?new=1">作品を追加</a>
       </PageHead>
-      {/* M10: tiles with nothing in them are faint; only the ones that need someone to act are coloured. */}
-      <div className="cards">
-        <a className={`stat${p.draft ? "" : " zero"}`} href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>お客さんにはまだ見えません</small></a>
-        <a className={`stat${p.review ? " todo" : " zero"}`} href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>公開の操作を待っています</small></a>
-        <a className={`stat${p.published ? "" : " zero"}`} href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売しています</small></a>
-        <a className={`stat${data.pendingQc.length ? " todo" : " zero"}`} href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認待ちの音源</span><small>下の一覧から聴いて確認</small></a>
-        <a className={`stat${data.failedJobs.length ? " alert" : " zero"}`} href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>下の一覧から開いて再実行</small></a>
-      </div>
-      {seesBilling ? <BillingAttentionCards /> : null}
+      {/* M10: tiles with nothing in them are faint; only the ones that need someone to act are coloured.
+          M12: each row of tiles has a heading. M13: the lists below appear only when they have something in them,
+          so a tile at 0 is not a link to an empty list. */}
+      <section className="dash-group" aria-labelledby="dash-products">
+        <h2 id="dash-products">作品</h2>
+        <div className="cards">
+          <a className={`stat${p.draft ? "" : " zero"}`} href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>お客さんにはまだ見えません</small></a>
+          <a className={`stat${p.review ? " todo" : " zero"}`} href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>公開の操作を待っています</small></a>
+          <a className={`stat${p.published ? "" : " zero"}`} href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売しています</small></a>
+          {data.pendingQc.length ? (
+            <a className="stat todo" href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認待ちの音源</span><small>下の一覧から聴いて確認</small></a>
+          ) : (
+            <div className="stat zero"><b>0</b><span>聴いて確認待ちの音源</span><small>確認待ちはありません</small></div>
+          )}
+          {data.failedJobs.length ? (
+            <a className="stat alert" href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>下の一覧から開いて再実行</small></a>
+          ) : (
+            <div className="stat zero"><b>0</b><span>処理に失敗した音源</span><small>失敗はありません</small></div>
+          )}
+        </div>
+      </section>
+      {seesBilling ? (
+        <section className="dash-group" aria-labelledby="dash-billing">
+          <h2 id="dash-billing">注文・決済</h2>
+          <BillingAttentionCards />
+        </section>
+      ) : null}
       {hasRole(me, "finance") ? (
         <p className="sub">日ごとの売上・試聴から購入までの流れは <a href="/admin/sales">売上</a>、月ごとのロイヤリティ・支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認できます。</p>
       ) : null}
@@ -67,15 +85,13 @@ export function OverviewView() {
         </section>
       ) : null}
 
-      <div className="cols">
-        <section className="panel" id="qc">
-          <div className="panel-head"><h2>聴いて確認待ち</h2></div>
-          <Help lead="アップロードした音源を、公開の前に耳で聴いて確かめます（QC＝品質確認）。">
-            ノイズ・音切れ・音量・試聴の切り出し位置を耳で確かめ、問題なければ合格にします。
-          </Help>
-          {data.pendingQc.length === 0 ? (
-            <p className="empty">確認待ちの音源はありません。</p>
-          ) : (
+      {(() => {
+        const qcPanel = data.pendingQc.length ? (
+          <section className="panel" id="qc">
+            <div className="panel-head"><h2>聴いて確認待ち</h2></div>
+            <Help lead="アップロードした音源を、公開の前に耳で聴いて確かめます（QC＝品質確認）。">
+              ノイズ・音切れ・音量・試聴の切り出し位置を耳で確かめ、問題なければ合格にします。
+            </Help>
             <table className="t">
               <thead><tr><th>トラック</th><th>種類</th><th title="音源を差し替えるたびに増える番号（v1, v2…）">何回目の音源</th><th /></tr></thead>
               <tbody>
@@ -89,14 +105,11 @@ export function OverviewView() {
                 ))}
               </tbody>
             </table>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-head"><h2>公開待ち</h2></div>
-          {data.reviewQueue.length === 0 ? (
-            <p className="empty">承認済みで公開待ちの作品はありません。</p>
-          ) : (
+          </section>
+        ) : null;
+        const reviewPanel = data.reviewQueue.length ? (
+          <section className="panel">
+            <div className="panel-head"><h2>公開待ち</h2></div>
             <table className="t">
               <tbody>
                 {data.reviewQueue.map((r) => (
@@ -107,15 +120,14 @@ export function OverviewView() {
                 ))}
               </tbody>
             </table>
-          )}
-        </section>
-      </div>
+          </section>
+        ) : null;
+        return qcPanel && reviewPanel ? <div className="cols">{qcPanel}{reviewPanel}</div> : qcPanel ?? reviewPanel;
+      })()}
 
-      <section className="panel" id="failed">
-        <div className="panel-head"><h2>処理に失敗した音源</h2></div>
-        {data.failedJobs.length === 0 ? (
-          <p className="empty">失敗はありません。</p>
-        ) : (
+      {data.failedJobs.length ? (
+        <section className="panel" id="failed">
+          <div className="panel-head"><h2>処理に失敗した音源</h2></div>
           <table className="t">
             <thead><tr><th>トラック</th><th>処理</th><th>理由</th><th>日時</th></tr></thead>
             <tbody>
@@ -129,8 +141,8 @@ export function OverviewView() {
               ))}
             </tbody>
           </table>
-        )}
-      </section>
+        </section>
+      ) : null}
     </>
   );
 }

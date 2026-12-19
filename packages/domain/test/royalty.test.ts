@@ -96,6 +96,11 @@ describe("statement rows", () => {
       .toContain("ロイヤリティ期間外");
     expect(lineFormula({ kind: "refund", gross: -1100, tax: -100, fee: -165, net: -835, base: -835, rateBps: 2000, royaltyBase: "net", inPeriod: true, periodEnd: null, royaltyE4: -1_670_000 }))
       .toBe("返金：税込¥1,100 − 消費税¥100 − 手数料¥165 = 純売上¥835 × 20% = ¥167 を差し引き");
+    // The screen leaves out the part under ¥1 on each line (the total keeps it); the CSV stays exact.
+    expect(lineFormula({ gross: 1100, tax: 100, fee: 165, net: 835, base: 835, rateBps: 3000, royaltyBase: "net", inPeriod: true, periodEnd: null, royaltyE4: 2_505_000 }, { wholeYen: true }))
+      .toBe("税込¥1,100 − 消費税¥100 − 手数料¥165 = 純売上¥835 × 30% = 分配額 ¥250");
+    expect(lineFormula({ kind: "refund", gross: -1100, tax: -100, fee: -165, net: -835, base: -835, rateBps: 2000, royaltyBase: "net", inPeriod: true, periodEnd: null, royaltyE4: -1_675_000 }, { wholeYen: true }))
+      .toBe("返金：税込¥1,100 − 消費税¥100 − 手数料¥165 = 純売上¥835 × 20% = ¥167 を差し引き");
     expect(castFormula({ royaltyE4: 3_341_670_000, royalty: 334_167, withholding: true, withholdingAmount: 34_118, payment: 300_049 }, S))
       .toBe("分配額計 ¥334,167 → 1円未満切捨て ¥334,167 − 源泉 ¥34,118（10.21%）= 支払額 ¥300,049");
   });

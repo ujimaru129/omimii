@@ -1,6 +1,7 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { type CatalogItem, formatDuration, itemLengthLabel, jacketTone, jaKeepPhrases, KIND_LABEL, KIND_LABEL_EN } from "@mimii/domain";
 import Constants from "expo-constants";
+import { router } from "expo-router";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
@@ -189,6 +190,12 @@ export function SectionHead({ title, more, onMore }: { title: string; more?: str
       ) : null}
     </View>
   );
+}
+
+/** 「戻る」 / 「閉じる」: back to the previous screen, or home when the screen was opened directly. */
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/");
 }
 
 /** Height of the frosted header over the work and cast pages (native stack: iOS 44, Android 56, web 64), without the status bar. */

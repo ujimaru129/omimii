@@ -119,7 +119,8 @@ export const GIFT_CLAIM_TEXT: Record<Exclude<GiftClaimOutcome, "claimed">, strin
   already_owned: "この作品はすでにお持ちです。送り主に戻すことができます。",
   own_gift: "自分が贈ったプレゼントは受け取れません。送ったプレゼントの一覧から確認できます。",
   not_ready: "送り主のお支払いがまだ確認できていません。少し待ってから開き直してください。",
-  expired: "受け取りの期限が過ぎています。",
+  // W56: not the heading again; what to do next
+  expired: "期限までに受け取られなかったため、このプレゼントは受け取れません。贈ってくれた方に、もう一度贈ってもらうようお伝えください。",
   unavailable: "このプレゼントは受け取れません（贈った方が取り消した、送り主に戻した、などの理由で受け取りが終わっています）。",
   link_replaced: "このリンクは使えなくなりました。送り主が新しいリンクを作り直しています。",
   not_found: "プレゼントが見つかりません。リンクが途中で切れていないか確認してください。",

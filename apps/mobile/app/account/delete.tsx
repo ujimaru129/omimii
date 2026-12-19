@@ -74,15 +74,14 @@ export default function DeleteAccount() {
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Stack.Screen options={{ title: "退会" }} />
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
-        <H1>退会の前にご確認ください</H1>
         <Banner tone="warn">退会すると、購入した作品は再生できなくなります。同じメールアドレスで再登録しても購入は引き継がれません。</Banner>
         <Card>
           <H2>削除されるもの</H2>
-          {DELETED.map((t) => <Body key={t}>{`・${t}`}</Body>)}
+          {DELETED.map((t) => <Bullet key={t} text={t} />)}
         </Card>
         <Card>
           <H2>保存されるもの</H2>
-          {KEPT.map((t) => <Body key={t}>{`・${t}`}</Body>)}
+          {KEPT.map((t) => <Bullet key={t} text={t} />)}
         </Card>
         <Sub>退会しても、ストアでの購入代金は返金されません。返金はApp Store / Google Playの手続きによります。自動更新の購読はありません。</Sub>
 
@@ -98,7 +97,7 @@ export default function DeleteAccount() {
             <TextInput
               value={code}
               onChangeText={(t) => setCode(t.replace(/\D/g, ""))}
-              placeholder="123456"
+              placeholder="6桁の数字"
               placeholderTextColor={theme.sub}
               accessibilityLabel="確認コード"
               keyboardType="number-pad"
@@ -115,5 +114,15 @@ export default function DeleteAccount() {
         <Button label="やめる" kind="secondary" onPress={() => router.back()} />
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** List item whose second line starts under the text, not under the 「・」 (A47). */
+function Bullet({ text }: { text: string }) {
+  return (
+    <View style={{ flexDirection: "row" }}>
+      <Text style={s.body} accessibilityElementsHidden importantForAccessibility="no">・</Text>
+      <Body style={{ flex: 1 }}>{text}</Body>
+    </View>
   );
 }

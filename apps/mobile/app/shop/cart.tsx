@@ -8,7 +8,7 @@ import { useAuth } from "../../src/auth";
 import { removeFromCart, setCartQuantity, useCart } from "../../src/cart";
 import { Banner } from "../../src/components";
 import { useAsync } from "../../src/hooks";
-import { attemptKey, shopError, ShopPhoto, yen } from "../../src/shop";
+import { attemptKey, QtyButton, shopError, ShopPhoto, yen } from "../../src/shop";
 import { theme } from "../../src/theme";
 import { Body, Button, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
@@ -34,6 +34,7 @@ export default function ShopCartScreen() {
   const qtyOf = (r: (typeof buyable)[number]) => Math.max(1, Math.min(r.line.quantity, r.item.maxPerOrder, r.item.stockLeft));
   const shipping = shopCartShipping(buyable.map((r) => r.item));
   const subtotal = buyable.reduce((t, r) => t + r.item.priceJpy * qtyOf(r), 0);
+  const pieces = buyable.reduce((t, r) => t + qtyOf(r), 0);
 
   const go = async () => {
     setBusy(true);
@@ -88,9 +89,9 @@ export default function ShopCartScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
                   {ok ? (
                     <>
-                      <Button label="−" kind="secondary" onPress={() => void setCartQuantity(line.itemId, Math.max(1, q - 1))} disabled={busy || q <= 1} accessibilityHint="1 つ減らします" />
+                      <QtyButton sign="−" onPress={() => void setCartQuantity(line.itemId, Math.max(1, q - 1))} disabled={busy || q <= 1} accessibilityHint="1つ減らします" />
                       <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${item.title}、${q}個`}>{q}</Text>
-                      <Button label="＋" kind="secondary" onPress={() => void setCartQuantity(line.itemId, Math.min(max, q + 1))} disabled={busy || q >= max} accessibilityHint="1 つ増やします" />
+                      <QtyButton sign="＋" onPress={() => void setCartQuantity(line.itemId, Math.min(max, q + 1))} disabled={busy || q >= max} accessibilityHint="1つ増やします" />
                     </>
                   ) : null}
                   <View style={{ marginLeft: "auto" }}>
@@ -102,7 +103,8 @@ export default function ShopCartScreen() {
           })}
           <View style={{ gap: 4 }}>
             <Body>{`商品代 ${yen(subtotal)}`}</Body>
-            <Body>{`送料 ${yen(shipping)}（まとめて 1 回。いちばん高い送料）`}</Body>
+            {/* A57: plain wording; with several items only one shipping fee is charged. */}
+            <Body>{pieces > 1 ? `送料 ${yen(shipping)}（何点でも1回分だけ）` : `送料 ${yen(shipping)}`}</Body>
             <Text style={s.h2}>{`合計 ${yen(subtotal + shipping)}（税込）`}</Text>
           </View>
           {buyable.length < rows.length ? <Banner tone="warn">{`購入できない商品が ${rows.length - buyable.length} 点あります。お支払いには含めません。`}</Banner> : null}

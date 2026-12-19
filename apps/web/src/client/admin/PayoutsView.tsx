@@ -14,7 +14,7 @@ import {
   PROVIDER_LABEL,
   type PayoutProviderName as Provider,
 } from "@mimii/domain";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api";
 import { adm, adminErrorText, fmtDate, fmtDay, Help, hasRole, Loading, PageHead, useAction, useAdmin, useMe, useToast } from "./ui";
 
@@ -130,6 +130,7 @@ function ImportPanel({ onImported }: { onImported: (r: PayoutImportResult) => Pr
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [inputKey, setInputKey] = useState(0);
   const fileId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const submit = async () => {
     if (!file) return;
     setBusy(true);
@@ -166,9 +167,14 @@ function ImportPanel({ onImported }: { onImported: (r: PayoutImportResult) => Pr
           ))}
         </fieldset>
         <div className="field">
-          <label htmlFor={fileId}>ファイル（CSV / タブ区切り、10MB まで）</label>
-          <input key={inputKey} id={fileId} className="input sm" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          {/* M76: the same 「ファイルを選ぶ」 button as the other uploads (the browser's own button is hidden). */}
+          <span className="label" id={`${fileId}-l`}>ファイル（CSV / タブ区切り、10MB まで）</span>
+          <input key={inputKey} ref={input} id={fileId} className="visually-hidden" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values"
+            aria-labelledby={`${fileId}-l`} tabIndex={-1} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <div className="file-pick">
+            <button type="button" className="btn ghost small" disabled={busy} aria-describedby={`${fileId}-l ${fileId}-n`} onClick={() => input.current?.click()}>ファイルを選ぶ</button>
+            <span className="sub" id={`${fileId}-n`}>{file ? file.name : "選ばれていません"}</span>
+          </div>
           <span className="hint">購入者のメールアドレスや郵便番号などは保存しません。同じファイル・同じ行は 2 回取り込まれません。</span>
         </div>
         <div className="btn-row">

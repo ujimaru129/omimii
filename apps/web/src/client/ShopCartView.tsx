@@ -70,7 +70,7 @@ export function ShopCartView() {
   }
 
   return (
-    <div className="panel" style={{ maxWidth: 720 }}>
+    <div className="panel">
       <ul className="cart" aria-label="カートの商品">
         {rows.map(({ line, item }) => {
           const ok = item && item.kind === "goods" && item.status === "on_sale";
@@ -100,7 +100,13 @@ export function ShopCartView() {
       <dl className="kv">
         <dt>商品代</dt><dd>{formatYen(subtotal)}</dd>
         <dt>送料</dt><dd>{`${formatYen(shipping)}（まとめて1回。いちばん高い送料）`}</dd>
-        <dt>お支払い金額</dt><dd><span className="price">{formatYen(subtotal + shipping)}</span> <span className="sub">税込</span></dd>
+      </dl>
+      {/* W31: the amount to pay as on the purchase confirmation: its own row, the amount large on the right */}
+      <div className="total-row">
+        <span>お支払い金額</span>
+        <span><span className="price">{formatYen(subtotal + shipping)}</span> <span className="sub">税込</span></span>
+      </div>
+      <dl className="kv kv-stack-sp">
         <dt>支払方法</dt><dd>クレジットカード等（Stripe のお支払い画面で選択）</dd>
         <dt>お届け</dt><dd>原則として1つの荷物でまとめてお届けします（発送時期が違う商品は、遅いほうに合わせることがあります）。住所はお支払い画面で入力</dd>
         <dt>返品・キャンセル</dt><dd>{shopReturnSummary("goods", true)}</dd>

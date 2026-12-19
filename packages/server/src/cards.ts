@@ -294,8 +294,9 @@ function idOf(p: Record<string, string>, what: "batch" | "card"): string {
 function mapCard(c: CardRow): AdminCard {
   const expired = c.expires_at != null && new Date(c.expires_at).getTime() <= Date.now();
   return {
-    id: c.id, number: cardNumber(c.ref, c.serial), batchId: c.batch_id, batchLabel: c.label, productTitle: c.product_title,
+    id: c.id, number: cardNumber(c.ref, c.serial), batchId: c.batch_id, batchLabel: c.label, batchRef: c.ref, productTitle: c.product_title,
     state: c.state, usable: c.state === "active" && c.batch_voided_at == null && !expired,
+    expiresAt: iso(c.expires_at), expired, batchVoidedAt: iso(c.batch_voided_at),
     redeemedAt: iso(c.redeemed_at), redeemedByEmail: c.redeemed_by_email ?? null, orderId: c.order_id ?? null,
     voidedAt: iso(c.voided_at), voidReason: c.void_reason ?? null,
   };

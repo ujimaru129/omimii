@@ -7,7 +7,7 @@ import { useAuth } from "../../src/auth";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { TabHeader } from "../../src/components";
-import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Button, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
@@ -18,6 +18,9 @@ import { Artwork, Button, ja, LoginPrompt, s, StateView, Sub } from "../../src/u
 export default function Follows() {
   const { signedIn, ready } = useAuth();
   const data = useAsync(() => (signedIn ? api.follows() : Promise.resolve({ items: [] as FollowItem[] })), [signedIn]);
+  // Work counts come from the public cast list (A11); a cast missing there simply shows no count.
+  const casts = useAsync(() => (signedIn ? api.casts() : Promise.resolve({ items: [] })), [signedIn]);
+  const workCount = new Map((casts.data?.items ?? []).map((c) => [c.slug, c.productCount]));
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<FollowItem[] | null>(null);
   const list = items ?? data.data?.items ?? [];
@@ -89,16 +92,19 @@ export default function Follows() {
       ListFooterComponent={
         list.length ? <Button label="キャストを探す" kind="secondary" onPress={() => router.navigate("/search")} style={{ marginTop: theme.space(3) }} /> : undefined
       }
-      renderItem={({ item }) => (
-        <View style={s.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}、キャスト`} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
-            <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
-            <View style={{ flex: 1 }}>
-              <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
-              <Sub>キャスト</Sub>
-            </View>
-          </Pressable>
-          <View style={{ alignItems: "center" }}>
+      renderItem={({ item }) => {
+        const count = workCount.get(item.slug);
+        const works = count === undefined ? "" : `作品${count}件`;
+        return (
+          <View style={s.row}>
+            <Pressable accessibilityRole="button" accessibilityLabel={works ? `${item.name}、${works}` : item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
+              <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
+              <View style={{ flex: 1 }}>
+                <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
+                {/* A11: what the row holds, and what the switch on the right does, in one line. */}
+                <Sub>{works ? `${works}・新作のお知らせ` : "新作のお知らせ"}</Sub>
+              </View>
+            </Pressable>
             <Switch
               value={item.notify}
               onValueChange={(v) => void setNotify(item, v)}
@@ -107,10 +113,9 @@ export default function Follows() {
               thumbColor={item.notify ? theme.onAccent : theme.sub}
               {...({ activeThumbColor: theme.onAccent } as object)}
             />
-            <Text style={{ color: theme.muted, fontFamily: FONT_JP, fontSize: theme.font.tiny }}>お知らせ</Text>
           </View>
-        </View>
-      )}
+        );
+      }}
     />
   );
 }

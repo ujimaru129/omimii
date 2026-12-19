@@ -69,6 +69,8 @@ export function AdminShell({ brand, children }: { brand: string; children: React
     { href: "/admin/products", label: "作品", show: hasRole(me, "editor") },
     { href: "/admin/casts", label: "キャスト", show: hasRole(me, "editor") },
     { href: "/admin/shop", label: "ショップ", show: hasRole(me, "editor") || hasRole(me, "support") || hasRole(me, "finance") },
+    // M45: shipping is reached from the menu too (it sits under ショップ). Same roles as the server.
+    { href: "/admin/shop/orders", label: "発送管理", show: hasRole(me, "support") || hasRole(me, "finance"), child: true },
     { href: "/admin/sales", label: "売上", show: hasRole(me, "finance") },
     { href: "/admin/orders", label: "注文・返金", show: hasRole(me, "support") || hasRole(me, "finance") },
     { href: "/admin/cards", label: "ダウンロードカード", show: hasRole(me, "support") || hasRole(me, "finance") },
@@ -77,7 +79,10 @@ export function AdminShell({ brand, children }: { brand: string; children: React
     { href: "/admin/payees", label: "支払先・担当者", show: hasRole(me, "finance") },
     { href: "/admin/audit", label: "操作ログ", show: hasRole(me, "admin") },
   ];
-  const current = (href: string) => (href === "/admin" ? path === "/admin" : path.startsWith(href));
+  // The longest menu entry that matches wins (so /admin/shop/orders marks 発送管理, not ショップ).
+  const matches = (href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`));
+  const active = nav.filter((n) => n.show && matches(n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const current = (href: string) => href === active;
   return (
     <MeProvider value={me}>
       <div className="adm">
@@ -101,7 +106,7 @@ export function AdminShell({ brand, children }: { brand: string; children: React
           <div id="adm-menu" className="adm-menu" data-open={menuOpen ? "" : undefined}>
           <nav className="adm-nav" aria-label="管理メニュー">
             {nav.filter((n) => n.show).map((n) => (
-              <a key={n.href} href={n.href} aria-current={current(n.href) ? "page" : undefined}>
+              <a key={n.href} href={n.href} className={"child" in n && n.child ? "child" : undefined} aria-current={current(n.href) ? "page" : undefined}>
                 {n.label}
               </a>
             ))}
@@ -250,6 +255,20 @@ function GateBody({ gate, email, onVerified }: { gate: Gate; email: string | nul
         {err ? <p className="error" role="alert">{err}</p> : null}
         <button className="btn" disabled={busy || code.length !== 6}>{busy ? "確認中…" : "確認する"}</button>
       </form>
+      {/* M84: a way back when the wrong account was used. */}
+      <p className="sub adm-gate-out">
+        {email ? <span style={{ wordBreak: "break-all" }}>{email} でログイン中。</span> : null}
+        <button
+          type="button"
+          className="btn-text"
+          onClick={async () => {
+            await signOut();
+            location.href = "/login?next=/admin";
+          }}
+        >
+          ログアウトして別のアカウントで入る
+        </button>
+      </p>
     </section>
   );
 }

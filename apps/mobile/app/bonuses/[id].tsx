@@ -18,7 +18,7 @@ import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
-import { Body, Button, s, StateView, Sub } from "../../src/ui";
+import { Body, Button, goBack, s, StateView, Sub } from "../../src/ui";
 
 /** Tickets are renewed this long before they expire (the list is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -42,6 +42,8 @@ export default function BonusScreen() {
   const reconcile = offline.reconcile;
   const [data, setData] = useState<BonusListResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 404: bonuses are off (or not shown now). A grey notice with 「戻る」, like the photobook screens (A68).
+  const [unavailable, setUnavailable] = useState(false);
   const saved = offline.entries.filter((e) => e.productId === String(id) && (e.source ?? "product") === "product" && e.status === "done");
 
   const load = useCallback(async () => {
@@ -49,11 +51,16 @@ export default function BonusScreen() {
       const d = await api.bonuses(String(id));
       setData(d);
       setError(null);
+      setUnavailable(false);
       // Blocked bonuses leave the device as they leave this list.
       void reconcile(d);
       return d;
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 403 ? "この特典を表示する権限がありません（未購入、または返金済み）。" : e instanceof ApiError && e.status === 404 ? "特典は現在表示できません。" : errorMessage(e));
+      if (e instanceof ApiError && e.status === 404) {
+        setUnavailable(true);
+        return null;
+      }
+      setError(e instanceof ApiError && e.status === 403 ? "この特典を表示する権限がありません（未購入、または返金済み）。" : errorMessage(e));
       return null;
     }
   }, [id, reconcile]);
@@ -72,8 +79,9 @@ export default function BonusScreen() {
   }, [data, load]);
 
   // Offline (or the list could not be read): what this device kept still plays.
-  if (!data && saved.length && (!net.online || error)) return <SavedOnly entries={saved} online={net.online} onRetry={() => void load()} />;
+  if (!data && saved.length && (!net.online || error || unavailable)) return <SavedOnly entries={saved} online={net.online} onRetry={() => void load()} />;
   if (!net.online && !data) return <View style={s.screen}><Stack.Screen options={{ title: "購入特典" }} /><StateView error="特典はオンラインのときに表示できます。" onRetry={() => void load()} /></View>;
+  if (!data && unavailable) return <View style={s.screen}><Stack.Screen options={{ title: "購入特典" }} /><StateView empty="購入特典は現在利用できません。" action={{ label: "戻る", onPress: goBack }} /></View>;
   if (!data) return <View style={s.screen}><Stack.Screen options={{ title: "購入特典" }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(4) }}>

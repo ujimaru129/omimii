@@ -55,7 +55,7 @@ export function DeleteAccountView() {
         <h1 className="gift-h">退会しました</h1>
         <p>ご利用ありがとうございました。このブラウザからもログアウトしました。アプリでログインしている端末も、次に開いたときにログアウトされます。</p>
         <p className="sub">App Store・Google Play の購入の履歴は、各ストアに残ります。</p>
-        <div className="cta"><a className="btn ghost" href="/">トップへ</a></div>
+        <div className="cta"><a className="btn ghost" href="/">ホームへ</a></div>
       </div>
     );
   }

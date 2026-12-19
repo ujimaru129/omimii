@@ -8,7 +8,7 @@ import { useAuth } from "../../src/auth";
 import { purchaseConsumable, storeAvailable, storePriceFor } from "../../src/billing";
 import { Banner, SwitchRow } from "../../src/components";
 import { errorMessage, useAsync } from "../../src/hooks";
-import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, shopError, ShopPhoto, yen } from "../../src/shop";
+import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, QtyButton, shopError, ShopPhoto, yen } from "../../src/shop";
 import { addToCart } from "../../src/cart";
 import { FONT_JP, theme } from "../../src/theme";
 import { Body, Button, ja, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
@@ -30,7 +30,11 @@ export default function ShopItemScreen() {
   }
   const photo = Math.min(width - theme.space(4), 420);
   const lottery = item.kind === "lottery";
-  const notes = item.notes ? (
+  // A58: a short goods note (one line, e.g. 「画像はイメージです。」) goes under the description without
+  // a heading; longer notes and every lottery's rules keep theirs.
+  const noteText = item.notes?.trim() ?? "";
+  const shortNote = !lottery && noteText.length > 0 && noteText.length <= 40 && !noteText.includes("\n");
+  const notes = item.notes && !shortNote ? (
     <View style={{ gap: 6 }}>
       <Text style={s.h2} accessibilityRole="header">{lottery ? "くじのルール・注意事項" : "注意事項"}</Text>
       <Body>{item.notes}</Body>
@@ -49,7 +53,12 @@ export default function ShopItemScreen() {
         </Text>
         {!lottery ? <Sub>{`在庫 残り ${item.stockLeft}`}</Sub> : null}
       </View>
-      {item.description ? <Body>{item.description}</Body> : null}
+      {item.description || shortNote ? (
+        <View style={{ gap: theme.space(1) }}>
+          {item.description ? <Body>{item.description}</Body> : null}
+          {shortNote ? <Sub>{noteText}</Sub> : null}
+        </View>
+      ) : null}
       {lottery ? (
         <View style={{ gap: theme.space(1) }}>
           <Text style={s.h2} accessibilityRole="header">ボックスの中身</Text>
@@ -147,9 +156,9 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
     <View style={{ gap: theme.space(1.5) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
         <Text style={s.body}>{item.kind === "lottery" ? "回数" : "数量"}</Text>
-        <Button label="−" kind="secondary" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1つ減らします" />
+        <QtyButton sign="−" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1つ減らします" />
         <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${qty}${item.kind === "lottery" ? "回" : "個"}`}>{qty}</Text>
-        <Button label="＋" kind="secondary" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1つ増やします" />
+        <QtyButton sign="＋" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1つ増やします" />
         <Text style={[s.sub, { marginLeft: "auto" }]}>{`上限 ${max}`}</Text>
       </View>
       <Text style={s.body}>{`合計 ${yen(total)}（税込・送料込み）`}</Text>
@@ -267,11 +276,11 @@ function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
       <Body>くじを引く前に、生まれた年と月を登録してください。</Body>
       <Sub>{`${shopMinorLimitNote()}登録した生年月は変更できません（誤りはお問い合わせ窓口へ）。くじの上限の確認のためだけに使います。`}</Sub>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
-        <TextInput value={year} onChangeText={(t) => setYear(t.replace(/\D/g, "").slice(0, 4))} placeholder="2000" placeholderTextColor={theme.sub}
-          accessibilityLabel="生まれた年（西暦4桁）" keyboardType="number-pad" maxLength={4} style={[s.input, { width: 96 }]} />
+        <TextInput value={year} onChangeText={(t) => setYear(t.replace(/\D/g, "").slice(0, 4))} placeholder="西暦4桁" placeholderTextColor={theme.sub}
+          accessibilityLabel="生まれた年（西暦4桁）" keyboardType="number-pad" maxLength={4} style={[s.input, { width: 112 }]} />
         <Body>年</Body>
-        <TextInput value={month} onChangeText={(t) => setMonth(t.replace(/\D/g, "").slice(0, 2))} placeholder="4" placeholderTextColor={theme.sub}
-          accessibilityLabel="生まれた月" keyboardType="number-pad" maxLength={2} style={[s.input, { width: 64 }]} />
+        <TextInput value={month} onChangeText={(t) => setMonth(t.replace(/\D/g, "").slice(0, 2))} placeholder="1〜12" placeholderTextColor={theme.sub}
+          accessibilityLabel="生まれた月" keyboardType="number-pad" maxLength={2} style={[s.input, { width: 80 }]} />
         <Body>月</Body>
       </View>
       {err ? <Banner tone="warn">{err}</Banner> : null}

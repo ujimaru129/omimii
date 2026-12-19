@@ -31,6 +31,8 @@ type SortKey = "name" | "agency" | "sales" | "gross" | "net" | "royalty" | "paym
 type Sort = { key: SortKey; dir: 1 | -1 };
 type View = "payee" | "cast";
 
+/** M72: 「販売10・返金1」 rather than 「10／返1」. */
+const countText = (sales: number, refunds: number) => (refunds ? `販売${sales}・返金${refunds}` : `販売${sales}`);
 const yenS = (n: number) => `${n < 0 ? "−" : ""}¥${Math.abs(n).toLocaleString("ja-JP")}`;
 const monthLabel = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5, 7))}月`;
 /** 「App Store 実額 2 / 3 件・Web 概算 4 件」 */
@@ -64,6 +66,18 @@ function groupKey(g: PayeeGroup, k: SortKey): string | number {
     case "royalty": return g.totals.royalty;
     case "payment": return g.totals.payment;
   }
+}
+/** The phone sort menu: the same keys as the column buttons, written as an order. */
+function sortOptions(view: View): { v: string; label: string }[] {
+  return [
+    { v: "name:1", label: view === "payee" ? "支払先の名前順" : "タレントの名前順" },
+    ...(view === "cast" ? [{ v: "agency:1", label: "事務所の名前順" }] : []),
+    { v: "payment:-1", label: "支払額の多い順" },
+    { v: "royalty:-1", label: "分配額の多い順" },
+    { v: "gross:-1", label: "売上（税込）の多い順" },
+    { v: "net:-1", label: "純売上の多い順" },
+    { v: "sales:-1", label: "件数の多い順" },
+  ];
 }
 const cmp = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "ja"));
 
@@ -146,7 +160,8 @@ function MonthWork() {
   return (
     <>
       <nav className="roy-months" aria-label="対象月">
-        <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, -1)}`} aria-label="前の月">‹</a>
+        {/* M73: the month arrows say what they do. */}
+        <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, -1)}`}><span aria-hidden="true">‹ </span>前の月</a>
         <label className="visually-hidden" htmlFor="roy-month">対象月</label>
         <select id="roy-month" className="input sm" value={month} onChange={(e) => { location.href = `/admin/royalties?month=${e.target.value}`; }}>
           {[...new Set([month, ...months.data.months.map((m) => m.month)])].sort().reverse().map((m) => {
@@ -155,13 +170,18 @@ function MonthWork() {
             return <option key={m} value={m}>{monthLabel(m)}{info?.state === "closed" ? "（確定）" : before ? "（対象外）" : ""}</option>;
           })}
         </select>
-        <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, 1)}`} aria-label="次の月">›</a>
+        <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, 1)}`}>次の月<span aria-hidden="true"> ›</span></a>
         {s ? (s.state === "closed"
           ? <Status s="ok" label={`確定済み（${fmtDate(s.closedAt)}${s.closedByEmail ? `・${s.closedByEmail}` : ""}）`} />
           : outOfScope ? <Status s="draft" label="確定の対象外" /> : <Status s="review" label="見込み（未確定）" />) : null}
-        <button type="button" className="btn roy-csv" disabled={!s || busy != null || rows.length === 0} onClick={() => void csv(q.trim() ? { q: q.trim() } : {})}>
-          {q.trim() ? `検索結果を CSV（${rows.length}名）` : "CSV を書き出す"}
-        </button>
+        <span className="roy-csv">
+          {/* M73: a greyed-out button says why. */}
+          {s && rows.length === 0 ? <span className="sub" id="roy-csv-why">{s.casts.length === 0 ? "この月はデータがありません" : "検索に一致するタレントがいません"}</span> : null}
+          <button type="button" className="btn" disabled={!s || busy != null || rows.length === 0} aria-describedby={s && rows.length === 0 ? "roy-csv-why" : undefined}
+            onClick={() => void csv(q.trim() ? { q: q.trim() } : {})}>
+            {q.trim() ? `検索結果を CSV（${rows.length}名）` : "CSV を書き出す"}
+          </button>
+        </span>
       </nav>
 
       {!s ? <Loading error={st.error} /> : (
@@ -195,6 +215,14 @@ function MonthWork() {
               <button type="button" className="chip" aria-pressed={view === "payee"} onClick={() => { setView("payee"); setSort({ key: "agency", dir: 1 }); }}>事務所（支払先）別</button>
               <button type="button" className="chip" aria-pressed={view === "cast"} onClick={() => { setView("cast"); setSort({ key: "name", dir: 1 }); }}>タレント別</button>
             </div>
+            {/* M80: phones sort with one 「並べ替え」 select instead of a wrapped row of column buttons. */}
+            <span className="sort-select">
+              <label htmlFor="roy-sort">並べ替え</label>
+              <select id="roy-sort" className="input sm" value={`${sort.key === "agency" && view === "payee" ? "name" : sort.key}:${sort.dir}`}
+                onChange={(e) => { const [k, d] = e.target.value.split(":"); setSort({ key: k as SortKey, dir: d === "-1" ? -1 : 1 }); }}>
+                {sortOptions(view).map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+              </select>
+            </span>
             {q.trim() ? <span className="sub">{rows.length}名・支払額 {yenS(filteredTotals.payment)}</span> : null}
           </div>
 
@@ -208,7 +236,7 @@ function MonthWork() {
                     <Th k="name" sort={sort} setSort={setSort}>{view === "payee" ? "支払先 ／ タレント" : "タレント"}</Th>
                     {view === "cast" ? <Th k="agency" sort={sort} setSort={setSort}>事務所</Th> : null}
                     <th scope="col">担当者</th>
-                    <Th k="sales" sort={sort} setSort={setSort} num>販売</Th>
+                    <Th k="sales" sort={sort} setSort={setSort} num>件数</Th>
                     <Th k="gross" sort={sort} setSort={setSort} num>売上（税込）</Th>
                     <Th k="net" sort={sort} setSort={setSort} num>純売上</Th>
                     <Th k="royalty" sort={sort} setSort={setSort} num>分配額</Th>
@@ -300,7 +328,7 @@ function Contact({ name, email }: { name: string | null; email: string | null })
 function Totals({ t }: { t: RoyaltyTotals }) {
   return (
     <>
-      <td className="num">{t.sales}{t.refunds ? <span className="sub">／返{t.refunds}</span> : null}</td>
+      <td className="num">{countText(t.sales, t.refunds)}</td>
       <td className="num">{yenS(t.gross)}</td>
       <td className="num">{yenS(t.net)}</td>
       <td className="num">{yenS(t.royalty)}</td>
@@ -327,7 +355,7 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
         </th>
         {showAgency ? <td>{r.agencyName ?? <span className="sub">（個人）</span>}</td> : null}
         <td>{indent ? <span className="sub">{r.withholding ? "源泉徴収あり" : "源泉徴収なし"}</span> : <Contact name={r.payee.contactName} email={r.payee.contactEmail} />}</td>
-        <td className="num">{r.sales}{r.refunds ? <span className="sub">／返{r.refunds}</span> : null}</td>
+        <td className="num">{countText(r.sales, r.refunds)}</td>
         <td className="num">{yenS(r.gross)}</td>
         <td className="num">{yenS(r.net)}</td>
         <td className="num" title={yenE4(r.royaltyE4)}>{yenS(r.royalty)}</td>
@@ -351,9 +379,9 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
                       {l.productTitle}
                       <div className="sub">{PROVIDER_LABEL[l.provider]}{l.kind === "refund" ? "・返金" : ""}{l.inPeriod ? "" : "・期間外"}</div>
                     </td>
-                    <td className="num">{l.kind === "refund" ? `返金 ${l.refunds}` : l.sales}{l.carried ? <div className="sub">前月以前分 {l.carried}</div> : null}</td>
+                    <td className="num">{l.kind === "refund" ? `返金${l.refunds}` : `販売${l.sales}`}{l.carried ? <div className="sub">前月以前分 {l.carried}</div> : null}</td>
                     <td>
-                      <code className="formula">{lineFormula(l)}</code>
+                      <code className="formula">{lineFormula(l, { wholeYen: true })}</code>
                       {l.review.map((x) => <span key={x} className="st ng roy-flag">{ROYALTY_REVIEW_LABEL[x]}</span>)}
                     </td>
                   </tr>
@@ -372,6 +400,8 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
                 ))}
               </tbody>
             </table>
+            {/* M72: lines leave out the part under ¥1; only the total shows it, then cuts it. */}
+            <p className="hint">各行の分配額は1円未満を省いて表示しています。合計は1円未満まで足してから切り捨てます。</p>
             <p className="formula-total"><code className="formula">{castFormula(r, s)}</code></p>
             {r.review.includes("negative") ? (
               <p className="note caution">
@@ -516,7 +546,7 @@ function CardRatesPanel({ onSaved }: { onSaved: () => Promise<void> }) {
           <table className="t">
             <caption className="visually-hidden">タレントごとのカードの料率</caption>
             <thead>
-              <tr><th scope="col">タレント</th><th scope="col" className="num">契約の料率</th><th scope="col">カードの料率</th></tr>
+              <tr><th scope="col">タレント</th><th scope="col" className="num">契約の料率</th><th scope="col">カードの料率</th><th scope="col"><span className="visually-hidden">操作</span></th></tr>
             </thead>
             <tbody>
               {rates.data.items.map((r) => {
@@ -538,11 +568,14 @@ function CardRatesPanel({ onSaved }: { onSaved: () => Promise<void> }) {
                           <button type="button" className="btn ghost small" onClick={() => setEdit(({ [r.castId]: _, ...rest }) => rest)}>やめる</button>
                         </form>
                       ) : (
-                        <div className="rate-edit">
-                          <span>{r.cardRoyaltyBps == null ? `契約と同じ（${r.royaltyBps == null ? "未設定" : pct(r.royaltyBps)}）` : pct(r.cardRoyaltyBps)}</span>
-                          <button type="button" className="btn ghost small" aria-label={`${r.name}のカードの料率を変更`}
-                            onClick={() => setEdit({ ...edit, [r.castId]: r.cardRoyaltyBps == null ? "" : toPct(r.cardRoyaltyBps) })}>変更</button>
-                        </div>
+                        <span>{r.cardRoyaltyBps == null ? `契約と同じ（${r.royaltyBps == null ? "未設定" : pct(r.royaltyBps)}）` : pct(r.cardRoyaltyBps)}</span>
+                      )}
+                    </td>
+                    {/* M74: 「変更」 in its own column at the right, so the buttons line up whatever the rate text. */}
+                    <td className="num">
+                      {editing ? null : (
+                        <button type="button" className="btn ghost small" aria-label={`${r.name}のカードの料率を変更`}
+                          onClick={() => setEdit({ ...edit, [r.castId]: r.cardRoyaltyBps == null ? "" : toPct(r.cardRoyaltyBps) })}>変更</button>
                       )}
                     </td>
                   </tr>

@@ -40,7 +40,7 @@ export function OwnedProduct({ slug, brandName }: { slug: string; brandName: str
           <p className="sub">販売が終了したか、URL が変わった可能性があります。</p>
           {signedIn ? null : <p className="sub">お持ちの作品は、ログインするとライブラリで見られます。</p>}
           <div className="cta">
-            <a href="/" className="btn">トップへ</a>
+            <a href="/" className="btn">ホームへ</a>
             {signedIn ? null : <a href={`/login?next=${encodeURIComponent(`/products/${slug}`)}`} className="btn ghost">ログイン</a>}
           </div>
         </div>

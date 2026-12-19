@@ -399,3 +399,58 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm .audit-detail { max-width: 32em; white-space: normal; }
 .adm .audit-detail details summary { font-size: 12px; font-weight: 400; }
 .adm .audit-detail pre { margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; word-break: break-all; color: var(--sub); }
+/* UI review 低 (M04 M12 M18 M30 M34 M37 M41 M17): dashboard, products, tracks, casts, shop. */
+/* M04: tiles share the whole width on a desk screen (no empty columns left at the right). */
+@media (min-width: 641px) { .adm .cards { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); } }
+/* M12: a small heading over each row of dashboard tiles. */
+.adm .dash-group { display: grid; gap: 16px; min-width: 0; }
+.adm .dash-group > h2 { font-size: 16px; }
+/* M18: filter chips stay on one line on phones and scroll sideways. */
+@media (max-width: 640px) {
+  .adm .chips { flex-wrap: nowrap; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+  .adm .chips::-webkit-scrollbar { display: none; }
+  .adm .chips > * { flex: none; }
+}
+/* M30: on phones the note beside a panel heading goes to the next line instead of squeezing the heading. */
+@media (max-width: 640px) { .adm .panel-head { flex-wrap: wrap; row-gap: 4px; } }
+/* M34: 「長さ 10:00」 beside the title stays on one line. */
+.adm .adm-head .nowrap { white-space: nowrap; }
+/* M37: a cast's picture and name side by side. */
+.adm .cast-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.adm .cast-cell .thumb { width: 40px; height: 40px; flex: none; }
+/* M17 / M41: an empty list is a framed notice with the button that adds the first one. */
+.adm .empty-box { display: grid; gap: 8px; justify-items: start; padding: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--border); }
+.adm .empty-box > .btn { margin-top: 8px; }
+@media (max-width: 640px) { .adm .empty-box { padding: 16px; } }
+/* UI review 低 (M45 M50 M51 M55 M73 M74 M76 M80 M84): sales, orders, royalties, payouts, login gate. */
+/* M45: 発送管理 sits under ショップ in the menu. */
+@media (min-width: 901px) { .adm-nav a.child { padding-left: 24px; font-size: 13px; } }
+/* M51: on phones the period chips are one row, the dates and 「表示」 one row, the cast select one row. */
+@media (max-width: 640px) {
+  .adm .sales-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .adm .sales-tools .range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 4px; }
+  .adm .sales-tools .range .input.sm { width: 100%; min-width: 0; padding-left: 8px; padding-right: 4px; }
+  .adm .sales-tools > select.input.sm { width: 100%; }
+}
+/* M50: the note above the day table and its switch. */
+.adm .daily-quiet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; }
+/* M55: a whole order row opens it; 「›」 at the end says so (phones: the row is a card, the arrow is not needed). */
+.adm table.t tr.row-link { cursor: pointer; }
+.adm table.t td.row-go { width: 1%; text-align: right; color: var(--sub); font-size: 18px; }
+.adm table.t td.row-go a { color: inherit; text-decoration: none; display: inline-block; padding: 0 4px; }
+.adm table.t tr.row-link:hover td.row-go { color: var(--text); }
+@media (max-width: 640px) { .adm table.t td.row-go { display: none; } }
+/* M73: the reason beside a greyed-out CSV button. */
+.adm .roy-months .roy-csv { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* M76: 「ファイルを選ぶ」 and the chosen file's name. */
+.adm .file-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.adm .file-pick .sub { overflow-wrap: anywhere; }
+/* M80: phones sort with a select; the column buttons stay on desk screens. */
+.adm .sort-select { display: none; align-items: center; gap: 8px; }
+.adm .sort-select select { width: auto; }
+@media (max-width: 640px) {
+  .adm .sort-select { display: inline-flex; }
+  .adm table.t thead:has(button.sort) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+}
+/* M84: the way out of the code screen. */
+.adm .adm-gate-out { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 16px; }

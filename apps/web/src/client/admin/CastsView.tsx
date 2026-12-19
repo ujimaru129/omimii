@@ -12,8 +12,9 @@ export function CastsView() {
   const [f, setF] = useState({ slug: "", name: "" });
   return (
     <>
+      {/* M19: the button hides while the form it opens is on the screen. */}
       <PageHead title="キャスト">
-        <button type="button" className="btn" onClick={() => setCreating(true)}>キャストを追加</button>
+        {creating ? null : <button type="button" className="btn" onClick={() => setCreating(true)}>キャストを追加</button>}
       </PageHead>
       {creating ? (
         <section className="panel">
@@ -21,7 +22,7 @@ export function CastsView() {
           <form className="form" onSubmit={(e) => { e.preventDefault(); void run("c", async () => { const r = await adm<{ id: string }>("POST", "casts", f); location.href = `/admin/casts/${r.id}`; }); }}>
             <div className="two">
               <div className="field"><label htmlFor="nc-name">芸名</label><input id="nc-name" className="input" required maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-              <div className="field"><label htmlFor="nc-slug">URL 用 ID</label><input id="nc-slug" className="input" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase() })} /></div>
+              <div className="field"><label htmlFor="nc-slug">URL 用 ID（半角英数とハイフン）</label><input id="nc-slug" className="input" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase() })} /><span className="hint">Web の URL になります。</span></div>
             </div>
             <p className="hint">作成直後は非公開です。契約（成人確認を含む）の登録は管理者が行います。</p>
             <div className="btn-row"><button className="btn" disabled={busy != null}>キャストを追加</button></div>
@@ -31,12 +32,17 @@ export function CastsView() {
       {!data ? <Loading error={error} /> : (
         <section className="panel">
           <table className="t">
-            <thead><tr><th className="ph-hide" /><th>キャスト</th><th>契約</th><th className="ph-hide">成人確認</th><th className="ph-hide">画像</th><th className="ph-hide">作品</th><th>状態</th></tr></thead>
+            <thead><tr><th>キャスト</th><th>契約</th><th className="ph-hide">成人確認</th><th className="ph-hide">画像</th><th className="num ph-hide">作品</th><th>状態</th></tr></thead>
             <tbody>
               {data.items.map((c) => (
                 <tr key={c.id}>
-                  <td className="ph-hide" style={{ width: 56 }}>{c.imageUrl ? <img src={c.imageUrl} alt="" className="thumb round-art" style={{ width: 40, height: 40 }} /> : <div className="thumb round-art" style={{ width: 40, height: 40 }} />}</td>
-                  <td><a className="title" href={`/admin/casts/${c.id}`}>{c.name}</a><div className="sub ph-hide">/{c.slug}</div></td>
+                  {/* M37: the picture and the name side by side in one cell (on phones, one short row per cast). */}
+                  <td>
+                    <div className="cast-cell">
+                      {c.imageUrl ? <img src={c.imageUrl} alt="" className="thumb round-art" /> : <div className="thumb round-art" aria-hidden="true" />}
+                      <div><a className="title" href={`/admin/casts/${c.id}`}>{c.name}</a><div className="sub ph-hide">/{c.slug}</div></div>
+                    </div>
+                  </td>
                   <td><Status s={c.contractActive ? "ok" : "ng"} label={c.contractActive ? "有効" : "なし／期間外"} /></td>
                   <td className="ph-hide"><Status s={c.adultVerified ? "ok" : "ng"} label={c.adultVerified ? "済" : "未"} /></td>
                   <td className="ph-hide">{c.imageUrl ? <Status s={c.imageApproved ? "ok" : "review"} label={c.imageApproved ? "審査済み" : "未審査"} /> : <Status s="draft" label="未設定" />}</td>

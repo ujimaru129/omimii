@@ -85,7 +85,7 @@ function Bonuses({ data, productId, refresh }: { data: AdminBonuses; productId: 
   return (
     <section className="panel" aria-labelledby="bonuses">
       <div className="panel-head">
-        <h2 id="bonuses">購入特典（{data.items.length} 点）</h2>
+        <h2 id="bonuses">購入特典（{data.items.length}点）</h2>
         <span className="sub">{data.enabled ? "購入者に表示中（承認済みのもの）" : "機能オフ：購入者にはまだ表示されません"}</span>
       </div>
       <Help lead="この作品の購入者全員に届く特典です。">

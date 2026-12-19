@@ -9,6 +9,8 @@ export function HeaderNav({ shop = false }: { shop?: boolean }) {
   const path = usePathname();
   const cart = useCart();
   const pieces = cart?.reduce((n, l) => n + l.quantity, 0) ?? 0;
+  // W05: on the sign-in page itself the "ログイン" button is not shown (the page is the sign-in)
+  const onLogin = path === "/login" || path.startsWith("/login/");
   return (
     <>
       <nav className="nav" aria-label="メイン">
@@ -21,8 +23,8 @@ export function HeaderNav({ shop = false }: { shop?: boolean }) {
           </a> : null}
       </nav>
       <div className="header-right">
-        {!ready ? null : signedIn ? (
-          <a className="btn ghost small account-link" href="/account" aria-label="アカウント">
+        {!ready || (onLogin && !signedIn) ? null : signedIn ? (
+          <a className="btn ghost small account-link" href="/account" aria-label="アカウント" aria-current={path.startsWith("/account") ? "page" : undefined}>
             <svg className="account-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
             <span className="account-word">アカウント</span>
           </a>

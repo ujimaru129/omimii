@@ -105,7 +105,7 @@ export function SectionHead({ id, title, en, link }: { id: string; title: string
 
 export function CastShelf({ casts }: { casts: CastSummary[] }) {
   return (
-    <ul className="shelf" aria-label="キャスト">
+    <ul className="shelf cast-shelf" aria-label="キャスト">
       {casts.map((c) => (
         <li key={c.slug}>
           <a className="tile cast-tile" href={`/casts/${c.slug}`}>

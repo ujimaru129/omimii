@@ -198,17 +198,19 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
         <section className="panel">
           <table className="t">
             <thead>
-              <tr><th scope="col">注文日時</th><th scope="col">作品</th><th scope="col">購入者</th><th scope="col">決済</th><th scope="col" className="num">金額</th><th scope="col">状態</th></tr>
+              <tr><th scope="col">注文日時</th><th scope="col">作品</th><th scope="col">購入者</th><th scope="col">決済</th><th scope="col" className="num">金額</th><th scope="col">状態</th><th scope="col"><span className="visually-hidden">詳細</span></th></tr>
             </thead>
             <tbody>
               {items.map((o) => (
-                <tr key={o.id}>
+                // M55: the whole row opens the order (the title stays the keyboard / screen reader link); 「›」 at the end shows it.
+                <tr key={o.id} className="row-link" onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) location.href = `/admin/orders/${o.id}`; }}>
                   <td className="sub nowrap">{fmtDate(o.createdAt)}</td>
                   <td className="col-title"><a className="title" href={`/admin/orders/${o.id}`}><Ja>{o.productTitle}</Ja></a><div className="sub">{o.castName}</div></td>
                   <td className="sub">{o.userEmail ?? (o.userId ? "—" : "退会済み")}</td>
                   <td className="sub nowrap">{ORDER_PROVIDER_LABEL[o.provider]}</td>
                   <td className="num">{money(o)}</td>
                   <td><OrderStatus o={o} />{o.recheckPending ? <div className="sub">再確認待ち</div> : null}</td>
+                  <td className="row-go"><a href={`/admin/orders/${o.id}`} tabIndex={-1} aria-hidden="true">›</a></td>
                 </tr>
               ))}
             </tbody>
@@ -257,10 +259,13 @@ function EventList({ initialStatus }: { initialStatus: string | null }) {
   );
 }
 
-function EventsTable({ events, onRequeue, busy, showOrder = true }: { events: AdminBillingEvent[]; onRequeue?: (e: AdminBillingEvent) => void; busy?: string | null; showOrder?: boolean }) {
-  if (events.length === 0) return <p className="empty">該当する通知はありません。</p>;
+function EventsTable({ events, onRequeue, busy, showOrder = true, title }: { events: AdminBillingEvent[]; onRequeue?: (e: AdminBillingEvent) => void; busy?: string | null; showOrder?: boolean; title?: string }) {
+  // M56: with a title (the order page) the list sits in a panel with its heading, like the other sections.
+  const head = title ? <div className="panel-head"><h2>{title}</h2></div> : null;
+  if (events.length === 0) return title ? <section className="panel">{head}<p className="empty">該当する通知はありません。</p></section> : <p className="empty">該当する通知はありません。</p>;
   return (
     <section className="panel">
+      {head}
       <table className="t">
         <thead>
           <tr>
@@ -306,7 +311,7 @@ export function OrderView({ id }: { id: string }) {
   return (
     <>
       {toast.node}
-      <PageHead title={o.productTitle} crumbs={[{ href: "/admin/orders", label: "注文・返金" }]}>
+      <PageHead title={<>注文：<Ja>{o.productTitle}</Ja></>} crumbs={[{ href: "/admin/orders", label: "注文・返金" }]}>
         {canRecheck ? (
           <button type="button" className="btn ghost" disabled={o.recheckPending || act.busy === "recheck"}
             onClick={() => act.run("recheck", async () => { await adm("POST", `orders/${o.id}/recheck`); await reload(); }, "再確認を依頼しました。1 分以内に決済会社へ問い合わせます。")}>
@@ -359,8 +364,7 @@ export function OrderView({ id }: { id: string }) {
 
       <RefundGuidePanel o={o} />
 
-      <h2 className="section-title">決済通知の履歴</h2>
-      <EventsTable events={o.events} showOrder={false} />
+      <EventsTable events={o.events} showOrder={false} title="決済通知の履歴" />
     </>
   );
 }

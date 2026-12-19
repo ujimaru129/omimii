@@ -38,6 +38,8 @@ pnpm lint && pnpm typecheck && pnpm test
 cd jobs/transcode
 pnpm tone 600 /tmp/t10.wav && pnpm process /tmp/t10.wav poc-600s 1
 pnpm tone 10800 /tmp/t180.wav && pnpm process /tmp/t180.wav poc-10800s 1   # マスター約3.1GB
+# プレビューモードの 120 分の作品用（A33。無いときは 10 分の音で代わりに鳴る）
+mkdir -p out/delivery/poc-7200s/v1 && ffmpeg -i out/delivery/poc-10800s/v1/audio.m4a -t 7200 -c copy -movflags +faststart out/delivery/poc-7200s/v1/audio.m4a
 # 出力: jobs/transcode/out/{delivery,previews}/<id>/v1/
 ```
 
@@ -104,6 +106,7 @@ node scripts/dev/serve-media.mjs jobs/transcode/out 8090   # python -m http.serv
 cd apps/mobile
 EXPO_PUBLIC_PREVIEW=1 EXPO_PUBLIC_PREVIEW_MEDIA_URL=http://127.0.0.1:8090 npx expo start --web
 ```
+- くじの「生年月の登録」画面：`new` で始まるメールアドレス（例 new@example.com）でログインすると、生年月が未登録の状態から始まる（それ以外は登録済みの大人）
 - 画面のスクリーンショット：`docs/phase1/screens/mobile/`（Web 表示 390×844。実機の見た目とは細部が異なる）
 - `expo start` が `expo-env.d.ts` を消すことがある。消えたら `git checkout apps/mobile/expo-env.d.ts`
 

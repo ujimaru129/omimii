@@ -21,16 +21,20 @@ export function MiniPlayer() {
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1), paddingLeft: 8, paddingRight: 8, paddingVertical: 8 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`再生中：${p.current.title}、${p.current.castName}。プレイヤーを開く`}
+          accessibilityLabel={`再生中：${p.current.title}、${p.current.castName}${p.sleep ? "、スリープタイマー作動中" : ""}。プレイヤーを開く`}
           onPress={() => router.push("/player")}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: theme.space(1.25), minHeight: 44 }}
         >
           <Artwork uri={p.current.artworkUrl} size={42} label="" seed={p.current.title} style={{ borderRadius: 4 }} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: paper, fontFamily: FONT_JP, fontSize: 14 }} numberOfLines={1}>{ja(p.current.title)}</Text>
-            <Text style={{ color: p.error ? "#F2B8B5" : "rgba(248,246,239,0.76)", fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={1}>
-              {p.error ? ja(p.error) : `${ja(p.current.castName)}${p.offline ? "・ダウンロード済み" : ""}${p.sleep ? "・タイマー" : ""}`}
-            </Text>
+            {/* A34: a running sleep timer is the moon icon at the end of the line, never cut off with the cast name. */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={{ flexShrink: 1, color: p.error ? "#F2B8B5" : "rgba(248,246,239,0.76)", fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={1}>
+                {p.error ? ja(p.error) : `${ja(p.current.castName)}${p.offline ? "・ダウンロード済み" : ""}`}
+              </Text>
+              {p.sleep && !p.error ? <Ionicons name="moon-outline" size={13} color="rgba(248,246,239,0.76)" accessibilityElementsHidden importantForAccessibility="no" /> : null}
+            </View>
           </View>
           <EqBars color={theme.lime} playing={p.playing} />
         </Pressable>

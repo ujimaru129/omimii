@@ -58,6 +58,8 @@ export default function Home() {
   const nothing = d && !d.latest.length && !d.casts.length;
   const filtered = d && filter ? d[filter] : null;
   const inner = Math.min(width, 600) - PAD * 2;
+  // 今週の一本 and 新着 (latest[0..4]) are already on screen: the shelves below start with other works (A04).
+  const above = new Set((d?.latest ?? []).slice(0, 5).map((i) => i.id));
 
   return (
     <ScrollView
@@ -99,10 +101,10 @@ export default function Home() {
               <Grid items={d.latest.slice(1, 5)} inner={inner} />
             </View>
           ) : null}
-          <Shelf title="10分以内で聴ける" en="SINGLE" items={d.short} />
-          <Shelf title="まとめて聴けるセット" en="SETS" items={d.story} />
-          <Shelf title="眠る前に" en="SLEEP" items={d.sleep} />
-          <Shelf title="写真集" en="PHOTOBOOK" items={d.photobooks} />
+          <Shelf title="10分以内で聴ける" en="SINGLE" items={shownLast(d.short, above)} inner={inner} />
+          <Shelf title="まとめて聴けるセット" en="SETS" items={shownLast(d.story, above)} inner={inner} />
+          <Shelf title="眠る前に" en="SLEEP" items={shownLast(d.sleep, above)} inner={inner} />
+          <Shelf title="写真集" en="PHOTOBOOK" items={shownLast(d.photobooks, above)} inner={inner} />
           {d.casts.length ? <Casts casts={d.casts} /> : null}
         </>
       ) : null}
@@ -131,19 +133,32 @@ function Grid({ items, inner }: { items: CatalogItem[]; inner: number }) {
   );
 }
 
-function Shelf({ title, en, items }: { title: string; en: string; items: CatalogItem[] }) {
+/** Works already shown higher up (今週の一本・新着) move to the end of a shelf, so the same work does not lead two rows (A04). */
+function shownLast(items: CatalogItem[], above: ReadonlySet<string>): CatalogItem[] {
+  return [...items.filter((i) => !above.has(i.id)), ...items.filter((i) => above.has(i.id))];
+}
+
+/** Horizontal shelf. With a single work it is one wide card across the page instead of a lone tile on the left (A05). */
+function Shelf({ title, en, items, inner }: { title: string; en: string; items: CatalogItem[]; inner: number }) {
   if (!items.length) return null;
+  const only = items.length === 1 ? items[0] : undefined;
   return (
     <View style={{ gap: theme.space(1.5) }}>
       <SectionHeadEn title={title} en={en} />
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={(i) => i.id}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: theme.space(1.5), paddingHorizontal: PAD }}
-        renderItem={({ item }) => <ProductTile item={item} onPress={() => open(item)} />}
-      />
+      {only ? (
+        <View style={{ paddingHorizontal: PAD }}>
+          <PhotoCard item={only} width={inner} height={Math.round(inner * 0.56)} onPress={() => open(only)} badge={photoBadge(only)} titleSize={17} />
+        </View>
+      ) : (
+        <FlatList
+          horizontal
+          data={items}
+          keyExtractor={(i) => i.id}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: theme.space(1.5), paddingHorizontal: PAD }}
+          renderItem={({ item }) => <ProductTile item={item} onPress={() => open(item)} />}
+        />
+      )}
     </View>
   );
 }

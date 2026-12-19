@@ -1,11 +1,11 @@
-import { router } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { authConfigured, sendCode, verifyCode } from "../src/auth";
 import { Banner } from "../src/components";
 import { previewMode } from "../src/preview/mode";
 import { FONT_JP, theme } from "../src/theme";
-import { Body, Button, H1, ja, s, Sub, TextButton } from "../src/ui";
+import { Body, Button, goBack, H1, ja, s, Sub, TextButton } from "../src/ui";
 
 /**
  * A01 ログイン: email OTP (Supabase Auth). Apple / Google sign-in can be added later without
@@ -62,6 +62,7 @@ export default function Login() {
   if (!authConfigured) {
     return (
       <ScrollView style={s.screen} contentContainerStyle={s.pad}>
+        <CloseInHeader />
         <H1>ログイン</H1>
         <Body>認証サーバーが設定されていません（EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY）。docs/local-dev.md を参照してください。</Body>
       </ScrollView>
@@ -76,6 +77,7 @@ export default function Login() {
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
+        <CloseInHeader />
         {previewMode ? <Banner>プレビューモード：任意のメールアドレスで、コード 123456 を入力するとログインできます（メールは送信されません）。</Banner> : null}
         {step === "email" ? (
           <>
@@ -134,5 +136,20 @@ export default function Login() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/** 「閉じる」 at the top left of the login sheet (A37): not everyone knows a modal closes by swiping down. */
+function CloseInHeader() {
+  return (
+    <Stack.Screen
+      options={{
+        headerLeft: () => (
+          <Pressable accessibilityRole="button" accessibilityLabel="閉じる" onPress={goBack} hitSlop={8} style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingRight: theme.space(1), paddingLeft: Platform.OS === "web" ? theme.space(2) : 0, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ fontFamily: FONT_JP, fontSize: theme.font.body, color: theme.text }}>閉じる</Text>
+          </Pressable>
+        ),
+      }}
+    />
   );
 }

@@ -600,3 +600,51 @@ dialog.sheet::backdrop { background: rgba(14, 14, 16, .45); }
   .viewer-bar .vb-word { display: none; }
   .viewer-bar .pos { flex: 1 1 auto; text-align: center; white-space: nowrap; }
 }
+
+/* ---- web store review (low) W03 W04 W06 W15 W16 W17 W28 W31 W42 W47 W51 W58 W60 ---- */
+/* W03: phones: the current page's round ground does not touch the wordmark */
+@media (max-width: 520px) { .nav { margin-left: var(--space-2); } }
+/* W04: PC: the header's wordmark and the footer's line line up with the page body (1200px column, 24px inside) */
+@media (min-width: 521px) { .header { padding-inline: max(24px, calc((100% - 1152px) / 2)); } }
+footer.site { max-width: none; padding-inline: 0; margin-inline: max(24px, calc((100% - 1152px) / 2)); }
+@media (max-width: 360px) { footer.site { margin-inline: 16px; } }
+/* W06: short pages (empty cart, 404, sign-in): the footer stays at the bottom of the screen */
+body:not(:has(.adm)) { min-height: 100dvh; display: flex; flex-direction: column; }
+body:not(:has(.adm)) > #main { flex: 1 0 auto; }
+/* W15: one card size on every shelf (PC 172px, phones 156px); the first card lines up with the heading */
+.shelf { grid-auto-columns: 172px; scroll-padding-inline: 2px; }
+@media (max-width: 720px) { .shelf { grid-auto-columns: 156px; } }
+/* W16: the cast circles are a size smaller than the work cards */
+.shelf.cast-shelf { grid-auto-columns: 120px; }
+@media (max-width: 720px) { .shelf.cast-shelf { grid-auto-columns: 104px; } }
+/* W17: the line under the tagline (and "ライブラリへ" once signed in) */
+.home-intro { display: grid; gap: var(--space-3); justify-items: start; max-width: 640px; }
+.home-intro .sub { font-size: 15px; }
+/* W28: terms / privacy: table of contents with in-page links; headings clear the sticky header */
+.legal-toc ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 var(--space-4); }
+.legal-toc a, .legal-top a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.legal article, .legal-toc { scroll-margin-top: calc(var(--header-h) + var(--space-3)); }
+/* W31: the cart's amount to pay as on the purchase confirmation (own row, large, on the right) */
+.total-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+/* W42: the library's "files you can save": a narrow mark column, full width like the track list */
+.lib-file-list li { grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
+.lib-file-list .n { text-align: center; }
+/* W47: PC: bonuses and prizes in two columns; the wallpaper centred in its card */
+@media (min-width: 721px) {
+  .bonus-list { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .bonus-wall { justify-items: center; text-align: center; }
+}
+/* W51: photobook viewer: the arrow-key hint only where there is a keyboard; the links look like links */
+.viewer-links a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 520px), (pointer: coarse) { .key-hint { display: none; } }
+/* W58: an input with a mistake gets a red outline as well as the red message */
+.input[aria-invalid="true"] { border-color: var(--error); }
+.input[aria-invalid="true"]:focus { outline-color: var(--error); }
+/* W60: the account button shows "you are here" on the account pages (filled) */
+.header-right .account-link[aria-current="page"] { background: var(--text); color: var(--bg); box-shadow: none; }
+
+/* Cart terms on phones: long answers get the full width, label above (low-phase check). */
+@media (max-width: 520px) {
+  .kv.kv-stack-sp { grid-template-columns: 1fr; gap: 2px; }
+  .kv.kv-stack-sp dd { margin-bottom: 10px; }
+}

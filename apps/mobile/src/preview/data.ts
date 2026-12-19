@@ -145,6 +145,22 @@ export const storePrice = (p: PreviewProduct) => `¥${p.priceJpy.toLocaleString(
 export const mediaUrl = (kind: "delivery" | "preview") =>
   previewMediaBase ? `${previewMediaBase}/${kind === "delivery" ? "delivery/poc-600s/v1/audio.m4a" : "previews/poc-600s/v1/preview.m4a"}` : null;
 
+/**
+ * Full audio for one preview track, as long as the work says (A33): the 120-minute sample plays a
+ * 2-hour test tone (`delivery/poc-7200s`, see docs/local-dev.md), so the bar and its chapters line up.
+ * If that file is not there, it falls back to the 10-minute tone.
+ */
+const LONG_TONE = "delivery/poc-7200s/v1/audio.m4a";
+let longTone: Promise<boolean> | null = null;
+export async function previewDeliveryUrl(trackId: string): Promise<string | null> {
+  const short = mediaUrl("delivery");
+  const track = tracks.find((t) => t.id === trackId);
+  if (!previewMediaBase || !track || track.durationMs <= 15 * MIN) return short;
+  const url = `${previewMediaBase}/${LONG_TONE}`;
+  longTone ??= fetch(url, { method: "HEAD" }).then((r) => r.ok, () => false);
+  return (await longTone) ? url : short;
+}
+
 export function toCatalogItem(p: PreviewProduct): CatalogItem {
   const ts = p.trackIds.map((id) => tracks.find((t) => t.id === id)).filter((t): t is PreviewTrack => Boolean(t));
   const cast = casts[p.castIndex];

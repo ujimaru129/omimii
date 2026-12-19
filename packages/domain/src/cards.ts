@@ -256,10 +256,16 @@ export interface AdminCard {
   number: string;
   batchId: string;
   batchLabel: string;
+  /** The lot number printed on the cards and used in the lot list (e.g. CX843F). */
+  batchRef: string;
   productTitle: string;
   state: AdminCardStateName;
   /** Batch voided or expired while the card itself is still unused. */
   usable: boolean;
+  /** The lot's expiry (null: no expiry) and whether it has passed; when the whole lot was voided. */
+  expiresAt: string | null;
+  expired: boolean;
+  batchVoidedAt: string | null;
   redeemedAt: string | null;
   redeemedByEmail: string | null;
   orderId: string | null;

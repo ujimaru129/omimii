@@ -632,11 +632,19 @@ function LookupPanel({ finance }: { finance: boolean }) {
           <dl className="kv">
             <dt>カード番号</dt><dd className="mono">{card.number}</dd>
             <dt>作品</dt><dd>{card.productTitle}</dd>
-            <dt>ロット</dt><dd>{card.batchLabel}</dd>
+            {/* M65: the lot number and expiry, so a support reply can tell an expired card at once. */}
+            <dt>ロット</dt><dd>{card.batchLabel}<div className="sub">ロット番号 <span className="mono">{card.batchRef}</span></div></dd>
+            <dt>有効期限</dt>
+            <dd>
+              {card.expiresAt ? fmtDay(card.expiresAt) : "期限なし"}
+              {card.expired ? <> <Status s="review" label="期限切れ" /></> : null}
+            </dd>
             <dt>状態</dt>
             <dd>
               {CARD_STATE[card.state] ?? card.state}
-              {card.state === "active" && !card.usable ? "（期限切れ、またはロットごと無効）" : ""}
+              {card.state === "active" && !card.usable
+                ? card.batchVoidedAt ? `（ロットごと無効・${fmtDay(card.batchVoidedAt)}）` : card.expired ? "（期限切れのため使えません）" : ""
+                : ""}
             </dd>
             {card.redeemedAt ? <><dt>引き換え</dt><dd>{fmtDate(card.redeemedAt)}{card.redeemedByEmail ? `・${card.redeemedByEmail}` : ""}</dd></> : null}
             {card.orderId ? <><dt>注文</dt><dd><a href={`/admin/orders?q=${encodeURIComponent(card.orderId)}`} className="mono small">{card.orderId}</a></dd></> : null}

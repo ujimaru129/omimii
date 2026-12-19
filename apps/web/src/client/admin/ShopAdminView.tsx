@@ -47,7 +47,8 @@ export function ShopItemsView() {
     <>
       <PageHead title="ショップ（グッズ・くじ）">
         {hasRole(me, "support") || hasRole(me, "finance") ? <a className="btn ghost" href="/admin/shop/orders">発送管理</a> : null}
-        {canEdit ? <button type="button" className="btn" onClick={() => setCreating(true)}>商品を追加</button> : null}
+        {/* M19 / M41: hidden while the form is open, and when the empty list below carries it. */}
+        {canEdit && !creating && data?.items.length !== 0 ? <button type="button" className="btn" onClick={() => setCreating(true)}>商品を追加</button> : null}
       </PageHead>
       {data && !data.enabled ? (
         <p className="note">ショップ機能はオフです（FEATURE_SHOP_GOODS / FEATURE_SHOP_LOTTERY）。公開してもストアには表示されません。</p>
@@ -56,12 +57,16 @@ export function ShopItemsView() {
       {!data ? (
         <Loading error={error} />
       ) : data.items.length === 0 ? (
-        <p className="empty">まだ商品がありません。右上の「商品を追加」から、グッズ（アクリルスタンドなど）か、くじを作れます。作った商品は下書きで保存され、公開するまでお客さんには見えません。</p>
+        <div className="empty-box">
+          <p>まだ商品がありません。</p>
+          <p className="sub">グッズ（アクリルスタンドなど）か、くじを作れます。作った商品は下書きで保存され、公開するまでお客さんには見えません。</p>
+          {canEdit && !creating ? <button type="button" className="btn" onClick={() => setCreating(true)}>商品を追加</button> : null}
+        </div>
       ) : (
         <section className="panel">
           <table className="t">
             <thead>
-              <tr><th>商品</th><th className="ph-hide">種類</th><th className="ph-hide">価格</th><th>残り / 総数</th><th className="ph-hide">売上数</th><th>状態</th><th className="ph-hide">販売期間</th></tr>
+              <tr><th>商品</th><th className="ph-hide">種類</th><th className="num ph-hide">価格</th><th className="num">残り / 総数</th><th className="num ph-hide">売上数</th><th>状態</th><th className="ph-hide">販売期間</th></tr>
             </thead>
             <tbody>
               {data.items.map((i) => (
@@ -173,7 +178,7 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
           </div>
           <div className="field">
             <label htmlFor={`slug-${id}`}>URL 用 ID（半角英数とハイフン）</label>
-            <input id={`slug-${id}`} className="input sm" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => set("slug", e.target.value)} />
+            <input id={`slug-${id}`} className="input sm" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => set("slug", e.target.value.toLowerCase())} />
           </div>
         </div>
         <div className="two">

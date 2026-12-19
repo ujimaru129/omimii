@@ -126,7 +126,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
         <p><Ja>届いたメッセージのリンクを、もう一度そのまま開いてください。リンクの「#」から後ろが欠けていると開けません。</Ja></p>
         {/* W55: not a dead end */}
         <div className="cta">
-          <a className="btn" href="/">トップへ</a>
+          <a className="btn" href="/">ホームへ</a>
           <a className="btn ghost" href="/legal/contact">お問い合わせ</a>
         </div>
       </div>
@@ -146,7 +146,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
       <div className="panel">
         <h1 className="gift-h" ref={heading} tabIndex={-1}>送り主に戻しました</h1>
         <p><Ja>送り主には、プレゼントが戻ったことが表示されます。</Ja></p>
-        <div className="cta"><a className="btn ghost" href="/">トップへ</a></div>
+        <div className="cta"><a className="btn ghost" href="/">ホームへ</a></div>
       </div>
     );
   }
@@ -162,7 +162,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
         <h1 className="gift-h" ref={heading} tabIndex={-1}><Ja>{CLOSED_HEADING[state]}</Ja></h1>
         {g.product && g.card ? <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} /> : null}
         <p><Ja>{GIFT_CLAIM_TEXT[state]}</Ja></p>
-        <div className="cta">{state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : <a className="btn ghost" href="/">トップへ</a>}</div>
+        <div className="cta">{state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : <a className="btn ghost" href="/">ホームへ</a>}</div>
       </div>
     );
   }

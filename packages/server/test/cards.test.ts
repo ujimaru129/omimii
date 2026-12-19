@@ -307,11 +307,19 @@ describe("download cards: redeeming on the Web", () => {
     const b = await issue(p, 2);
     await redeem(await codeOf(b, 2), await newUser());
     const byNumber = await cms("GET", `cards/lookup?q=${encodeURIComponent(`${b.ref.toLowerCase()} 2`)}`, sup);
-    expect(byNumber.body).toMatchObject({ number: `${b.ref}-0002`, state: "redeemed", usable: false, batchLabel: "テストのロット" });
+    expect(byNumber.body).toMatchObject({ number: `${b.ref}-0002`, state: "redeemed", usable: false, batchLabel: "テストのロット", batchRef: b.ref, expiresAt: null, expired: false, batchVoidedAt: null });
     expect(byNumber.body.redeemedByEmail).toMatch(/@test\.invalid$/);
     const byCode = await cms("GET", `cards/lookup?q=${encodeURIComponent(formatCardCode(await codeOf(b, 1)))}`, sup);
     expect(byCode.body).toMatchObject({ number: `${b.ref}-0001`, state: "active", usable: true });
     expect((await cms("GET", "cards/lookup?q=nothing", sup)).status).toBe(404);
     expect((await cms("GET", `cards/lookup?q=${b.ref}-0001`, ed)).status).toBe(403);
+    // The lot's expiry is in the answer (support can tell an expired card at once).
+    const due = new Date(Date.now() + 30 * 86400_000).toISOString();
+    const b2 = await issue(p, 1, { expiresAt: due });
+    const withExpiry = await cms("GET", `cards/lookup?q=${b2.ref}-0001`, sup);
+    expect(withExpiry.body).toMatchObject({ batchRef: b2.ref, expired: false, usable: true });
+    expect(new Date(withExpiry.body.expiresAt).getTime()).toBe(new Date(due).getTime());
+    await db.query("update card_batches set expires_at = now() - interval '1 day' where id = $1", [b2.id]);
+    expect((await cms("GET", `cards/lookup?q=${b2.ref}-0001`, sup)).body).toMatchObject({ state: "active", expired: true, usable: false });
   });
 });

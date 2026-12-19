@@ -3,7 +3,7 @@ import { type CastDetail, type EmailSettings, type CatalogItem, type FollowItem,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
-import { casts, castSummaries, mediaUrl, products, toCatalogItem, toDetail, tracks } from "./data";
+import { casts, castSummaries, previewDeliveryUrl, products, toCatalogItem, toDetail, tracks } from "./data";
 import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
 
@@ -182,7 +182,7 @@ export const previewApi = {
     await wait(150);
     requireSession();
     if (!previewState.grants.get(trackId)?.active) throw new ApiError(403, "forbidden", "no entitlement");
-    const url = mediaUrl("delivery");
+    const url = await previewDeliveryUrl(trackId);
     if (!url) throw new ApiError(503, "unavailable", "EXPO_PUBLIC_PREVIEW_MEDIA_URL is not set");
     return { url, stream: { url, headers: { authorization: "Bearer preview" } }, expiresAt: new Date(Date.now() + 300_000).toISOString(), assetVersion: 1 };
   },

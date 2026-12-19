@@ -9,7 +9,7 @@ import { onSignOut, useAuth } from "./auth";
 import { errorMessage } from "./hooks";
 import { deviceId, useConnectivity, usePrefs } from "./prefs";
 import { ensureNoBackup } from "./no-backup";
-import { mediaUrl } from "./preview/data";
+import { previewDeliveryUrl } from "./preview/data";
 import { previewMode } from "./preview/mode";
 
 /**
@@ -287,7 +287,7 @@ export function DownloadsProvider({ children }: { children: ReactNode }) {
       return net.online ? null : { error: l.reason === "clock_rollback" ? "端末の時刻を確認してください。" : "オフライン再生の期限が切れています。オンラインで開くと更新されます。" };
     }
     if (!native) {
-      const url = mediaUrl("delivery");
+      const url = await previewDeliveryUrl(trackId);
       return url ? { uri: url } : null;
     }
     return { uri: fileFor(userId, e).uri };

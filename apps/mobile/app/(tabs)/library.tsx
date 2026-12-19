@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { AccessibilityInfo, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { Banner, Icon, IconButton, ProgressBar, Sheet, TabHeader } from "../../src/components";
+import { Banner, Icon, IconButton, Sheet, TabHeader } from "../../src/components";
 import { type DownloadEntry, useDownloads } from "../../src/downloads";
 import { usePaged } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
@@ -162,7 +162,15 @@ export default function Library() {
               accessibilityLabel={[item.title, item.cast.name, formatDuration(item.durationMs), progress, dl?.status === "done" ? "ダウンロード済み" : null, note ?? offlineNote, isCurrent ? "再生中" : null].filter(Boolean).join("、")}
               accessibilityHint={can ? (isCurrent ? "プレイヤーを開きます" : "再生します") : undefined}
             >
-              <Artwork uri={item.artworkUrl} size={60} label="" seed={item.title} />
+              {/* A19: how far it has been played runs along the bottom edge of the jacket, not under the text. */}
+              <View style={{ width: 60, height: 60, borderRadius: theme.radiusPhoto, overflow: "hidden" }}>
+                <Artwork uri={item.artworkUrl} size={60} label="" seed={item.title} />
+                {progress ? (
+                  <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(248,246,239,0.75)" }}>
+                    <View style={{ width: `${Math.round(Math.min(1, (item.positionMs ?? 0) / item.durationMs) * 100)}%`, height: 3, backgroundColor: theme.text }} />
+                  </View>
+                ) : null}
+              </View>
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={s.body} numberOfLines={2}>{ja(item.title)}</Text>
                 {/* The playing mark lives on the sub line, so the title keeps its own left edge (A16). */}
@@ -171,7 +179,6 @@ export default function Library() {
                   {/* Length first, then the cast (A17): on a narrow screen the cast name is what gets cut. */}
                   {[formatDuration(item.durationMs), ja(item.cast.name), progress].filter(Boolean).join("・")}
                 </Text>
-                {progress ? <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} /> : null}
                 {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{ja(note ?? offlineNote ?? "")}</Text> : null}
               </View>
             </Pressable>
