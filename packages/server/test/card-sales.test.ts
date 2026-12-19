@@ -208,3 +208,61 @@ describe("royalties on cards sold", () => {
     }
   });
 });
+
+describe("card sales by shop", () => {
+  it("sums each shop's sales and returns for a month, one name per shop, and writes the CSV", async () => {
+    const [b1, b2] = [await issue(10), await issue(10)];
+    const shop = `テスト書店${tag}`;
+    // The same shop typed three ways: half-width katakana and stray spaces become one name (NFKC, trimmed).
+    const half = shop.replace("テスト", "ﾃｽﾄ");
+    for (const [b, over] of [
+      [b1, { channel: "shop", quantity: 2, unitAmountJpy: 770, counterparty: shop }],
+      [b1, { channel: "shop", quantity: 1, unitAmountJpy: 770, counterparty: ` ${half} ` }],
+      [b1, { kind: "return", channel: "shop", quantity: 1, unitAmountJpy: 770, counterparty: shop }],
+      [b1, { quantity: 1, unitAmountJpy: 1100 }],
+      [b2, { channel: "shop", quantity: 2, unitAmountJpy: 800, counterparty: shop }],
+    ] as const) expect((await sale(b, over)).status).toBe(201);
+
+    expect((await cms("GET", "cards/sales/summary", sup)).status).toBe(403);
+    expect((await cms("GET", "cards/sales/summary?month=2026-13", fin)).status).toBe(400);
+    const sum = (await cms("GET", `cards/sales/summary?month=${month()}`, fin)).body;
+    expect(sum.month).toBe(month());
+    expect(sum.months).toContain(month());
+    const mine = sum.rows.filter((x: { batchId: string }) => x.batchId === b1.id || x.batchId === b2.id);
+    // Shops first; within a shop, by the work's title.
+    const shopRows = [[b1, 3, 1, 2, 1540], [b2, 2, 0, 2, 1600]] as const;
+    const sorted = [...shopRows].sort((a, b) => (a[0].productTitle < b[0].productTitle ? -1 : 1));
+    expect(mine.map((x: Record<string, unknown>) => [x.channel, x.counterparty, x.batchRef, x.sold, x.returned, x.net, x.amount])).toEqual([
+      ...sorted.map(([b, ...n]) => ["shop", shop, b.ref, ...n]),
+      ["direct", null, b1.ref, 1, 0, 1, 1100],
+    ]);
+    expect(sum.total.amount).toBe(sum.rows.reduce((t: number, x: { amount: number }) => t + x.amount, 0));
+    // Nothing for a month with no records; "all" has everything.
+    expect((await cms("GET", "cards/sales/summary?month=2001-01", fin)).body.rows).toEqual([]);
+    const all = (await cms("GET", "cards/sales/summary?month=all", fin)).body;
+    expect(all.rows.filter((x: { batchId: string }) => x.batchId === b1.id)).toHaveLength(2);
+
+    // Names recorded before are offered when recording, once each.
+    const names = (await cms("GET", `cards/batches/${b2.id}/sales`, fin)).body.counterparties as string[];
+    expect(names.filter((n) => n === shop)).toHaveLength(1);
+    expect(names).not.toContain(half);
+
+    const res = await admin(
+      new Request(`https://api.test/v1/admin/cards/sales/summary?month=${month()}&format=csv`, {
+        headers: { authorization: `Bearer ${await tokenFor(fin, { aal: "aal2" })}` },
+      }),
+      ["cards", "sales", "summary"],
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(res.headers.get("content-disposition")).toContain(`card-sales-${month()}.csv`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // BOM, so Excel reads it as UTF-8
+    const lines = new TextDecoder().decode(bytes).trim().split("\r\n");
+    expect(lines[0]).toBe("期間,売り先,お店・イベント名,作品,ロット,ロット名,販売（枚）,返品（枚）,差し引き（枚）,金額（税込・円）");
+    expect(lines).toContain(`${month()},お店（卸・委託）,${shop},${b1.productTitle},${b1.ref},販売テスト,3,1,2,1540`);
+    expect(lines.at(-1)).toMatch(new RegExp(`^${month()},合計,,,,,`));
+    const audit = await db.query("select detail from audit_logs where actor = $1 and action = 'card.sale_export' order by created_at desc limit 1", [fin]);
+    expect(audit.rows[0]?.detail).toMatchObject({ month: month(), environment: "sandbox" });
+  });
+});

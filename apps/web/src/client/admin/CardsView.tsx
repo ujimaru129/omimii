@@ -1,9 +1,9 @@
 "use client";
 import {
-  type AdminCard, type AdminCardBatch, type AdminCardSale, CARD_BATCH_MAX, CARD_DEFAULT_EXPIRY_DAYS, CARD_SALE_CHANNEL_LABEL,
+  type AdminCard, type AdminCardBatch, type AdminCardSale, type AdminCardSalesSummary, type AdminCardSalesSummaryRow, CARD_BATCH_MAX, CARD_DEFAULT_EXPIRY_DAYS, CARD_SALE_CHANNEL_LABEL,
   type CardSaleChannel, type CardSaleKind,
 } from "@mimii/domain";
-import { useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { apiDownload } from "../api";
 import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
@@ -70,6 +70,8 @@ export function CardsView() {
           </div>
         )}
       </section>
+
+      {finance && d.batches.length > 0 ? <ShopSummaryPanel version={d.batches} /> : null}
 
       <LookupPanel finance={finance} />
     </>
@@ -258,7 +260,7 @@ const todayJst = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(
 
 /** Card sales of a batch (ADR-0040 §15): royalties are paid on the cards sold, recorded here. */
 function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Promise<void> }) {
-  const sales = useAdmin<{ items: AdminCardSale[] }>(`cards/batches/${b.id}/sales`);
+  const sales = useAdmin<{ items: AdminCardSale[]; counterparties: string[] }>(`cards/batches/${b.id}/sales`);
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const id = useId();
@@ -333,7 +335,10 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
         <div className="two">
           <div className="field">
             <label htmlFor={`${id}-p`}>お店・イベント名（任意）</label>
-            <input id={`${id}-p`} className="input" maxLength={80} value={counterparty} placeholder="例：〇〇書店 新宿店" onChange={(e) => setCounterparty(e.target.value)} />
+            <input id={`${id}-p`} className="input" maxLength={80} value={counterparty} placeholder="例：〇〇書店 新宿店" list={`${id}-pl`} autoComplete="off"
+              onChange={(e) => setCounterparty(e.target.value)} />
+            <datalist id={`${id}-pl`}>{(sales.data?.counterparties ?? []).map((n) => <option key={n} value={n} />)}</datalist>
+            <span className="hint">同じお店は同じ名前で（前に入れた名前から選べます）。お店ごとの集計はこの名前でまとめます。</span>
           </div>
           <div className="field">
             <label htmlFor={`${id}-n`}>メモ（任意）</label>
@@ -383,6 +388,106 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
         </div>
       )}
     </div>
+  );
+}
+
+/** This month in Japan, as YYYY-MM. */
+const thisMonthJst = () => todayJst().slice(0, 7);
+const monthLabel = (m: string) => (m === "all" ? "全期間" : `${Number(m.slice(0, 4))}年${Number(m.slice(5))}月`);
+
+/** Card sales per shop or event for a month (ADR-0040 §15): to settle consignment and check the shops' reports. */
+function ShopSummaryPanel({ version }: { version: unknown }) {
+  const [month, setMonth] = useState(thisMonthJst);
+  const sum = useAdmin<AdminCardSalesSummary>(`cards/sales/summary?month=${month}`);
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const id = useId();
+  const { reload } = sum;
+  // A sale recorded or deleted in a batch above changes the batch list: count again.
+  useEffect(() => { void reload(); }, [version, reload]);
+  const months = [...new Set([thisMonthJst(), ...(sum.data?.months ?? [])])].sort().reverse();
+  // One group per shop or event (channel + name), with a subtotal when it has more than one work.
+  const groups: { key: string; rows: AdminCardSalesSummaryRow[] }[] = [];
+  for (const r of sum.data?.rows ?? []) {
+    const key = `${r.channel}\u0000${r.counterparty ?? ""}`;
+    const g = groups.at(-1);
+    if (g && g.key === key) g.rows.push(r);
+    else groups.push({ key, rows: [r] });
+  }
+  const name = (r: AdminCardSalesSummaryRow) => r.counterparty ?? (r.channel === "shop" ? "（お店の名前なし）" : "（名前なし）");
+  const count = (n: number) => n.toLocaleString("ja-JP");
+  return (
+    <section className="panel" aria-labelledby={`${id}-h`}>
+      {toast.node}
+      <h2 id={`${id}-h`}>お店ごとの集計</h2>
+      <p className="sub">「販売」で記録した枚数と金額を、お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込）です。</p>
+      <div className="card-sum-bar">
+        <div className="field">
+          <label htmlFor={`${id}-m`}>期間</label>
+          <select id={`${id}-m`} className="input sm" value={month} onChange={(e) => setMonth(e.target.value)}>
+            {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+            <option value="all">全期間</option>
+          </select>
+        </div>
+        <button type="button" className="btn ghost small" disabled={busy != null || !sum.data || sum.data.rows.length === 0}
+          onClick={() => void run("csv", () => apiDownload(`/v1/admin/cards/sales/summary?month=${month}&format=csv`, `card-sales-${month}.csv`), "CSV を書き出しました")}>
+          CSV
+        </button>
+      </div>
+      {!sum.data ? <Loading error={sum.error} /> : sum.data.rows.length === 0 ? <p className="empty">{monthLabel(month)}の記録はありません。</p> : (
+        <div className="table-scroll">
+          <table className="t">
+            <caption className="visually-hidden">{monthLabel(month)}のお店ごとの販売</caption>
+            <thead>
+              <tr>
+                <th scope="col">お店・イベント</th><th scope="col">作品</th>
+                <th scope="col" className="num">販売</th><th scope="col" className="num">返品</th>
+                <th scope="col" className="num">差し引き</th><th scope="col" className="num">金額</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => {
+                const t = g.rows.reduce((a, r) => ({ sold: a.sold + r.sold, returned: a.returned + r.returned, net: a.net + r.net, amount: a.amount + r.amount }),
+                  { sold: 0, returned: 0, net: 0, amount: 0 });
+                const first = g.rows[0] as AdminCardSalesSummaryRow;
+                return (
+                  <Fragment key={g.key}>
+                    {g.rows.map((r) => (
+                      <tr key={r.batchId}>
+                        <td>{name(r)}<div className="sub">{CARD_SALE_CHANNEL_LABEL[r.channel]}</div></td>
+                        <td>{r.productTitle}<div className="sub"><span className="mono">{r.batchRef}</span> {r.batchLabel}</div></td>
+                        <td className="num">{count(r.sold)}</td>
+                        <td className="num">{r.returned ? `−${count(r.returned)}` : "0"}</td>
+                        <td className="num">{count(r.net)}</td>
+                        <td className="num">{signedYen(r.amount)}</td>
+                      </tr>
+                    ))}
+                    {g.rows.length > 1 ? (
+                      <tr className="subtotal">
+                        <th scope="row" colSpan={2}>{name(first)} の計</th>
+                        <td className="num">{count(t.sold)}</td>
+                        <td className="num">{t.returned ? `−${count(t.returned)}` : "0"}</td>
+                        <td className="num">{count(t.net)}</td>
+                        <td className="num">{signedYen(t.amount)}</td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={2}>合計（{monthLabel(month)}）</th>
+                <td className="num">{count(sum.data.total.sold)}</td>
+                <td className="num">{sum.data.total.returned ? `−${count(sum.data.total.returned)}` : "0"}</td>
+                <td className="num">{count(sum.data.total.net)}</td>
+                <td className="num">{signedYen(sum.data.total.amount)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

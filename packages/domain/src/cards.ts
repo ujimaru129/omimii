@@ -196,6 +196,32 @@ export interface AdminCardSale {
   locked: boolean;
 }
 
+/** Card sales of a month (or of all time), per channel, shop or event, and batch: what to settle with each shop. */
+export interface AdminCardSalesSummaryRow {
+  channel: CardSaleChannel;
+  /** The shop or event name as recorded (trimmed, NFKC), or null when none was given. */
+  counterparty: string | null;
+  batchId: string;
+  batchRef: string;
+  batchLabel: string;
+  productTitle: string;
+  sold: number;
+  returned: number;
+  /** sold − returned. */
+  net: number;
+  /** Yen received, tax included: sales minus returns. */
+  amount: number;
+}
+
+export interface AdminCardSalesSummary {
+  /** YYYY-MM, or "all". */
+  month: string;
+  /** Months that have records, newest first. */
+  months: string[];
+  rows: AdminCardSalesSummaryRow[];
+  total: { sold: number; returned: number; net: number; amount: number };
+}
+
 export interface AdminCard {
   id: string;
   number: string;

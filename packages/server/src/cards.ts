@@ -6,12 +6,15 @@ import {
   AdminCardReason,
   type AdminCardSale,
   AdminCardSaleCreate,
+  type AdminCardSalesSummary,
+  CARD_SALE_CHANNEL_LABEL,
   type CardCheckResponse,
   CardCodeRequest,
   CardRedeemOutcome,
   type CardRedeemResponse,
   CardState,
   type GiftProduct,
+  MonthParam,
   type StaffRole,
   cardCodeHash,
   cardNumber,
@@ -187,6 +190,53 @@ async function loadSales(db: Db, env: string, batchId: string, id: string | null
   }));
 }
 
+/** Shop and event names recorded before, most recent first: offered as suggestions so one shop keeps one name. */
+async function loadCounterparties(db: Db, env: string): Promise<string[]> {
+  const r = await db.query<{ n: string }>(
+    `select n from (
+       select normalize(btrim(counterparty), NFKC) as n, max(created_at) as at
+         from public.card_sales where environment = $1 and counterparty is not null group by 1
+     ) x where n <> '' order by at desc limit 100`,
+    [env],
+  );
+  return r.rows.map((x) => x.n);
+}
+
+/** month: YYYY-MM or "all". Grouped by channel, shop or event (trimmed, NFKC) and batch. */
+async function loadSalesSummary(db: Db, env: string, month: string): Promise<AdminCardSalesSummary> {
+  const from = month === "all" ? null : `${month}-01`;
+  const r = await db.query(
+    `select s.channel, nullif(normalize(btrim(coalesce(s.counterparty, '')), NFKC), '') as cp,
+            b.id as batch_id, b.ref, b.label, p.title,
+            coalesce(sum(s.quantity) filter (where s.kind = 'sale'), 0)::int as sold,
+            coalesce(sum(s.quantity) filter (where s.kind = 'return'), 0)::int as returned,
+            sum(case when s.kind = 'sale' then 1 else -1 end * s.quantity::bigint * s.unit_amount_jpy)::bigint as amount
+       from public.card_sales s
+       join public.card_batches b on b.id = s.batch_id
+       join public.products p on p.id = b.product_id
+      where s.environment = $1 and ($2::date is null or (s.sold_on >= $2::date and s.sold_on < ($2::date + interval '1 month')))
+      group by 1, 2, 3, 4, 5, 6
+      order by s.channel = 'shop' desc, cp nulls last, p.title, b.ref`,
+    [env, from],
+  );
+  const months = (await db.query<{ m: string }>(
+    "select distinct to_char(sold_on, 'YYYY-MM') as m from public.card_sales where environment = $1 order by m desc limit 120", [env],
+  )).rows.map((x) => x.m);
+  const rows = r.rows.map((x) => ({
+    channel: x.channel, counterparty: x.cp, batchId: x.batch_id, batchRef: x.ref, batchLabel: x.label, productTitle: x.title,
+    sold: x.sold, returned: x.returned, net: x.sold - x.returned, amount: Number(x.amount),
+  }));
+  const total = rows.reduce((t, x) => ({ sold: t.sold + x.sold, returned: t.returned + x.returned, net: t.net + x.net, amount: t.amount + x.amount }),
+    { sold: 0, returned: 0, net: 0, amount: 0 });
+  return { month, months, rows, total };
+}
+
+/** The month query of the summary: YYYY-MM, "all", or this month in Japan when absent. */
+const summaryMonth = (req: Request) => {
+  const m = new URL(req.url).searchParams.get("month");
+  return m === "all" ? "all" : MonthParam.parse(m ?? new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 7));
+};
+
 const CARD_SQL = `select cc.*, b.ref, b.label, b.expires_at, b.voided_at as batch_voided_at, p.title as product_title, u.email as redeemed_by_email
    from public.card_codes cc
    join public.card_batches b on b.id = cc.batch_id
@@ -333,7 +383,32 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         await staff(req, F, "card.sale_read");
         const id = idOf(p, "batch");
         if (!(await loadBatches(db, env, id))[0]) throw new AppError("not_found", "batch not found");
-        return json({ items: await loadSales(db, env, id) });
+        return json({ items: await loadSales(db, env, id), counterparties: await loadCounterparties(db, env) });
+      },
+    },
+    {
+      // Per shop or event, for a month: settle consignment and check the shops' reports (ADR-0040 §15).
+      method: "GET", pattern: ["cards", "sales", "summary"], run: async (req) => {
+        const csv = new URL(req.url).searchParams.get("format") === "csv";
+        const user = await staff(req, F, csv ? "card.sale_export" : "card.sale_read");
+        const month = summaryMonth(req);
+        const sum = await loadSalesSummary(db, env, month);
+        if (!csv) return json(sum);
+        const label = month === "all" ? "全期間" : month;
+        const rows: (string | number | null)[][] = [
+          ["期間", "売り先", "お店・イベント名", "作品", "ロット", "ロット名", "販売（枚）", "返品（枚）", "差し引き（枚）", "金額（税込・円）"],
+          ...sum.rows.map((x) => [label, CARD_SALE_CHANNEL_LABEL[x.channel], x.counterparty ?? "", x.productTitle, x.batchRef, x.batchLabel,
+            x.sold, x.returned, x.net, x.amount]),
+          [label, "合計", "", "", "", "", sum.total.sold, sum.total.returned, sum.total.net, sum.total.amount],
+        ];
+        await audit(db, user.id, "card.sale_export", null, { month, rows: sum.rows.length, environment: env });
+        return new Response(csvText(rows), {
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="card-sales-${month}.csv"`,
+            "cache-control": "private, no-store",
+          },
+        });
       },
     },
     {
