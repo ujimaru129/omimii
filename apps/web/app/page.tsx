@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const brand = brandFromEnv(process.env);
 
-/** Storefront top: shelves (新着 / 10分 / セット / 睡眠 / 写真集) and キャスト. */
+/** Storefront top: shelves (新着 / シングル / セット / ロング / 写真集) and キャスト. */
 export default async function Home() {
   const { db, previewBaseUrl } = readDeps();
   // Photobooks (写真集＋ボイス, 写真集のみ) are listed only with FEATURE_PHOTOBOOK_VIEWER on (ADR-0018, ADR-0020).
@@ -36,13 +36,13 @@ export default async function Home() {
             <h1 className="tagline">{brand.tagline}</h1>
             <span className="en" aria-hidden="true">Voice &amp; Photo</span>
           </div>
-          <p className="sub" style={{ fontSize: 15, maxWidth: 640 }}><Ja>キャストの声で過ごす10分。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</Ja></p>
+          <p className="sub" style={{ fontSize: 15, maxWidth: 640 }}><Ja>キャストの声で過ごす、10分以内のひととき。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</Ja></p>
         </div>
       </section>
       <main className="wrap" style={{ paddingTop: 8 }}>
         {empty ? <p className="sub">公開中の作品はまだありません。</p> : null}
         <Section title="新着" en="New release" items={latest.items} />
-        <Section title="10分で聴ける" en="Short" items={short.items} />
+        <Section title="10分以内で聴ける" en="Single" items={short.items} />
         <Section title="まとめて聴けるセット" en="Set" items={story.items} />
         <Section title="眠る前に" en="Sleep" items={sleep.items} />
         <Section title="写真集" en="Photobook" items={photobooks} />

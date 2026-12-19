@@ -18,9 +18,9 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-export const KIND_LABEL = { short: "単品", story: "セット", sleep: "睡眠", premium: "写真集＋ボイス", photobook: "写真集" } as const;
+export const KIND_LABEL = { short: "シングル", story: "セット", sleep: "ロング", premium: "写真集＋ボイス", photobook: "写真集" } as const;
 /** Short English labels set in Latin type on photo cards (decorative; the Japanese label is what is read out). */
-export const KIND_LABEL_EN = { short: "SHORT", story: "SET", sleep: "SLEEP", premium: "PHOTO + VOICE", photobook: "PHOTOBOOK" } as const;
+export const KIND_LABEL_EN = { short: "SINGLE", story: "SET", sleep: "LONG", premium: "PHOTO + VOICE", photobook: "PHOTOBOOK" } as const;
 
 /**
  * Short "how much is in it" text for a catalog item: listening time, or the photo count for a

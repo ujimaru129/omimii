@@ -38,10 +38,10 @@ const PREMIUM_CONDITIONS: { label: string; codes: string[] }[] = [
 ];
 /** Extra conditions for long-form (sleep) products, ADR-0015. */
 const SLEEP_CONDITIONS: { label: string; codes: string[] }[] = [
-  { label: "長尺：トラックが 1 本だけ", codes: ["sleep_needs_one_track"] },
-  { label: "長尺：音源が 60〜120 分", codes: ["sleep_duration_out_of_range"] },
-  { label: "長尺：内訳（チャプター）が音源と合っている", codes: ["sleep_chapters_missing"] },
-  { label: "長尺の販売が有効（FEATURE_SLEEP_SHELF）", codes: ["sleep_not_enabled"] },
+  { label: "ロング：トラックが 1 本だけ", codes: ["sleep_needs_one_track"] },
+  { label: "ロング：音源が 60〜120 分", codes: ["sleep_duration_out_of_range"] },
+  { label: "ロング：内訳（チャプター）が音源と合っている", codes: ["sleep_chapters_missing"] },
+  { label: "ロングの販売が有効（FEATURE_SLEEP_SHELF）", codes: ["sleep_not_enabled"] },
 ];
 
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
@@ -154,9 +154,9 @@ export function ProductView({ id }: { id: string }) {
 }
 
 const KIND_OPTIONS = [
-  { v: "short", label: "10分（単品）" },
+  { v: "short", label: "シングル（10分以内）" },
   { v: "story", label: "セット" },
-  { v: "sleep", label: "睡眠" },
+  { v: "sleep", label: "ロング（60〜120分）" },
   { v: "premium", label: "写真集＋ボイス" },
   { v: "photobook", label: "写真集のみ（音声なし）" },
 ] as const;
@@ -334,7 +334,7 @@ function Composition({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Pro
             >
               保存
             </button>
-            {p.kind === "short" && ids.length > 1 ? <span className="sub">10分（単品）は通常 1 トラックです。</span> : null}
+            {p.kind === "short" && ids.length > 1 ? <span className="sub">シングルは通常 1 トラックです。</span> : null}
           </div>
         </>
       )}

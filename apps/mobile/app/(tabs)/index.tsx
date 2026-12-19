@@ -19,16 +19,16 @@ import { Artwork, BeamButton, Chip, EnLabel, ja, PHOTO_SCRIM, PHOTO_SCRIM_AT, PH
 /**
  * H01 ホーム (D: C 誌面, ADR-0030): ワードマーク＋VOICE & PHOTO / キャッチコピー（1行） / 種類チップ /
  * 今週の一本（大きな写真カード＋「作品を見る」） / 続きから聴く（ログイン時） / 新着（写真2列） /
- * 10分で聴ける / セット / 睡眠 / 写真集 / キャスト. 「今週の一本」is the newest work until the CMS curates one.
+ * 10分以内で聴ける / セット / ロング / 写真集 / キャスト. 「今週の一本」is the newest work until the CMS curates one.
  * 写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them (FEATURE_PHOTOBOOK_VIEWER).
  * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
 type HomeKind = Exclude<ProductKind, "premium" | "photobook">;
 const FILTERS: { value: HomeKind | null; label: string }[] = [
   { value: null, label: "すべて" },
-  { value: "short", label: "単品（約10分）" },
+  { value: "short", label: "シングル" },
   { value: "story", label: "セット" },
-  { value: "sleep", label: "睡眠" },
+  { value: "sleep", label: "ロング" },
 ];
 const PAD = theme.space(2.5);
 const open = (item: CatalogItem) => router.push(`/product/${item.id}`);
@@ -99,7 +99,7 @@ export default function Home() {
               <Grid items={d.latest.slice(1, 5)} inner={inner} />
             </View>
           ) : null}
-          <Shelf title="10分で聴ける" en="SHORT" items={d.short} />
+          <Shelf title="10分以内で聴ける" en="SINGLE" items={d.short} />
           <Shelf title="まとめて聴けるセット" en="SETS" items={d.story} />
           <Shelf title="眠る前に" en="SLEEP" items={d.sleep} />
           <Shelf title="写真集" en="PHOTOBOOK" items={d.photobooks} />

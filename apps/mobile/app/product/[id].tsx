@@ -211,7 +211,7 @@ export default function ProductScreen() {
         <BlurView intensity={40} tint="light" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(248,246,239,0.8)" }} />
         <View style={{ paddingHorizontal: theme.space(2.5), paddingTop: theme.space(1.5), paddingBottom: theme.space(1.5) + insets.bottom, gap: theme.space(1.25) }}>
-          {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本は単品で購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
+          {ownedCount > 0 && !allOwned ? <Banner>{premium ? `音声のうち${ownedCount}本はシングルで購入済みです（写真集は含まれません）。差額の精算はありません。` : `このセットのうち${ownedCount}本は購入済みです。差額の精算はありません。`}</Banner> : null}
           {allOwned && photosOnly ? (
             <PrimaryCta label="写真集を見る" en="OPEN" onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: p.id } })} />
           ) : allOwned ? (

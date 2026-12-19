@@ -102,7 +102,7 @@ export const products: PreviewProduct[] = [
       id: pid(`product-short-${ci + 1}-${ti + 1}`),
       slug: `short-${ci + 1}-${ti + 1}`,
       title: `${t.theme}（テスト0${ci + 1}）`,
-      description: `${t.theme}のシーンを約10分で収録した単品です。単体で聴けるように作られています。`,
+      description: `${t.theme}のシーンを10分以内で収録したシングルです。単体で聴けるように作られています。`,
       kind: "short" as const,
       castIndex: ci,
       trackIds: [pid(`track-${ci + 1}-${ti + 1}`)],

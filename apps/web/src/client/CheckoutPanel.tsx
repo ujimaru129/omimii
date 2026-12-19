@@ -69,7 +69,7 @@ export function CheckoutPanel({ product: p }: Props) {
       </div>
       {ownedCount > 0 ? (
         <p className="note warn">{premium
-          ? `音声のうち${ownedCount}本は単品で購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
+          ? `音声のうち${ownedCount}本はシングルで購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
           : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</p>
       ) : null}
       <dl className="kv">

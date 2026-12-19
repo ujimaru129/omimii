@@ -106,7 +106,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
                 ))}
               </ol>
             </div>
-            {p.kind === "story" ? <p className="sub">セットの収録内容は発売時に確定し、後から変わりません。単品をお持ちの場合も差額の精算はありません。</p> : null}
+            {p.kind === "story" ? <p className="sub">セットの収録内容は発売時に確定し、後から変わりません。シングルをお持ちの場合も差額の精算はありません。</p> : null}
           </section>}
 
           {p.tracks.some((t) => t.chapters) ? (

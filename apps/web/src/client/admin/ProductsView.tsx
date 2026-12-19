@@ -115,9 +115,9 @@ function NewProduct({ onClose }: { onClose: () => void }) {
             <div className="field">
               <label htmlFor="np-kind">種類</label>
               <select id="np-kind" className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-                <option value="short">10分（単品）</option>
+                <option value="short">シングル（10分以内）</option>
                 <option value="story">セット</option>
-                <option value="sleep">睡眠</option>
+                <option value="sleep">ロング（60〜120分）</option>
                 <option value="premium">写真集＋ボイス</option>
                 <option value="photobook">写真集のみ（音声なし）</option>
               </select>

@@ -172,7 +172,7 @@ export default function PurchaseScreen() {
           {/* Something to be aware of, not an error: yellow, not red (A65). */}
           {ownedCount > 0 ? (
             <Banner tone="caution">{isPhotobookKind(product.kind)
-              ? `音声のうち${ownedCount}本は単品で購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
+              ? `音声のうち${ownedCount}本はシングルで購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
               : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</Banner>
           ) : null}
           {phase.kind === "ready" && phase.note ? <Banner>{phase.note}</Banner> : null}

@@ -44,9 +44,9 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
   return (
     <section className="panel" aria-labelledby="chapters">
       <h2 id="chapters">内訳（チャプター）</h2>
-      <Help lead="長尺（睡眠）作品では必須です。">
+      <Help lead="ロング作品では必須です。">
         購入前の作品ページに「セリフ 約15分・環境音 約1時間30分」のように表示され、プレイヤーでは頭出しに使えます。
-        {long ? "" : "60〜120 分の音源は長尺として販売できます。"}
+        {long ? "" : "60〜120 分の音源はロングとして販売できます。"}
       </Help>
       {locked ? (
         /* M31: nothing can be changed, so no inputs and no checks: just what is recorded. */

@@ -10,15 +10,16 @@ import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /**
- * H02 探す: 検索、ジャンル、ASMR音、出演者、尺. Cursor paging, explicit 0-result state.
+ * H02 探す: 検索、種類、ASMR音、出演者、尺. Cursor paging, explicit 0-result state.
  * The sound-tag list is fixed for Phase1 (matches the CMS tag vocabulary); make it server-driven
  * when editors start adding tags.
  */
-// Length is filtered only by 尺 (A07): a 単品 runs about 10 minutes, so 「15分以内」 finds them, and
-// ジャンル no longer repeats it as 「10分」.
+// 種類 is the product line (シングル＝10分以内の買い切り、セット＝シングルのまとめ、ロング); 尺 is the length.
+// The two are separate rows so a 「10分」 genre no longer duplicates the length filter (A07).
 const KINDS: { value: ProductKind; label: string }[] = [
+  { value: "short", label: "シングル" },
   { value: "story", label: "セット" },
-  { value: "sleep", label: "睡眠" },
+  { value: "sleep", label: "ロング" },
 ];
 const SOUND_TAGS = ["耳かき", "ささやき", "ブラッシング", "寝息", "環境音", "会話"];
 const DURATIONS = [
@@ -50,8 +51,6 @@ export default function Search() {
   const filtered = Boolean(q || kind || tag || cast || duration);
 
   const browse = [
-    // 単品（約10分）opens the 尺 「15分以内」 filter, so the chip that is on matches the tile.
-    { key: "d:lte15", label: "単品（約10分）", on: () => setDuration("lte15") },
     ...KINDS.map((k) => ({ key: `k:${k.value}`, label: k.label, on: () => setKind(k.value) })),
     ...SOUND_TAGS.map((t) => ({ key: `t:${t}`, label: t, on: () => setTag(t) })),
   ];
@@ -85,7 +84,7 @@ export default function Search() {
           </View>
           {filtered ? (
             <View style={{ gap: theme.space(1.5) }}>
-              <ChipRow label="ジャンル">
+              <ChipRow label="種類">
                 {KINDS.map((k) => <Chip key={k.value} label={k.label} selected={kind === k.value} onPress={() => toggle(kind, k.value, setKind)} />)}
               </ChipRow>
               <ChipRow label="ASMR音">
@@ -103,7 +102,7 @@ export default function Search() {
             </View>
           ) : (
             <View style={{ gap: theme.space(1.5), marginTop: theme.space(1) }}>
-              <Text style={s.h2} accessibilityRole="header">ジャンル・音から探す</Text>
+              <Text style={s.h2} accessibilityRole="header">種類・音から探す</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: theme.space(1.5) }}>
                 {browse.map((b) => <BrowseTile key={b.key} label={b.label} onPress={b.on} />)}
               </View>
