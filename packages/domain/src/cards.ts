@@ -165,8 +165,13 @@ const plain = (max: number) => z.string().trim().max(max).regex(/^[^\p{Cc}]*$/u,
 export const AdminCardSaleCreate = z.object({
   kind: CardSaleKind,
   channel: CardSaleChannel,
-  /** The day sold (or returned), in Japan. */
+  /** The day the cards actually sold (or came back), in Japan: kept for the record. */
   soldOn: z.iso.date(),
+  /**
+   * The day the record counts (計上日): royalties, the sales screen and the shop summary use its month. A shop's
+   * statement may come late, so this is the day it is recorded and the statement issued. Absent = today in Japan.
+   */
+  bookedOn: z.iso.date().nullable().optional(),
   quantity: z.int().min(1).max(CARD_BATCH_MAX),
   /** Yen the operator receives per card, tax included (the shop's price minus its share, for a shop). */
   unitAmountJpy: z.int().min(0).max(1_000_000),
@@ -183,6 +188,8 @@ export interface AdminCardSale {
   kind: CardSaleKind;
   channel: CardSaleChannel;
   soldOn: string;
+  /** The day it counts (計上日). */
+  bookedOn: string;
   quantity: number;
   unitAmountJpy: number;
   /** quantity × unitAmountJpy, negative for a return. */

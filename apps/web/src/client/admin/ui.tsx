@@ -72,6 +72,7 @@ export function adminErrorText(e: unknown): string {
   if (e.reason === "report_overlap") return "この期間の App Store のレポートはすでに取り込み済みです。";
   if (e.reason === "report_locked") return "確定した月の精算で使われているため削除できません。";
   if (e.reason === "month_closed" && /record a return/.test(m)) return "ロイヤリティを確定した月の記録なので削除できません。取り消すときは「返品」として記録してください。";
+  if (e.reason === "month_closed" && /book it in an open month/.test(m)) return "ロイヤリティを確定した月には計上できません。計上日を確定していない月にしてください。";
   if (e.reason === "month_closed") return "確定済みの月は変更できません。翌月以降の調整で扱ってください。";
   if (/carried balance/.test(m)) return "繰越は削除できません。打ち消す場合は調整を追加してください。";
   if (/future month/.test(m)) return "まだ来ていない月には調整を入れられません。";
@@ -110,6 +111,8 @@ export function adminErrorText(e: unknown): string {
     return `発行した枚数（無効にしたカードを除く）より多くは記録できません${left ? `（あと ${left} 枚）` : ""}。`;
   }
   if (e.reason === "more_than_sold") return "売れた枚数より多くは返品にできません。";
+  if (e.reason === "batch_expired") return "有効期限より後に売れた分は記録できません（期限切れの売れ残りは数えません）。";
+  if (/sold after booked/.test(m)) return "販売日は計上日と同じか、それより前の日にしてください。";
   if (e.reason === "batch_void") return "無効にしたロットには販売を記録できません（返品は記録できます）。";
   if (e.reason === "returns_exceed_sales") return "この販売を消すと返品の枚数が販売を上回ります。先に返品の記録を消してください。";
   if (/future date/.test(m)) return "今日より後の日付は記録できません。";

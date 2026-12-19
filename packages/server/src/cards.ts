@@ -177,15 +177,15 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
 
 async function loadSales(db: Db, env: string, batchId: string, id: string | null = null): Promise<AdminCardSale[]> {
   const r = await db.query(
-    `select s.*, to_char(s.sold_on, 'YYYY-MM-DD') as day, u.email as created_by_email,
+    `select s.*, to_char(s.sold_on, 'YYYY-MM-DD') as day, to_char(s.booked_on, 'YYYY-MM-DD') as booked, u.email as created_by_email,
             exists (select 1 from public.royalty_entries e where e.card_sale_id = s.id) as locked
        from public.card_sales s left join auth.users u on u.id = s.created_by
       where s.environment = $1 and s.batch_id = $2 and ($3::uuid is null or s.id = $3)
-      order by s.sold_on desc, s.created_at desc`,
+      order by s.booked_on desc, s.sold_on desc, s.created_at desc`,
     [env, batchId, id],
   );
   return r.rows.map((x) => ({
-    id: x.id, batchId: x.batch_id, kind: x.kind, channel: x.channel, soldOn: x.day, quantity: x.quantity,
+    id: x.id, batchId: x.batch_id, kind: x.kind, channel: x.channel, soldOn: x.day, bookedOn: x.booked, quantity: x.quantity,
     unitAmountJpy: x.unit_amount_jpy, amount: (x.kind === "return" ? -1 : 1) * x.quantity * x.unit_amount_jpy,
     counterparty: x.counterparty, note: x.note, royaltyBps: x.royalty_bps, createdAt: iso(x.created_at) as string, createdByEmail: x.created_by_email ?? null,
     locked: x.locked,
@@ -245,13 +245,13 @@ async function loadSalesSummary(db: Db, env: string, month: string): Promise<Adm
        from public.card_sales s
        join public.card_batches b on b.id = s.batch_id
        join public.products p on p.id = b.product_id
-      where s.environment = $1 and ($2::date is null or (s.sold_on >= $2::date and s.sold_on < ($2::date + interval '1 month')))
+      where s.environment = $1 and ($2::date is null or (s.booked_on >= $2::date and s.booked_on < ($2::date + interval '1 month')))
       group by 1, 2, 3, 4, 5, 6
       order by s.channel = 'shop' desc, cp nulls last, p.title, b.ref`,
     [env, from],
   );
   const months = (await db.query<{ m: string }>(
-    "select distinct to_char(sold_on, 'YYYY-MM') as m from public.card_sales where environment = $1 order by m desc limit 120", [env],
+    "select distinct to_char(booked_on, 'YYYY-MM') as m from public.card_sales where environment = $1 order by m desc limit 120", [env],
   )).rows.map((x) => x.m);
   const rows = r.rows.map((x) => ({
     channel: x.channel, counterparty: x.cp, batchId: x.batch_id, batchRef: x.ref, batchLabel: x.label, productTitle: x.title,
@@ -464,11 +464,11 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         const b = await readJson(req, AdminCardSaleCreate);
         const saleId = await withTx(db, async (c) => {
           const sid = (await c.query<{ id: string }>(
-            "select public.admin_record_card_sale($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11) as id",
-            [user.id, env, id, b.kind, b.channel, b.soldOn, b.quantity, b.unitAmountJpy, b.counterparty ?? null, b.note ?? null, b.royaltyBps ?? null],
+            "select public.admin_record_card_sale($1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10,$11,$12::date) as id",
+            [user.id, env, id, b.kind, b.channel, b.soldOn, b.quantity, b.unitAmountJpy, b.counterparty ?? null, b.note ?? null, b.royaltyBps ?? null, b.bookedOn ?? null],
           )).rows[0]?.id as string;
           await audit(c, user.id, b.kind === "sale" ? "card.sale" : "card.sale_return", id, {
-            sale: sid, channel: b.channel, soldOn: b.soldOn, quantity: b.quantity, unitAmountJpy: b.unitAmountJpy,
+            sale: sid, channel: b.channel, soldOn: b.soldOn, bookedOn: b.bookedOn ?? null, quantity: b.quantity, unitAmountJpy: b.unitAmountJpy,
             counterparty: b.counterparty ?? null, royaltyBps: b.royaltyBps ?? null, environment: env,
           });
           return sid;
@@ -483,10 +483,10 @@ export function cardAdminRoutes(deps: CardAdminDeps, staff: Staff): Route[] {
         if (!r.success) throw new AppError("not_found", "card sale not found");
         const gone = await withTx(db, async (c) => {
           const x = (await c.query(
-            "select f.*, to_char(f.sold_on, 'YYYY-MM-DD') as day from public.admin_delete_card_sale($1,$2,$3) f", [user.id, env, r.data],
+            "select f.*, to_char(f.sold_on, 'YYYY-MM-DD') as day, to_char(f.booked_on, 'YYYY-MM-DD') as booked from public.admin_delete_card_sale($1,$2,$3) f", [user.id, env, r.data],
           )).rows[0];
           await audit(c, user.id, "card.sale_delete", x.batch_id, {
-            sale: r.data, kind: x.kind, channel: x.channel, soldOn: x.day, quantity: x.quantity, unitAmountJpy: x.unit_amount_jpy, environment: env,
+            sale: r.data, kind: x.kind, channel: x.channel, soldOn: x.day, bookedOn: x.booked, quantity: x.quantity, unitAmountJpy: x.unit_amount_jpy, environment: env,
           });
           return x;
         });

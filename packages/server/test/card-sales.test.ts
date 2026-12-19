@@ -208,6 +208,59 @@ describe("royalties on cards sold", () => {
     }
   });
 
+  it("counts a record on the day booked (the statement), keeps the day sold, and takes no sale after the cards expired", async () => {
+    const b = await issue(10, 1100);
+    const daysAgo = (n: number) => new Date(Date.now() + 9 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10);
+    await db.query("update card_batches set created_at = now() - interval '40 days' where id = $1", [b.id]);
+    // A shop's statement that came late: sold 35 days ago, booked today (the default).
+    const late = await sale(b, { channel: "shop", soldOn: daysAgo(35), quantity: 2, counterparty: "遅れた書店" });
+    expect(late.status).toBe(201);
+    expect(late.body.sale).toMatchObject({ soldOn: daysAgo(35), bookedOn: today() });
+    const ev = await events(late.body.sale.id);
+    expect(ev).toHaveLength(1);
+    const nat = (await db.query("select to_char(natural_month, 'YYYY-MM') as m from royalty_live_events('sandbox') where order_id = $1", [late.body.sale.id])).rows[0].m;
+    expect(nat).toBe(month());
+    const sum = (await cms("GET", `cards/sales/summary?month=${month()}`, fin)).body;
+    expect(sum.rows).toEqual(expect.arrayContaining([expect.objectContaining({ counterparty: "遅れた書店", sold: 2 })]));
+    // A day booked in the past keeps its own month; never sold after booked, never booked in the future.
+    const booked = await sale(b, { soldOn: daysAgo(3), bookedOn: daysAgo(2) });
+    expect(booked.body.sale).toMatchObject({ soldOn: daysAgo(3), bookedOn: daysAgo(2) });
+    expect((await sale(b, { soldOn: daysAgo(1), bookedOn: daysAgo(2) })).status).toBe(400);
+    const tomorrow = new Date(Date.now() + 33 * 3_600_000).toISOString().slice(0, 10);
+    expect((await sale(b, { soldOn: today(), bookedOn: tomorrow })).status).toBe(400);
+    // Expired 10 days ago: a card left unsold was never delivered. A sale before the expiry still counts when its
+    // statement comes; a sale after it is refused; a return is still taken.
+    await db.query("update card_batches set expires_at = now() - interval '10 days' where id = $1", [b.id]);
+    expect((await sale(b, { soldOn: daysAgo(5) })).body.error).toMatchObject({ reason: "batch_expired" });
+    expect((await sale(b, { soldOn: daysAgo(15) })).status).toBe(201);
+    expect((await sale(b, { kind: "return", channel: "shop", soldOn: daysAgo(5), counterparty: "遅れた書店" })).status).toBe(201);
+    const list = (await cms("GET", `cards/batches/${b.id}/sales`, fin)).body.items as AdminCardSale[];
+    expect(list[list.length - 1]).toMatchObject({ bookedOn: daysAgo(2) });
+  });
+
+  it("never books a record in a closed royalty month", async () => {
+    const b = await issue(1, 1100);
+    const c = await db.connect();
+    try {
+      await c.query("begin");
+      const last = (await c.query("select (date_trunc('month', (now() at time zone 'Asia/Tokyo'))::date - interval '1 month')::date as m")).rows[0].m;
+      const lastDay = (await c.query("select to_char($1::date + 3, 'YYYY-MM-DD') as d", [last])).rows[0].d as string;
+      await c.query("update card_batches set created_at = $2::date - interval '10 days' where id = $1", [b.id, last]);
+      await c.query("insert into royalty_closings(environment, month, closed_by, settings) values ('sandbox', $1::date, $2, '{}') on conflict do nothing", [last, fin]);
+      await c.query("savepoint s");
+      await expect(c.query("select public.admin_record_card_sale($1,'sandbox',$2,'sale','direct',$3::date,1,1100,null,null,null,$3::date)", [fin, b.id, lastDay]))
+        .rejects.toThrow(/month_closed/);
+      await c.query("rollback to savepoint s");
+      // Sold in the closed month, booked today: counted now.
+      const id = (await c.query("select public.admin_record_card_sale($1,'sandbox',$2,'sale','direct',$3::date,1,1100,null,null,null,null) as id", [fin, b.id, lastDay])).rows[0].id;
+      const at = (await c.query("select to_char(booked_on, 'YYYY-MM') as m from card_sales where id = $1", [id])).rows[0].m;
+      expect(at).toBe(month());
+    } finally {
+      await c.query("rollback");
+      c.release();
+    }
+  });
+
   it("a record in a closed month is frozen: kept in that month, not counted again, not deleted", async () => {
     const b = await issue(1, 1100);
     const c = await db.connect();
@@ -219,7 +272,7 @@ describe("royalties on cards sold", () => {
       await c.query("update card_batches set created_at = $2::date - interval '10 days' where id = $1", [b.id, last]);
       await c.query("insert into royalty_closings(environment, month, closed_by, settings) values ('sandbox', $1::date - interval '1 month', $2, '{}')", [last, fin]);
       const id = (await c.query(
-        "select public.admin_record_card_sale($1,'sandbox',$2,'sale','direct',$3::date,1,1100,null,null,null) as id", [fin, b.id, lastDay],
+        "select public.admin_record_card_sale($1,'sandbox',$2,'sale','direct',$3::date,1,1100,null,null,null,$3::date) as id", [fin, b.id, lastDay],
       )).rows[0].id;
       await c.query("select public.admin_close_royalty_month($1,'sandbox',$2::date)", [fin, last]);
       const frozen = (await c.query("select order_id, card_sale_id, kind, gross from royalty_entries where card_sale_id = $1", [id])).rows;

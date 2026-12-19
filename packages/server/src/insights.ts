@@ -67,7 +67,7 @@ const sales = (refunds: boolean) => `(
      and o.provider <> 'card' -- a card's redemption only grants the work: cards count when sold (below)
   union all
   select x.environment, b.product_id, 'card', x.id, ${refunds ? "'card_return'" : "'card_sale'"}, 'JPY', x.quantity::bigint * b.unit_price_jpy, null::uuid,
-         x.sold_on, public.card_sale_at(x.sold_on), x.quantity::bigint * b.unit_price_jpy, x.quantity
+         x.booked_on, public.card_sale_at(x.booked_on), x.quantity::bigint * b.unit_price_jpy, x.quantity
     from public.card_sales x join public.card_batches b on b.id = x.batch_id
    where x.kind = ${refunds ? "'return'" : "'sale'"}
 )`;
@@ -77,7 +77,7 @@ const REFUNDS = sales(true);
 /**
  * Sales for [from, to] (JST days, inclusive) of one billing environment. A sale counts on the day it
  * was paid, a refund (or revocation) on the day it happened, so a refunded order appears in both.
- * Download cards count on the day they were sold (recorded in the CMS), in cards, at the list price.
+ * Download cards count on the day booked (計上日, recorded in the CMS), in cards, at the list price.
  * Yen only; other currencies are counted separately. Not accounting revenue (fees/tax not deducted).
  */
 export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQuery): Promise<SalesReport> {

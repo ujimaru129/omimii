@@ -197,7 +197,7 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
           {b.redeemed.toLocaleString("ja-JP")}
           {b.voided || b.revoked ? <div className="sub">無効 {b.voided}{b.revoked ? `・取り消し ${b.revoked}` : ""}</div> : null}
         </td>
-        <td>{b.expiresAt ? <>{fmtDate(b.expiresAt)}{expired ? <div className="sub">期限切れ</div> : null}</> : "期限なし"}</td>
+        <td>{b.expiresAt ? <>{fmtDate(b.expiresAt)}{expired ? <div className="sub">期限切れ（売れ残りは未納品扱い）</div> : null}</> : "期限なし"}</td>
         <td>
           {toast.node}
           <div className="btn-row">
@@ -257,6 +257,8 @@ const signedYen = (n: number) => (n < 0 ? `−${yen(-n)}` : yen(n));
 
 /** Today in Japan, as YYYY-MM-DD. */
 const todayJst = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+/** A moment's day in Japan, as YYYY-MM-DD. */
+const jstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** Card sales of a batch (ADR-0040 §15): royalties are paid on the cards sold, recorded here. */
 function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Promise<void> }) {
@@ -266,7 +268,12 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
   const id = useId();
   const [kind, setKind] = useState<CardSaleKind>("sale");
   const [channel, setChannel] = useState<CardSaleChannel>("direct");
-  const [soldOn, setSoldOn] = useState(todayJst);
+  const [bookedOn, setBookedOn] = useState(todayJst);
+  // An expired batch's last sale day comes first (a sale after it cannot be recorded).
+  const [soldOn, setSoldOn] = useState(() => {
+    const last = b.expiresAt ? jstDay(b.expiresAt) : null;
+    return last && last < todayJst() ? last : todayJst();
+  });
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState(String(b.unitPriceJpy));
   const [counterparty, setCounterparty] = useState("");
@@ -278,13 +285,19 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
   const talentBps = r ? (r.cardRoyaltyBps ?? r.royaltyBps) : null;
   const unitValue = Number(unit);
   const sellable = b.quantity - b.voided - b.revoked;
-  const valid = Number.isInteger(qty) && qty >= 1 && qty <= CARD_BATCH_MAX && unit.trim() !== "" && Number.isInteger(unitValue) && !!soldOn
+  // The last day a card of this batch could sell: an expired card left unsold was never delivered.
+  const lastSaleDay = b.expiresAt ? jstDay(b.expiresAt) : null;
+  const expired = b.expiresAt != null && new Date(b.expiresAt).getTime() <= Date.now();
+  const soldMax = kind === "sale" && lastSaleDay && lastSaleDay < bookedOn ? lastSaleDay : bookedOn;
+  const issuedDay = jstDay(b.createdAt);
+  const datesOk = !!bookedOn && !!soldOn && bookedOn <= todayJst() && soldOn <= soldMax && soldOn >= issuedDay;
+  const valid = Number.isInteger(qty) && qty >= 1 && qty <= CARD_BATCH_MAX && unit.trim() !== "" && Number.isInteger(unitValue) && datesOk
     && (kind === "return" || !b.voidedAt) && rateOk;
   const total = valid ? qty * unitValue : null;
 
   const submit = () => run("sale", async () => {
     await adm("POST", `cards/batches/${b.id}/sales`, {
-      kind, channel, soldOn, quantity: qty, unitAmountJpy: unitValue,
+      kind, channel, soldOn, bookedOn, quantity: qty, unitAmountJpy: unitValue,
       counterparty: counterparty.trim() || null, note: note.trim() || null,
       royaltyBps: ratePct.trim() === "" ? null : Math.round(Number(ratePct) * 100),
     });
@@ -303,9 +316,14 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
       {toast.node}
       <h3 id={`${id}-h`}>販売の記録（{b.ref}）</h3>
       <p className="sub">
-          ロイヤリティは、ここに記録した<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で計算します（お客さんが受け取ったときには数えません）。売上の画面も同じ枚数と定価で数えます。
+          ロイヤリティは、ここに記録した<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で、<b>計上日の月</b>に計算します（お客さんが受け取ったときには数えません）。売上の画面も同じ枚数と定価で数えます。
           売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
       </p>
+      {expired && b.expiresAt ? (
+        <p className="sub">
+          有効期限（{fmtDate(b.expiresAt)}）を過ぎました。売れ残りの {Math.max(sellable - b.sold, 0).toLocaleString("ja-JP")} 枚は在庫にも売上にも数えません（未納品扱い）。期限までに売れた分は、明細が届いたあとでも記録できます。
+        </p>
+      ) : null}
       <form className="form" aria-labelledby={`${id}-h`} onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
         <div className="chips" role="group" aria-label="記録の種類">
           <button type="button" className="chip" aria-pressed={kind === "sale"} onClick={() => setKind("sale")}>販売</button>
@@ -319,8 +337,20 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             </select>
           </div>
           <div className="field">
-            <label htmlFor={`${id}-d`}>{kind === "sale" ? "売れた日" : "戻った日"}</label>
-            <input id={`${id}-d`} className="input sm" type="date" value={soldOn} max={todayJst()} onChange={(e) => setSoldOn(e.target.value)} />
+            <label htmlFor={`${id}-b`}>計上日（明細を出す日）</label>
+            <input id={`${id}-b`} className="input sm" type="date" value={bookedOn} max={todayJst()} onChange={(e) => setBookedOn(e.target.value)} />
+            <span className="hint">ロイヤリティ・売上・お店ごとの集計は、この日の月に入ります。お店の明細が遅れて届いたときも、登録して明細を出す日にします。</span>
+          </div>
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`${id}-d`}>{kind === "sale" ? "販売日" : "戻った日"}</label>
+            <input id={`${id}-d`} className="input sm" type="date" value={soldOn} min={issuedDay} max={soldMax} aria-invalid={!!soldOn && (soldOn > soldMax || soldOn < issuedDay)}
+              onChange={(e) => setSoldOn(e.target.value)} />
+            <span className="hint">
+              {kind === "sale" ? "実際に売れた日（お店の明細なら、その期間の最後の日など）。記録用で、計上日より後にはできません。" : "実際に戻ってきた日。記録用で、計上日より後にはできません。"}
+              {kind === "sale" && lastSaleDay ? `有効期限（${lastSaleDay.replace(/-/g, "/")}）より後に売れた分は記録できません。` : ""}
+            </span>
           </div>
         </div>
         <div className="two">
@@ -370,14 +400,17 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
             <caption className="visually-hidden">販売と返品の記録（新しい順）</caption>
             <thead>
               <tr>
-                <th scope="col">日付</th><th scope="col">内容</th><th scope="col" className="num">枚数</th><th scope="col" className="num">受け取り額</th>
+                <th scope="col">計上日</th><th scope="col">内容</th><th scope="col" className="num">枚数</th><th scope="col" className="num">受け取り額</th>
                 <th scope="col"><span className="visually-hidden">操作</span></th>
               </tr>
             </thead>
             <tbody>
               {sales.data.items.map((x) => (
                 <tr key={x.id}>
-                  <td>{x.soldOn.replace(/-/g, "/")}</td>
+                  <td>
+                    {x.bookedOn.replace(/-/g, "/")}
+                    {x.soldOn !== x.bookedOn ? <div className="sub">{x.kind === "sale" ? "販売日" : "戻った日"} {x.soldOn.replace(/-/g, "/")}</div> : null}
+                  </td>
                   <td>
                     {x.kind === "sale" ? "販売" : "返品"}・{CARD_SALE_CHANNEL_LABEL[x.channel]}{x.counterparty ? `・${x.counterparty}` : ""}
                     {x.note ? <div className="sub">{x.note}</div> : null}
@@ -388,7 +421,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
                   <td>
                     {x.locked ? <span className="sub">確定済み</span> : (
                       <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => void remove(x)}
-                        aria-label={`${x.soldOn} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除`}>
+                        aria-label={`${x.bookedOn} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除`}>
                         削除
                       </button>
                     )}
@@ -432,7 +465,7 @@ function ShopSummaryPanel({ version }: { version: unknown }) {
     <section className="panel" aria-labelledby={`${id}-h`}>
       {toast.node}
       <h2 id={`${id}-h`}>お店ごとの集計</h2>
-      <p className="sub">「販売」で記録した枚数と金額を、お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込・卸値）で、運営の計算用です（タレントの明細や売上の画面は定価で数えます）。</p>
+      <p className="sub">「販売」で記録した枚数と金額を、計上日の月ごと・お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込・卸値）で、運営の計算用です（タレントの明細や売上の画面は定価で数えます）。</p>
       <div className="card-sum-bar">
         <div className="field">
           <label htmlFor={`${id}-m`}>期間</label>
