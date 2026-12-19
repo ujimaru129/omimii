@@ -7,17 +7,20 @@ import { adm, useAction, useToast } from "./ui";
  * reason; sales and approvals continue. The server refuses if someone changed the text meanwhile
  * and records the old and new text in the audit log.
  */
-export function TextCorrection({ path, title, description, onSaved, storeNameNote = false }: {
+export function TextCorrection({ path, title, description, onSaved, storeNameNote = false, onOpenChange }: {
   path: string;
   title: string;
   description: string | null;
   onSaved: () => Promise<void>;
   /** Products: the in-app purchase sheet shows the name set in each store, which this does not change. */
   storeNameNote?: boolean;
+  /** While open, the page hides its own (locked) title and description so only one pair is on screen. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const [open, setOpen] = useState(false);
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   const blank = () => ({ title, description: description ?? "", reason: "" });
   const [f, setF] = useState(blank);
   useEffect(() => setF(blank()), [title, description]);

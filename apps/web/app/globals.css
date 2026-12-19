@@ -87,6 +87,32 @@ p { margin: 0; }
 @media (max-width: 350px) {
   .nav a { padding: 8px 6px; }
 }
+.nav .cart-link { display: inline-flex; align-items: center; gap: 6px; }
+.cart-icon, .account-icon { display: none; flex: none; }
+.cart-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--pill); background: var(--text); color: var(--bg); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+/* Small phones: the cart and the account become icons, so a full cart never pushes the account off screen */
+@media (max-width: 520px) {
+  .cart-icon { display: block; }
+  .nav .cart-link { gap: 3px; }
+  .cart-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 420px) {
+  .account-link:not(.login-link) { padding-inline: 10px; }
+  .account-link:not(.login-link) .account-icon { display: block; }
+  .account-link:not(.login-link) .account-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* 320-360px phones: tighter header; "ログイン" also becomes the person icon (its name stays for screen readers) */
+@media (max-width: 360px) {
+  .header { padding: 0 8px; gap: 2px; }
+  .wordmark { height: 16px; }
+  .nav a { padding: 8px 5px; font-size: 12px; }
+  .cart-icon { width: 16px; height: 16px; }
+  .cart-count { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+  .header-right { gap: 4px; }
+  .account-link { padding-inline: 8px; }
+  .login-link .account-icon { display: block; }
+  .login-link .account-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 .nav a:hover, .nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); text-decoration: none; }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 footer.site { color: var(--muted); font-size: 13px; padding: 40px 24px 96px; display: grid; gap: 12px; max-width: 1200px; margin: 0 auto; border-top: 1px solid var(--border); }
@@ -272,8 +298,10 @@ label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .gift-link { font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0; overflow-wrap: anywhere; background: var(--surface-2); border-radius: 6px; padding: 10px 12px; }
 .gift-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Download cards (ADR-0040) */
-.redeem-form { display: grid; gap: 10px; }
-.redeem-code { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; text-transform: uppercase; font-size: 18px; }
+.redeem-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.redeem-form > * { min-width: 0; }
+.redeem-code { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; text-transform: uppercase; font-size: 18px; }
+@media (max-width: 360px) { .redeem-code { font-size: 16px; letter-spacing: 0.04em; } }
 .center { display: grid; place-items: center; text-align: center; gap: 16px; padding: 48px 0; }
 .spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid var(--surface-2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

@@ -36,7 +36,7 @@ const items: ItemState[] = [
   {
     id: "00000000-0000-4000-8000-00000000b001", slug: "voice-kuji-preview", kind: "lottery", lotteryMode: "digital",
     title: "ボイスくじ「夜ふかしの約束」（テスト）", description: "引くたびに限定ボイス・壁紙のどれかが当たります。ハズレはありません。",
-    notes: "ボックス式・ハズレなし。残っている賞の中から抽選し、引いた賞はボックスに戻りません。特定の賞をそろえると別の景品がもらえる仕組みはありません。当たった特典はアプリとサイトで見られます（再配布禁止）。",
+    notes: "ボックス式・ハズレなし。残っている賞の中から抽選し、引いた賞はボックスに戻りません。特定の賞をそろえると別の景品がもらえる仕組みはありません。当たった特典はライブラリで見られます（再配布禁止）。",
     imageUrl: art(moon), cast: c1 ? { slug: c1.slug, name: c1.name } : null, priceJpy: 550, shippingJpy: 0, shipsNote: "", maxPerOrder: 10,
     stockLeft: 0, stockTotal: 0, status: "on_sale", saleStartsAt: iso(Date.now() - 2 * day), saleEndsAt: iso(Date.now() + 12 * day),
     prizes: [

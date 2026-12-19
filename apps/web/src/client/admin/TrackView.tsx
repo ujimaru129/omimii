@@ -221,17 +221,20 @@ function Meta({ t, locked, onSaved }: { t: AdminTrack; locked: boolean; onSaved:
   const { busy, run } = useAction(toast);
   const [f, setF] = useState({ title: t.title, description: t.description ?? "", tags: t.tags.join("、") });
   useEffect(() => setF((cur) => ({ ...cur, title: t.title, description: t.description ?? "" })), [t.title, t.description]);
+  const [fixing, setFixing] = useState(false);
   return (
     <section className="panel" aria-labelledby="meta">
       <h2 id="meta">トラック情報</h2>
       {locked ? (
         <p className="note">承認・公開済みの作品に入っているため、音源・内訳・タグは編集できません。{onSale ? "タイトルと説明文の誤字・表記ゆれだけは、下の「誤字・表記を直す」から販売を止めずに直せます。" : ""}</p>
       ) : null}
-      {onSale ? <TextCorrection path={`tracks/${t.id}/correct`} title={t.title} description={t.description} onSaved={onSaved} /> : null}
+      {onSale ? <TextCorrection path={`tracks/${t.id}/correct`} title={t.title} description={t.description} onSaved={onSaved} onOpenChange={setFixing} /> : null}
       <form className="form" onSubmit={(e) => { e.preventDefault(); void run("meta", async () => { await adm("PATCH", `tracks/${t.id}`, { title: f.title, description: f.description || null, tags: f.tags.split(/[,、\s]+/).map((s) => s.trim()).filter(Boolean) }); await onSaved(); }, "保存しました"); }}>
         <fieldset disabled={locked || busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
+          {fixing ? null : <>
           <div className="field"><label htmlFor="tm-title">タイトル</label><input id="tm-title" className="input sm" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
           <div className="field"><label htmlFor="tm-desc">説明</label><textarea id="tm-desc" className="input" maxLength={4000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
+          </>}
           <div className="field"><label htmlFor="tm-tags">タグ（読点・カンマ区切り、10 個まで）</label><input id="tm-tags" className="input sm" value={f.tags} onChange={(e) => setF({ ...f, tags: e.target.value })} /></div>
           <div className="btn-row"><button className="btn ghost">保存</button></div>
         </fieldset>

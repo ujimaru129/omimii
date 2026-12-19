@@ -136,6 +136,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
   const { busy, run } = useAction(toast);
   const initial = () => ({ title: p.title, description: p.description ?? "", kind: p.kind, priceJpy: p.priceJpy, saleStartsAt: toLocalInput(p.saleStartsAt), saleEndAt: toLocalInput(p.saleEndAt) });
   const [f, setF] = useState(initial);
+  const [fixing, setFixing] = useState(false);
   useEffect(() => setF(initial()), [p.version]);
   return (
     <section className="panel" aria-labelledby="details">
@@ -144,7 +145,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
         <p className="note">販売中の作品は、タイトルと説明文の誤字・表記ゆれだけ、販売を止めずに直せます（下の「誤字・表記を直す」）。価格・種類・販売期間・収録内容を変えるときは、販売停止してから編集し、再度承認・公開します。</p>
       ) : null}
       {!editable && p.status === "published" ? (
-        <TextCorrection path={`products/${p.id}/correct`} title={p.title} description={p.description} onSaved={onSaved} storeNameNote />
+        <TextCorrection path={`products/${p.id}/correct`} title={p.title} description={p.description} onSaved={onSaved} storeNameNote onOpenChange={setFixing} />
       ) : null}
       <form
         className="form"
@@ -160,6 +161,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
         }}
       >
         <fieldset disabled={!editable || busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 14 }}>
+          {fixing ? null : <>
           <div className="field">
             <label htmlFor="pd-title">タイトル</label>
             <input id="pd-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
@@ -168,6 +170,7 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
             <label htmlFor="pd-desc">説明</label>
             <textarea id="pd-desc" className="input" maxLength={4000} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
           </div>
+          </>}
           <div className="two">
             <div className="field">
               <label htmlFor="pd-kind">種類</label>

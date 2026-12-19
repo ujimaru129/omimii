@@ -15,13 +15,22 @@ export function HeaderNav({ shop = false }: { shop?: boolean }) {
         <a href="/" aria-current={path === "/" ? "page" : undefined}>ホーム</a>
         <a href="/library" aria-current={path.startsWith("/library") ? "page" : undefined}>ライブラリ</a>
         {shop ? <a href="/shop" aria-current={path.startsWith("/shop") && path !== "/shop/cart" ? "page" : undefined}>ショップ</a> : null}
-        {shop && pieces > 0 ? <a href="/shop/cart" aria-current={path === "/shop/cart" ? "page" : undefined} aria-label={`カート（${pieces}点）`}>{`カート ${pieces}`}</a> : null}
+        {shop && pieces > 0 ? <a href="/shop/cart" aria-current={path === "/shop/cart" ? "page" : undefined} className="cart-link" aria-label={`カート（${pieces}点）`}>
+            <svg className="cart-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z M9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
+            <span className="cart-word">カート</span><span className="cart-count">{pieces}</span>
+          </a> : null}
       </nav>
       <div className="header-right">
         {!ready ? null : signedIn ? (
-          <a className="btn ghost small" href="/account">アカウント</a>
+          <a className="btn ghost small account-link" href="/account" aria-label="アカウント">
+            <svg className="account-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            <span className="account-word">アカウント</span>
+          </a>
         ) : (
-          <a className="btn light small" href={`/login?next=${encodeURIComponent(path)}`}>ログイン</a>
+          <a className="btn light small account-link login-link" href={`/login?next=${encodeURIComponent(path)}`} aria-label="ログイン">
+            <svg className="account-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            <span className="account-word">ログイン</span>
+          </a>
         )}
       </div>
     </>

@@ -125,7 +125,7 @@ export function RoyaltiesView() {
       {!s ? <Loading error={st.error} /> : (
         <>
           {s.environment === "sandbox" ? <p className="note warn">テスト環境です。サンドボックス（テスト決済）の注文で計算しています。</p> : null}
-          <div className="cards">
+          <div className="cards sales-cards">
             <div className="stat"><b>{yenS(s.totals.gross)}</b><span>売上（税込）・{s.totals.sales}件{s.totals.refunds ? `／返金${s.totals.refunds}件` : ""}</span></div>
             <div className="stat"><b>{yenS(s.totals.net)}</b><span>純売上（税・手数料控除後）</span></div>
             <div className="stat"><b>{yenS(s.totals.royalty)}</b><span>分配額</span></div>

@@ -8,7 +8,7 @@ import { IconButton } from "../../src/components";
 import { config } from "../../src/config";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { theme } from "../../src/theme";
-import { Artwork, Body, Button, Eyebrow, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, Eyebrow, FROSTED_HEADER_H, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /** C01 キャスト: photo, name, profile, follow, on-sale works (delisted ones are excluded by the API), share URL. */
 export default function CastScreen() {
@@ -23,9 +23,9 @@ export default function CastScreen() {
 
   if (!c) {
     return (
-      <View style={s.screen}>
+      <View style={[s.screen, { paddingTop: insets.top + FROSTED_HEADER_H }]}>
         <Stack.Screen options={{ title: "" }} />
-        <StateView loading={data.loading} error={data.error} onRetry={data.reload} />
+        <StateView loading={data.loading} error={data.error} onRetry={data.reload} onHome={() => router.replace("/")} />
       </View>
     );
   }
@@ -47,7 +47,7 @@ export default function CastScreen() {
     }
   }
 
-  const headerTop = insets.top + 52;
+  const headerTop = insets.top + FROSTED_HEADER_H + theme.space(1);
 
   return (
     <FlatList

@@ -149,7 +149,8 @@ table.t a.title { font-weight: 700; }
 .formula-total { margin: 10px 0 0; }
 .formula-total code.formula { font-weight: 700; }
 .adm tfoot th, .adm tfoot td { border-top: 2px solid var(--border); font-weight: 700; }
-.adm .unit { display: flex; align-items: center; gap: 6px; }
+.adm .unit { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.adm .unit .input { flex: 1 1 auto; min-width: 0; max-width: 200px; }
 .adm details summary { cursor: pointer; font-weight: 700; color: var(--sub); }
 table.t th.num { text-align: right; }
 table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); font-size: 14px; white-space: normal; border-bottom: 1px solid rgba(255,255,255,.04); }
@@ -189,9 +190,7 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm .chart .tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .adm .chart .tip { position: absolute; top: 4px; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; display: grid; gap: 2px; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .adm .chart .tip b { font-weight: 700; }
-.adm .table-scroll { max-height: 420px; overflow: auto; }
-/* an open sales form in the batch list: let the list grow instead of scrolling the form inside a 420px box */
-.adm .table-scroll:has(.card-sales) { max-height: none; }
+/* tables grow with the page (a fixed-height inner box hid rows and forms, and scrolled twice on phones) */
 .adm .card-sales { display: grid; gap: 12px; padding: 8px 0 4px; }
 .adm .card-sales h3 { margin: 0; font-size: 15px; }
 .adm .card-sales .sub, .adm .card-sales .note { margin: 0; }
@@ -261,8 +260,8 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
 .adm .btn.danger:disabled { background: transparent; color: var(--muted); }
 
 /* Phones (ADR-0038): stat cards become one compact row each; tables become one card per row,
-   with the column name (data-label, set by AdminShell) beside each value. The royalty table keeps
-   its columns and scrolls sideways (its rows are grouped and too dense to fold). */
+   with the column name (data-label, set by AdminShell) beside each value. The royalty statement folds the
+   same way (its right-hand amount columns were cut off when it scrolled sideways). */
 @media (max-width: 640px) {
   .cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .stat { grid-template-columns: 3.2em minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 12px 14px; }
@@ -273,22 +272,23 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
   .stat:not(:has(small)) span { align-self: center; }
   .adm-head h1 { font-size: 26px; }
 
-  .adm table.t:not(.roy-table) { display: block; min-width: 0; }
-  .adm table.t:not(.roy-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .adm table.t:not(.roy-table) thead:has(button.sort) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: block; margin-bottom: 4px; }
-  .adm table.t:not(.roy-table) thead:has(button.sort) tr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .adm table.t:not(.roy-table) thead:has(button.sort) th { padding: 0 0 6px; border: 0; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) { display: block; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th) { display: block; position: relative; padding: 0 0 0 108px; border: 0; text-align: left; white-space: normal; min-height: 0; max-width: none !important; width: auto; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)::before { content: attr(data-label); position: absolute; left: 0; top: 2px; width: 100px; color: var(--sub); font-size: 12px; font-weight: 700; line-height: 1.7; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):first-child,
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)[data-label=""],
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):not([data-label]) { padding-left: 0; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th):first-child::before,
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) :is(td, th)[data-label=""]::before { content: none; }
-  .adm table.t:not(.roy-table) :is(tbody, tfoot) td:empty { display: none; }
-  .adm table.t:not(.roy-table) tr:hover td { background: none; }
+  .adm table.t { display: block; min-width: 0; }
+  .adm .roy-table { min-width: 0; }
+  .adm table.t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .adm table.t thead:has(button.sort) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: block; margin-bottom: 4px; }
+  .adm table.t thead:has(button.sort) tr { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .adm table.t thead:has(button.sort) th { padding: 0 0 6px; border: 0; }
+  .adm table.t :is(tbody, tfoot) { display: block; }
+  .adm table.t :is(tbody, tfoot) tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .adm table.t :is(tbody, tfoot) :is(td, th) { display: block; position: relative; padding: 0 0 0 108px; border: 0; text-align: left; white-space: normal; min-height: 0; max-width: none !important; width: auto; }
+  .adm table.t :is(tbody, tfoot) :is(td, th)::before { content: attr(data-label); position: absolute; left: 0; top: 2px; width: 100px; color: var(--sub); font-size: 12px; font-weight: 700; line-height: 1.7; }
+  .adm table.t :is(tbody, tfoot) :is(td, th):first-child,
+  .adm table.t :is(tbody, tfoot) :is(td, th)[data-label=""],
+  .adm table.t :is(tbody, tfoot) :is(td, th):not([data-label]) { padding-left: 0; }
+  .adm table.t :is(tbody, tfoot) :is(td, th):first-child::before,
+  .adm table.t :is(tbody, tfoot) :is(td, th)[data-label=""]::before { content: none; }
+  .adm table.t :is(tbody, tfoot) td:empty { display: none; }
+  .adm table.t tr:hover td { background: none; }
   .adm .pay-table, .adm .pay-issues { min-width: 0; }
   .adm .btn-row > .btn { flex: 0 1 auto; }
 }

@@ -206,6 +206,7 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
           <label htmlFor={`notes-${id}`}>{f.kind === "lottery" ? "くじのルール・注意事項（必須）" : "注意事項"}</label>
           <textarea id={`notes-${id}`} className="input" maxLength={2000} value={f.notes} onChange={(e) => set("notes", e.target.value)}
             placeholder={f.kind === "lottery" ? "例：ハズレなし。残っている賞の中から抽選します。特定の賞を揃えると別の景品がもらえる仕組みはありません。" : ""} />
+          <span className="hint">アプリにも同じ文が出ます。「サイト」「Web で買う」など、Web やほかの買い方には触れないでください（ストアの審査で問題になります）。</span>
         </div>
         <div className="btn-row">
           <button className="btn" disabled={busy != null}>{item ? "保存" : "下書きを作る"}</button>

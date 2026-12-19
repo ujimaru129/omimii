@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
 import { BeamEdge, KenBurns, NudgeDisc } from "./motion";
 import { FONT_JP, FONT_LATIN, night, theme } from "./theme";
 
@@ -126,12 +126,16 @@ export function SectionHead({ title, more, onMore }: { title: string; more?: str
   );
 }
 
-export function StateView({ loading, error, empty, onRetry }: { loading?: boolean; error?: string | null; empty?: string; onRetry?: () => void }) {
+/** Height of the frosted header over the work and cast pages (native stack: iOS 44, Android 56, web 64), without the status bar. */
+export const FROSTED_HEADER_H = Platform.OS === "web" ? 64 : Platform.OS === "android" ? 56 : 44;
+
+export function StateView({ loading, error, empty, onRetry, onHome }: { loading?: boolean; error?: string | null; empty?: string; onRetry?: () => void; onHome?: () => void }) {
   if (error) {
     return (
       <View style={s.state} accessibilityLiveRegion="polite">
         <Text style={[s.body, { color: theme.error, textAlign: "center" }]}>{error}</Text>
         {onRetry ? <Button label="再試行" kind="secondary" onPress={onRetry} /> : null}
+        {onHome ? <Button label="ホームへ" kind="secondary" onPress={onHome} /> : null}
       </View>
     );
   }

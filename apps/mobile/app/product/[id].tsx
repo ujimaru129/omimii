@@ -17,7 +17,7 @@ import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
 import { KenBurns } from "../../src/motion";
 import { FONT_JP, theme } from "../../src/theme";
-import { Artwork, BeamButton, Body, Button, EnLabel, PrimaryCta, s, StateView, Sub } from "../../src/ui";
+import { Artwork, BeamButton, Body, Button, EnLabel, FROSTED_HEADER_H, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
 /**
  * P01 商品詳細 (D: C 誌面, ADR-0030): a large photo with the kind (English), title and cast / length set on
@@ -68,9 +68,9 @@ export default function ProductScreen() {
 
   if (!p) {
     return (
-      <View style={s.screen}>
+      <View style={[s.screen, { paddingTop: insets.top + FROSTED_HEADER_H }]}>
         <Stack.Screen options={{ title: "" }} />
-        <StateView loading={data.loading} error={data.error} onRetry={data.reload} />
+        <StateView loading={data.loading} error={data.error} onRetry={data.reload} onHome={() => router.replace("/")} />
       </View>
     );
   }
@@ -101,7 +101,7 @@ export default function ProductScreen() {
   // One quiet line on the photo: kind (English) · photos · tracks · total length.
   const eyebrowEn = [KIND_LABEL_EN[p.kind], p.photobook && !photosOnly ? `${p.photobook.photoCount} PHOTOS` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length} TRACKS` : ""].filter(Boolean).join(" · ");
   const facts = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真${p.photobook.photoCount}枚` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" · ");
-  const headerTop = insets.top + 52;
+  const headerTop = insets.top + FROSTED_HEADER_H + theme.space(1);
   const showPreview = Boolean(p.previewUrl) && !allOwned;
 
   return (
