@@ -18,7 +18,8 @@ import {
 } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
-import { adm, fmtDate, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+import { Ja } from "../Ja";
+import { adm, fmtDate, Help, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 const STATE_TONE: Record<OrderState, string> = {
   created: "review", pending: "review", paid: "ok", partially_refunded: "review",
@@ -62,11 +63,11 @@ export function BillingAttentionCards() {
   );
   return (
     <div className="cards">
-      {card(data.needsReview, "要確認の注文", "一部返金などで自動では判断できない注文。開いて扱いを決めます。", "/admin/orders?review=1")}
-      {card(data.deadEvents, "停止した決済通知", "決済会社からの知らせを何度か処理できず止まったもの。開いて再実行します。", "/admin/orders?tab=events&status=dead")}
-      {card(data.supportEvents, "サポート対応が必要な通知", "登録のない商品の購入や別アカウントへの移行など、自動では処理しない知らせ。内容を見て対応します。", "/admin/orders?tab=events&status=support")}
-      {card(data.retryEvents, "再試行待ちの通知", "一時的な失敗で、自動でやり直す予定のもの。通常は待つだけです。", "/admin/orders?tab=events&status=retry", false)}
-      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "決済画面を開いたまま支払っていない注文。多くは自然に期限切れになります。", "/admin/orders?state=pending&provider=stripe", false)}
+      {card(data.needsReview, "要確認の注文", "開いて扱いを決めます", "/admin/orders?review=1")}
+      {card(data.deadEvents, "停止した決済通知", "開いて再実行します", "/admin/orders?tab=events&status=dead")}
+      {card(data.supportEvents, "サポート対応が必要な通知", "内容を見て対応します", "/admin/orders?tab=events&status=support")}
+      {card(data.retryEvents, "再試行待ちの通知", "自動でやり直します（待つだけ）", "/admin/orders?tab=events&status=retry", false)}
+      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "多くは自然に期限切れになります", "/admin/orders?state=pending&provider=stripe", false)}
     </div>
   );
 }
@@ -77,10 +78,10 @@ export function OrdersView() {
   return (
     <>
       <PageHead title="注文・返金" />
-      <p className="sub">
-        返金そのものは App Store Connect・Google Play Console・Stripe ダッシュボードで行います。返金の通知が届くと、その注文の権利は自動で止まります（返金済みの注文が復活することはありません）。
-        ここでは注文を調べ、一部返金などで「要確認」になった注文の扱いを決め、止まった通知を再実行します。
-      </p>
+      <Help lead="注文を調べ、「要確認」の注文の扱いを決め、止まった通知を再実行します。">
+        <p>返金そのものは App Store Connect・Google Play Console・Stripe ダッシュボードで行います。返金の通知が届くと、その注文の権利は自動で止まります（返金済みの注文が復活することはありません）。</p>
+        <p>「要確認」は、一部返金などで自動では判断できない注文です。</p>
+      </Help>
       <BillingAttentionCards />
       <div className="chips" role="group" aria-label="表示">
         <button type="button" className="chip" aria-pressed={tab === "orders"} onClick={() => setTab("orders")}>注文</button>
@@ -141,7 +142,7 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
       <form className="roy-tools order-search" onSubmit={submit} role="search">
         <label className="visually-hidden" htmlFor="order-q">注文を検索</label>
         <input id="order-q" className="input sm" type="search" value={form.q} onChange={(e) => setForm({ ...form, q: e.target.value })}
-          placeholder="メールアドレス・問い合わせID・注文ID・取引ID（pi_… / cs_… / ストア取引ID）・写真集の購入コード" />
+          placeholder="メール・問い合わせ ID・注文 ID など" aria-describedby="order-q-help" />
         <label className="visually-hidden" htmlFor="order-state">状態</label>
         <select id="order-state" className="input sm" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })}>
           <option value="">すべての状態</option>
@@ -160,7 +161,12 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
         </label>
         <button type="submit" className="btn small">検索</button>
       </form>
-      <p className="hint">メールは前方一致、そのほかの ID は完全一致です。問い合わせ ID はアプリの「お問い合わせ」に表示される英数字（例：1a2b3c4d-202612121530）です。写真集の購入コード（例：K7Q2-M9XD）は、流出した写真から読み取ったコードで購入者の注文を探すときに使います（読み取り手順は運営者向け手順書）。検索した記録は操作ログに残ります（検索語そのものは残しません）。</p>
+      <Help field id="order-q-help" lead="メール（前方一致）・問い合わせ ID・注文 ID・取引 ID・写真集の購入コードで検索できます。">
+        <p>メールは前方一致、そのほかの ID は完全一致です。取引 ID は pi_… / cs_… やストアの取引 ID です。</p>
+        <p>問い合わせ ID はアプリの「お問い合わせ」に表示される英数字（例：1a2b3c4d-202612121530）です。</p>
+        <p>写真集の購入コード（例：K7Q2-M9XD）は、流出した写真から読み取ったコードで購入者の注文を探すときに使います（読み取り手順は運営者向け手順書）。</p>
+        <p>検索した記録は操作ログに残ります（検索語そのものは残しません）。</p>
+      </Help>
       {error ? <Loading error={error} /> : !pages.length ? <Loading /> : (
         <section className="panel">
           <table className="t">
@@ -170,10 +176,10 @@ function OrderSearch({ initial }: { initial: URLSearchParams }) {
             <tbody>
               {items.map((o) => (
                 <tr key={o.id}>
-                  <td className="sub">{fmtDate(o.createdAt)}</td>
-                  <td><a className="title" href={`/admin/orders/${o.id}`}>{o.productTitle}</a><div className="sub">{o.castName}</div></td>
+                  <td className="sub nowrap">{fmtDate(o.createdAt)}</td>
+                  <td className="col-title"><a className="title" href={`/admin/orders/${o.id}`}><Ja>{o.productTitle}</Ja></a><div className="sub">{o.castName}</div></td>
                   <td className="sub">{o.userEmail ?? (o.userId ? "—" : "退会済み")}</td>
-                  <td className="sub">{ORDER_PROVIDER_LABEL[o.provider]}</td>
+                  <td className="sub nowrap">{ORDER_PROVIDER_LABEL[o.provider]}</td>
                   <td className="num">{money(o)}</td>
                   <td><OrderStatus o={o} />{o.recheckPending ? <div className="sub">再確認待ち</div> : null}</td>
                 </tr>
@@ -212,10 +218,10 @@ function EventList({ initialStatus }: { initialStatus: string | null }) {
           <button key={f.key} type="button" className="chip" aria-pressed={status === f.key} onClick={() => setStatus(f.key)}>{f.label}</button>
         ))}
       </div>
-      <p className="hint">
-        通知は受け取った順に自動で処理し、失敗したものは間隔を空けて最大 8 回まで再試行します。それでも処理できないと「停止」になります。原因（商品 ID の登録漏れなど）を直してから「再実行」してください。
-        「サポート対応」は処理は終わったものの人の判断が要る通知です（登録のない商品、別アカウントへの移行など）。
-      </p>
+      <Help field lead="「停止」は原因（商品 ID の登録漏れなど）を直してから「再実行」します。">
+        <p>通知は受け取った順に自動で処理し、失敗したものは間隔を空けて最大 8 回まで再試行します。それでも処理できないと「停止」になります。</p>
+        <p>「サポート対応」は処理は終わったものの人の判断が要る通知です（登録のない商品、別アカウントへの移行など）。</p>
+      </Help>
       {!data ? <Loading error={error} /> : <EventsTable events={data.items} onRequeue={(e) => act.run(`rq:${e.eventId}`, async () => {
         await adm("POST", "billing-events/requeue", { provider: e.provider, eventId: e.eventId });
         await reload();

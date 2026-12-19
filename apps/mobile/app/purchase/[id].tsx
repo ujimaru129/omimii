@@ -12,7 +12,7 @@ import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { previewMode } from "../../src/preview/mode";
 import { FONT_JP, theme } from "../../src/theme";
-import { Artwork, Body, Button, Card, Chip, H2, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, Card, Chip, H2, ja, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 import { track } from "../../src/analytics";
 
 /**
@@ -65,8 +65,13 @@ export default function PurchaseScreen() {
     };
   }, [id, userId]);
 
+  // Signed out: the shared login prompt (A66).
   if (!signedIn) {
-    return <StateView empty="購入にはログインが必要です。" />;
+    return (
+      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+        <LoginPrompt message="購入するには、ログインしてください。" onLogin={() => router.push("/login")} />
+      </View>
+    );
   }
   if (!product) return <StateView loading={!loadError} error={loadError} />;
 
@@ -113,7 +118,7 @@ export default function PurchaseScreen() {
       <View style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center" }}>
         <Artwork uri={product.artworkUrl} size={88} label="" seed={product.title} style={s.shadow} />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={s.body} numberOfLines={2}>{product.title}</Text>
+          <Text style={s.body} numberOfLines={2}>{ja(product.title)}</Text>
           <Sub>{product.cast.name}</Sub>
           <Sub>{product.kind === "photobook"
             ? `${KIND_LABEL[product.kind]}・写真${product.photobook?.photoCount ?? 0}枚`
@@ -135,9 +140,9 @@ export default function PurchaseScreen() {
       ) : phase.kind === "confirming" ? (
         <Card style={{ alignItems: "center", gap: theme.space(2), paddingVertical: theme.space(4) }} >
           <ActivityIndicator color={theme.accent} size="large" />
-          <H2>決済を確認しています</H2>
+          <H2>お支払いを確認しています</H2>
           <Body style={{ textAlign: "center", color: theme.sub }}>ストアからの通知を待っています。アプリを閉じても購入は失われません。</Body>
-          <Sub>{`確認 ${phase.attempt} 回目`}</Sub>
+          <Sub>{`確認 ${phase.attempt}回目`}</Sub>
         </Card>
       ) : phase.kind === "payment_pending" ? (
         <Card style={{ gap: theme.space(1.5) }}>
@@ -168,17 +173,18 @@ export default function PurchaseScreen() {
                 <Sub>取得できません</Sub>
               )}
             </View>
-            <Sub>税込。お支払いは App Store / Google Play の決済で行われます。</Sub>
+            <Sub>税込。お支払いは App Store / Google Play で行われます。</Sub>
           </Card>
 
+          {/* Something to be aware of, not an error: yellow, not red (A65). */}
           {ownedCount > 0 ? (
-            <Banner tone="warn">{isPhotobookKind(product.kind)
+            <Banner tone="caution">{isPhotobookKind(product.kind)
               ? `音声のうち${ownedCount}本は単品で購入済みです。写真集は含まれていないため購入できますが、差額の精算はなく、購入済みの音声分も含めた価格でのお支払いになります。`
               : `このセットのうち${ownedCount}本は購入済みです。差額の精算はなく、購入済みの作品分も含めたセット価格でのお支払いになります。`}</Banner>
           ) : null}
           {phase.kind === "ready" && phase.note ? <Banner>{phase.note}</Banner> : null}
           {phase.kind === "failed" ? <Banner tone="warn">{`${phase.message} 料金は発生していません。時間をおいて再試行してください。`}</Banner> : null}
-          {!storeAvailable ? <Banner tone="warn">この端末ではストア決済を利用できません。</Banner> : null}
+          {!storeAvailable ? <Banner tone="caution">この端末ではストアでのお支払いを利用できません。</Banner> : null}
 
           {previewMode ? (
             <View style={{ gap: 6 }}>
@@ -191,7 +197,8 @@ export default function PurchaseScreen() {
             </View>
           ) : null}
 
-          <Button
+          {/* Same primary as 「購入へ進む」 on the product page, so the flow reads as one (A64). */}
+          <PrimaryCta
             label={phase.kind === "purchasing" ? "ストアで手続き中…" : price ? `${price}で購入する` : "購入する"}
             onPress={() => void buy()}
             busy={busy}

@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { Icon } from "../icons";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
+import { Ja } from "./Ja";
+import { DoneMark, LoginPrompt } from "./ui";
 
 /** Poll schedule (ms): quick at first, then slower; ~70 s in total before "taking long". */
 const DELAYS = [800, 1500, 2000, 3000, 3000, 5000, 5000, 8000, 8000, 10000, 10000, 15000];
@@ -14,7 +16,8 @@ type View =
   | { kind: "paid"; order: OrderStatusResponse }
   | { kind: "closed"; order: OrderStatusResponse }
   | { kind: "slow"; order: OrderStatusResponse | null }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  | { kind: "signin" };
 
 /**
  * B02 for the web (Stripe success_url). Returning here proves nothing: the page shows
@@ -28,7 +31,7 @@ export function ConfirmingView() {
 
   useEffect(() => {
     if (!ready) return;
-    if (!signedIn) return setView({ kind: "error", message: "ログインが必要です。購入したアカウントでログインすると確認できます。" });
+    if (!signedIn) return setView({ kind: "signin" });
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) return setView({ kind: "error", message: "注文番号が見つかりません。" });
     let live = true;
     let last: OrderStatusResponse | null = null;
@@ -56,19 +59,21 @@ export function ConfirmingView() {
     return (
       <div className="center" aria-live="polite">
         <div className="spinner" />
-        <h1 style={{ fontSize: 28 }}>決済を確認しています</h1>
-        <p className="sub">{view.attempt > 3 ? "決済サービスからの通知を待っています。このままお待ちください。" : "数秒で完了します。このページを閉じないでください。"}</p>
+        <h1 className="page-title">お支払いを確認しています</h1>
+        <p className="sub">{view.attempt > 3 ? "お支払いの確認の知らせを待っています。このままお待ちください。" : "数秒で完了します。このページを閉じないでください。"}</p>
       </div>
     );
   }
   if (view.kind === "paid") {
     return (
       <div className="center" aria-live="polite">
-        <div className="check" aria-hidden="true">✓</div>
-        <h1 style={{ fontSize: 32 }}>購入が完了しました</h1>
-        <p className="sub" style={{ fontSize: 15 }}>{`「${view.order.product.title}」をライブラリに追加しました。`}</p>
-        <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
-        <a className="sub" href={`/products/${view.order.product.slug}`}>作品ページに戻る</a>
+        <DoneMark />
+        <h1 className="page-title">購入が完了しました</h1>
+        <p className="sub" style={{ fontSize: 15 }}><Ja>{`「${view.order.product.title}」をライブラリに追加しました。`}</Ja></p>
+        <div className="cta">
+          <a className="btn" href="/library"><Icon name="play" size={18} />ライブラリで聴く</a>
+          <a className="btn ghost" href={`/products/${view.order.product.slug}`}>作品ページに戻る</a>
+        </div>
         <p className="sub">{`注文番号：${view.order.orderId}`}</p>
       </div>
     );
@@ -76,18 +81,18 @@ export function ConfirmingView() {
   if (view.kind === "closed") {
     return (
       <div className="center">
-        <h1 style={{ fontSize: 28 }}>決済は完了していません</h1>
-        <p className="sub" style={{ fontSize: 15 }}>{view.order.status === "refunded" ? "この注文は返金済みです。" : "決済がキャンセルされたか、期限切れになりました。料金は発生していません。"}</p>
-        <a className="btn" href={`/products/${view.order.product.slug}`}>作品ページに戻る</a>
+        <h1 className="page-title">お支払いは完了していません</h1>
+        <p className="sub" style={{ fontSize: 15 }}><Ja>{view.order.status === "refunded" ? "この注文は返金済みです。" : "お支払いが取り消されたか、期限切れになりました。料金はかかっていません。"}</Ja></p>
+        <div className="cta"><a className="btn" href={`/products/${view.order.product.slug}`}>作品ページに戻る</a></div>
       </div>
     );
   }
   if (view.kind === "slow") {
     return (
       <div className="panel">
-        <h1 style={{ fontSize: 28 }}>確認に時間がかかっています</h1>
-        <p>決済が完了していれば、数分以内にライブラリに反映されます。二重に購入する必要はありません。</p>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <h1 className="page-title">確認に時間がかかっています</h1>
+        <p><Ja>お支払いが完了していれば、数分以内にライブラリに反映されます。二重に購入する必要はありません。</Ja></p>
+        <div className="cta">
           <button className="btn" type="button" onClick={() => setRound((r) => r + 1)}>もう一度確認する</button>
           <a className="btn ghost" href="/library">ライブラリを開く</a>
         </div>
@@ -95,10 +100,14 @@ export function ConfirmingView() {
       </div>
     );
   }
+  if (view.kind === "signin") {
+    return <LoginPrompt level={1} next={`/purchase/confirming?order=${orderId}`} reason="購入したアカウントでログインすると、購入の状況を確認できます。" />;
+  }
   return (
     <div className="panel">
-      <p className="note warn">{view.message}</p>
-      <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/confirming?order=${orderId}`)}`}>ログイン</a>
+      <h1 className="page-title">購入を確認できませんでした</h1>
+      <p className="note warn" role="alert">{view.message}</p>
+      <div className="cta"><a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/confirming?order=${orderId}`)}`}>別のアカウントでログイン</a></div>
     </div>
   );
 }

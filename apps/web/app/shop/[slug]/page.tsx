@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ShopBuyPanel } from "../../../src/client/ShopBuyPanel";
+import { Ja } from "../../../src/client/Ja";
+import { Tag } from "../../../src/client/ui";
 import { Art } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 import { SHOP_STATUS_LABEL } from "../../../src/shop";
@@ -41,13 +43,12 @@ export default async function ShopItemPage({ params }: Props) {
           <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} /></div>
           <div className="hero-meta">
             <p className="eyebrow">{i.kind === "lottery" ? (i.lotteryMode === "digital" ? "オンラインくじ（デジタル景品）" : "オンラインくじ") : "グッズ"}</p>
-            <h1>{i.title}</h1>
+            <h1><Ja>{i.title}</Ja></h1>
             <p className="meta-line">
               {i.cast ? <><a href={`/casts/${i.cast.slug}`}>{i.cast.name}</a><span className="dot" /></> : null}
               <span>{`${formatYen(i.priceJpy)}（税込）${i.kind === "lottery" ? "／1回" : ""}`}</span>
-              <span className="dot" />
-              <span>{SHOP_STATUS_LABEL[i.status]}</span>
             </p>
+            {i.status === "on_sale" ? null : <Tag>{SHOP_STATUS_LABEL[i.status]}</Tag>}
           </div>
         </div>
       </section>
@@ -55,7 +56,7 @@ export default async function ShopItemPage({ params }: Props) {
         <main className="wrap" style={{ paddingTop: 24 }}>
           <ShopBuyPanel item={{ id: i.id, slug: i.slug, title: i.title, kind: i.kind, lotteryMode: i.lotteryMode, priceJpy: i.priceJpy, shippingJpy: i.shippingJpy, maxPerOrder: i.maxPerOrder, stockLeft: i.stockLeft, status: i.status, shipsNote: i.shipsNote }} />
 
-          {i.description ? <section className="section" style={{ maxWidth: 720 }}><p style={{ color: "var(--sub)", fontSize: 16, whiteSpace: "pre-wrap" }}>{i.description}</p></section> : null}
+          {i.description ? <section className="section" style={{ maxWidth: 720 }}><p style={{ color: "var(--sub)", fontSize: 16, whiteSpace: "pre-wrap" }}><Ja>{i.description}</Ja></p></section> : null}
 
           {i.kind === "lottery" ? (
             <section className="section" aria-labelledby="prizes" style={{ maxWidth: 760 }}>
@@ -86,7 +87,7 @@ export default async function ShopItemPage({ params }: Props) {
                 </div>
               ) : null}
               {i.notes ? <p className="note" style={{ whiteSpace: "pre-wrap" }}>{i.notes}</p> : null}
-              <p className="sub" style={{ fontSize: 12 }}>景品の組み合わせによる特典（いわゆるコンプリート特典）はありません。購入手続き中の分も箱の中に数えています（お支払いがなければ戻ります）。</p>
+              <p className="sub">景品の組み合わせによる特典（いわゆるコンプリート特典）はありません。購入手続き中の分も箱の中に数えています（お支払いがなければ戻ります）。</p>
             </section>
           ) : null}
 
@@ -95,7 +96,7 @@ export default async function ShopItemPage({ params }: Props) {
             <dl className="kv">
               {physical ? <><dt>送料</dt><dd>{`${formatYen(i.shippingJpy)}（1回のお支払いごと・税込）${i.kind === "goods" ? "。カートでほかのグッズとまとめて買うと、いちばん高い送料を1回だけいただきます" : ""}`}</dd></> : null}
               {physical ? <><dt>発送</dt><dd>{i.shipsNote || "ご注文から2週間以内に発送します"}</dd></> : null}
-              {physical ? <><dt>お届け先</dt><dd>日本国内のみ。住所は Stripe の決済画面で入力します。</dd></> : null}
+              {physical ? <><dt>お届け先</dt><dd>日本国内のみ。住所は Stripe のお支払い画面で入力します。</dd></> : null}
               {!physical ? <><dt>お渡し</dt><dd>お支払いの確認後すぐ。ショップの「当たった景品」で、アプリとこのサイトで開けます。</dd></> : null}
               <dt>返品・キャンセル</dt><dd>{shopReturnSummary(i.kind, physical)}</dd>
             </dl>

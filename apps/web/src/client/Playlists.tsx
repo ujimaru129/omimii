@@ -249,7 +249,7 @@ function PlaylistView({ id, onBack, onPlay, currentTrackId, playing, onToggle }:
         <div className="note" role="group" aria-label="プレイリストの削除">
           <p style={{ margin: "0 0 8px" }}>「{d.name}」を削除しますか？ 入っている作品の購入やダウンロードはそのまま残ります。</p>
           <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn small" disabled={busy} onClick={() => void remove()}>削除する</button>
+            <button type="button" className="btn danger small" disabled={busy} onClick={() => void remove()}>削除する</button>
             <button type="button" className="btn ghost small" onClick={() => setConfirmDelete(false)}>やめる</button>
           </div>
         </div>

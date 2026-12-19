@@ -5,7 +5,8 @@ import {
 } from "@mimii/domain";
 import { Fragment, useEffect, useId, useState } from "react";
 import { apiDownload } from "../api";
-import { adm, fmtDate, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+import { Ja } from "../Ja";
+import { adm, fmtDate, fmtDay, Help, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 /** Download cards (ADR-0040): a card is sold offline; the buyer redeems its code on the Web. */
 interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[]; redeemPageUrl: string | null }
@@ -30,10 +31,10 @@ export function CardsView() {
   return (
     <>
       <PageHead title="ダウンロードカード" />
-      <p className="sub">
-        カードやチェキに印刷するシリアルコードを発行します。買った人は Web の受け取りページでシリアルコードを入れると、作品がライブラリに入ります（アプリでも見られます）。
-        アプリにはシリアルコードの入力もカードの案内も出しません。
-      </p>
+      <Help lead="カードやチェキに印刷するシリアルコードを発行し、売れた枚数を記録します。">
+        <p>買った人は Web の受け取りページでシリアルコードを入れると、作品がライブラリに入ります（アプリでも見られます）。</p>
+        <p>アプリにはシリアルコードの入力もカードの案内も出しません。</p>
+      </Help>
       {!d.configured ? (
         <p className="note warn">カード用の秘密鍵（CARD_CODE_SECRET）がサーバーに設定されていないため、発行・書き出しができません。</p>
       ) : !d.enabled ? (
@@ -46,7 +47,10 @@ export function CardsView() {
         <h2 id="card-batches">発行したロット</h2>
         {finance && d.configured && d.batches.length > 0 ? (
           <>
-            <p className="sub">「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、英数字だけで書き出します。カードに差し込むのは「code」の列（シリアルコード）だけです。「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
+            <Help lead="「入稿用 CSV」は印刷会社に渡す差し込み用、「一覧 CSV」は確認用です。">
+              <p>「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、英数字だけで書き出します。カードに差し込むのは「code」の列（シリアルコード）だけです。</p>
+              <p>「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
+            </Help>
             {d.redeemPageUrl ? (
               <p className="sub">全カード共通で版に入れるもの：受け取りページのアドレスと、そのアドレスの QR コード <span className="mono">{d.redeemPageUrl}</span></p>
             ) : null}
@@ -141,7 +145,9 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
             <div className="field">
               <label htmlFor={`${id}-y`}>1 枚の販売価格（税込・円）</label>
               <input id={`${id}-y`} className="input sm" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
-              <span className="hint">販売を記録するときの 1 枚の金額の初期値です。ロイヤリティは、ロットの「販売」で記録した売れた枚数で計算します（受け取りでは数えません）。</span>
+              <Help field lead="販売を記録するときの 1 枚の金額の初期値です。">
+                ロイヤリティは、ロットの「販売」で記録した売れた枚数で計算します（受け取りでは数えません）。
+              </Help>
             </div>
           </div>
           <div className="field" role="group" aria-labelledby={`${id}-e`}>
@@ -185,8 +191,8 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
           <div className="sub">{fmtDate(b.createdAt)}{b.createdByEmail ? `・${b.createdByEmail}` : ""}</div>
           {b.voidedAt ? <div className="sub">無効にしました（{fmtDate(b.voidedAt)}）：{b.voidReason}</div> : null}
         </th>
-        <td>
-          {b.productTitle}
+        <td className="col-title">
+          <Ja>{b.productTitle}</Ja>
           <div className="sub">{KIND_LABEL[b.productKind] ?? b.productKind}・{yen(b.unitPriceJpy)}／枚</div>
         </td>
         <td className="num">{b.quantity.toLocaleString("ja-JP")}</td>
@@ -197,7 +203,7 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
           {b.redeemed.toLocaleString("ja-JP")}
           {b.voided || b.revoked ? <div className="sub">無効 {b.voided}{b.revoked ? `・取り消し ${b.revoked}` : ""}</div> : null}
         </td>
-        <td>{b.expiresAt ? <>{fmtDate(b.expiresAt)}{expired ? <div className="sub">期限切れ（売れ残りは未納品扱い）</div> : null}</> : "期限なし"}</td>
+        <td className="nowrap">{b.expiresAt ? <>{fmtDay(b.expiresAt)}{expired ? <div className="sub">期限切れ（売れ残りは未納品扱い）</div> : null}</> : "期限なし"}</td>
         <td>
           {toast.node}
           <div className="btn-row">
@@ -235,7 +241,7 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
         <tr id={`${id}-v`}>
           <td colSpan={7}>
             <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void voidBatch(); }}>
-              <p className="note warn">このロットの未使用のカードをすべて使えなくします（元に戻せません）。引き換え済みのカードはそのままです。</p>
+              <p className="note caution">このロットの未使用のカードをすべて使えなくします（元に戻せません）。引き換え済みのカードはそのままです。</p>
               <div className="field">
                 <label htmlFor={`${id}-r`}>理由（5 文字以上・記録されます）</label>
                 <input id={`${id}-r`} className="input" maxLength={300} value={reason} placeholder="例：印刷ミスで刷り直し" onChange={(e) => setReason(e.target.value)} />
@@ -306,22 +312,27 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
     setRatePct("");
     await Promise.all([sales.reload(), onChanged()]);
   }, kind === "sale" ? `${qty} 枚の販売を記録しました` : `${qty} 枚の返品を記録しました`);
-  const remove = (x: AdminCardSale) => run(`del-${x.id}`, async () => {
-    await adm("DELETE", `cards/sales/${x.id}`);
-    await Promise.all([sales.reload(), onChanged()]);
-  }, "記録を削除しました");
+  const remove = (x: AdminCardSale) => {
+    if (!window.confirm(`${fmtDay(x.bookedOn)} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除しますか？`)) return;
+    void run(`del-${x.id}`, async () => {
+      await adm("DELETE", `cards/sales/${x.id}`);
+      await Promise.all([sales.reload(), onChanged()]);
+    }, "記録を削除しました");
+  };
 
   return (
     <div className="card-sales">
       {toast.node}
       <h3 id={`${id}-h`}>販売の記録（{b.ref}）</h3>
+      <Help lead={<>ロイヤリティは<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で、<b>計上日の月</b>に計算します。</>}>
+        お客さんが受け取ったときには数えません。売上の画面も同じ枚数と定価で数えます。
+      </Help>
       <p className="sub">
-          ロイヤリティは、ここに記録した<b>売れた枚数 × 定価（{yen(b.unitPriceJpy)}）× 料率</b>で、<b>計上日の月</b>に計算します（お客さんが受け取ったときには数えません）。売上の画面も同じ枚数と定価で数えます。
-          売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
+        売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
       </p>
       {expired && b.expiresAt ? (
-        <p className="sub">
-          有効期限（{fmtDate(b.expiresAt)}）を過ぎました。売れ残りの {Math.max(sellable - b.sold, 0).toLocaleString("ja-JP")} 枚は在庫にも売上にも数えません（未納品扱い）。期限までに売れた分は、明細が届いたあとでも記録できます。
+        <p className="note caution">
+          有効期限（{fmtDay(b.expiresAt)}）を過ぎました。売れ残りの {Math.max(sellable - b.sold, 0).toLocaleString("ja-JP")} 枚は在庫にも売上にも数えません（未納品扱い）。期限までに売れた分は、明細が届いたあとでも記録できます。
         </p>
       ) : null}
       <form className="form" aria-labelledby={`${id}-h`} onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}>
@@ -331,51 +342,54 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
         </div>
         <div className="two">
           <div className="field">
+            <label htmlFor={`${id}-d`}>{kind === "sale" ? "販売日" : "戻った日"}</label>
+            <input id={`${id}-d`} className="input sm" type="date" value={soldOn} min={issuedDay} max={soldMax} aria-invalid={!!soldOn && (soldOn > soldMax || soldOn < issuedDay)}
+              onChange={(e) => setSoldOn(e.target.value)} />
+            <Help field lead={kind === "sale" && lastSaleDay ? `有効期限（${fmtDay(lastSaleDay)}）までに売れた分だけ記録できます。` : "記録用です。計上日より後にはできません。"}>
+              {kind === "sale" ? "実際に売れた日（お店の明細なら、その期間の最後の日など）。記録用で、計上日より後にはできません。" : "実際に戻ってきた日。記録用で、計上日より後にはできません。"}
+            </Help>
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-b`}>計上日（明細を出す日）</label>
+            <input id={`${id}-b`} className="input sm" type="date" value={bookedOn} max={todayJst()} onChange={(e) => setBookedOn(e.target.value)} />
+            <Help field lead="この日の月のロイヤリティ・売上・集計に入ります。">
+              お店の明細が遅れて届いたときも、登録して明細を出す日にします。
+            </Help>
+          </div>
+        </div>
+        <div className="two">
+          <div className="field">
             <label htmlFor={`${id}-c`}>売り先</label>
             <select id={`${id}-c`} className="input" value={channel} onChange={(e) => setChannel(e.target.value as CardSaleChannel)}>
               {(Object.keys(CARD_SALE_CHANNEL_LABEL) as CardSaleChannel[]).map((c) => <option key={c} value={c}>{CARD_SALE_CHANNEL_LABEL[c]}</option>)}
             </select>
           </div>
           <div className="field">
-            <label htmlFor={`${id}-b`}>計上日（明細を出す日）</label>
-            <input id={`${id}-b`} className="input sm" type="date" value={bookedOn} max={todayJst()} onChange={(e) => setBookedOn(e.target.value)} />
-            <span className="hint">ロイヤリティ・売上・お店ごとの集計は、この日の月に入ります。お店の明細が遅れて届いたときも、登録して明細を出す日にします。</span>
-          </div>
-        </div>
-        <div className="two">
-          <div className="field">
-            <label htmlFor={`${id}-d`}>{kind === "sale" ? "販売日" : "戻った日"}</label>
-            <input id={`${id}-d`} className="input sm" type="date" value={soldOn} min={issuedDay} max={soldMax} aria-invalid={!!soldOn && (soldOn > soldMax || soldOn < issuedDay)}
-              onChange={(e) => setSoldOn(e.target.value)} />
-            <span className="hint">
-              {kind === "sale" ? "実際に売れた日（お店の明細なら、その期間の最後の日など）。記録用で、計上日より後にはできません。" : "実際に戻ってきた日。記録用で、計上日より後にはできません。"}
-              {kind === "sale" && lastSaleDay ? `有効期限（${lastSaleDay.replace(/-/g, "/")}）より後に売れた分は記録できません。` : ""}
-            </span>
-          </div>
-        </div>
-        <div className="two">
-          <div className="field">
             <label htmlFor={`${id}-q`}>枚数</label>
             <input id={`${id}-q`} className="input sm" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ""))} />
           </div>
+        </div>
+        <div className="two">
           <div className="field">
             <label htmlFor={`${id}-u`}>1 枚で受け取る金額（税込・円）</label>
             <input id={`${id}-u`} className="input sm" inputMode="numeric" value={unit} onChange={(e) => setUnit(e.target.value.replace(/\D/g, ""))} />
-            <span className="hint">お店のときは、お店の取り分を引いた、こちらに入る金額（卸値）。運営の計算用で、タレントの明細や売上の画面には出ません。</span>
+            <Help field lead="お店のときは、お店の取り分を引いた卸値です。">
+              こちらに入る金額です。運営の計算用で、タレントの明細や売上の画面には出ません。
+            </Help>
           </div>
-        </div>
-        <div className="two">
           <div className="field">
             <label htmlFor={`${id}-p`}>お店・イベント名（任意）</label>
             <input id={`${id}-p`} className="input" maxLength={80} value={counterparty} placeholder="例：〇〇書店 新宿店" list={`${id}-pl`} autoComplete="off"
               onChange={(e) => setCounterparty(e.target.value)} />
             <datalist id={`${id}-pl`}>{(sales.data?.counterparties ?? []).map((n) => <option key={n} value={n} />)}</datalist>
-            <span className="hint">同じお店は同じ名前で（前に入れた名前から選べます）。お店ごとの集計はこの名前でまとめます。</span>
+            <Help field lead="同じお店は同じ名前で（前に入れた名前から選べます）。">
+              お店ごとの集計はこの名前でまとめます。
+            </Help>
           </div>
-          <div className="field">
-            <label htmlFor={`${id}-n`}>メモ（任意）</label>
-            <input id={`${id}-n`} className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-n`}>メモ（任意）</label>
+          <input id={`${id}-n`} className="input" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div className="field">
             <label htmlFor={`${id}-r`}>この記録のロイヤリティの料率（%・任意）</label>
@@ -383,9 +397,9 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
               <input id={`${id}-r`} className="input sm" inputMode="decimal" value={ratePct} aria-invalid={!rateOk}
                 placeholder={talentBps == null ? "契約の料率" : `空欄＝${talentBps / 100}`} onChange={(e) => setRatePct(e.target.value)} />%
             </span>
-            <span className="hint">
-              空欄のときはタレントのカードの料率{talentBps == null ? "" : `（${talentBps / 100}%）`}を使います。卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties">ロイヤリティ精算</a> で変えられます。
-            </span>
+            <Help field lead={`空欄のときはタレントのカードの料率${talentBps == null ? "" : `（${talentBps / 100}%）`}を使います。`}>
+              卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties">ロイヤリティ精算</a> で変えられます。
+            </Help>
         </div>
         <div className="btn-row">
           <button className="btn" disabled={!valid || busy != null}>
@@ -408,8 +422,8 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
               {sales.data.items.map((x) => (
                 <tr key={x.id}>
                   <td>
-                    {x.bookedOn.replace(/-/g, "/")}
-                    {x.soldOn !== x.bookedOn ? <div className="sub">{x.kind === "sale" ? "販売日" : "戻った日"} {x.soldOn.replace(/-/g, "/")}</div> : null}
+                    {fmtDay(x.bookedOn)}
+                    {x.soldOn !== x.bookedOn ? <div className="sub">{x.kind === "sale" ? "販売日" : "戻った日"} {fmtDay(x.soldOn)}</div> : null}
                   </td>
                   <td>
                     {x.kind === "sale" ? "販売" : "返品"}・{CARD_SALE_CHANNEL_LABEL[x.channel]}{x.counterparty ? `・${x.counterparty}` : ""}
@@ -420,8 +434,8 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
                   <td className="num">{signedYen(x.amount)}</td>
                   <td>
                     {x.locked ? <span className="sub">確定済み</span> : (
-                      <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => void remove(x)}
-                        aria-label={`${x.bookedOn} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除`}>
+                      <button type="button" className="btn danger small" disabled={busy != null} onClick={() => void remove(x)}
+                        aria-label={`${fmtDay(x.bookedOn)} の${x.kind === "sale" ? "販売" : "返品"}の記録を削除`}>
                         削除
                       </button>
                     )}
@@ -465,7 +479,10 @@ function ShopSummaryPanel({ version }: { version: unknown }) {
     <section className="panel" aria-labelledby={`${id}-h`}>
       {toast.node}
       <h2 id={`${id}-h`}>お店ごとの集計</h2>
-      <p className="sub">「販売」で記録した枚数と金額を、計上日の月ごと・お店・イベントごとにまとめます。委託のお店との精算や、お店の売上報告との突き合わせに使えます。金額はこちらが受け取る額（税込・卸値）で、運営の計算用です（タレントの明細や売上の画面は定価で数えます）。</p>
+      <Help lead="「販売」で記録した枚数と金額を、計上日の月ごと・お店ごとにまとめます。">
+        <p>委託のお店との精算や、お店の売上報告との突き合わせに使えます。</p>
+        <p>金額はこちらが受け取る額（税込・卸値）で、運営の計算用です（タレントの明細や売上の画面は定価で数えます）。</p>
+      </Help>
       <div className="card-sum-bar">
         <div className="field">
           <label htmlFor={`${id}-m`}>期間</label>
@@ -500,7 +517,7 @@ function ShopSummaryPanel({ version }: { version: unknown }) {
                     {g.rows.map((r) => (
                       <tr key={r.batchId}>
                         <td>{name(r)}<div className="sub">{CARD_SALE_CHANNEL_LABEL[r.channel]}</div></td>
-                        <td>{r.productTitle}<div className="sub"><span className="mono">{r.batchRef}</span> {r.batchLabel}</div></td>
+                        <td className="col-title"><Ja>{r.productTitle}</Ja><div className="sub"><span className="mono">{r.batchRef}</span> {r.batchLabel}</div></td>
                         <td className="num">{count(r.sold)}</td>
                         <td className="num">{r.returned ? `−${count(r.returned)}` : "0"}</td>
                         <td className="num">{count(r.net)}</td>
@@ -559,15 +576,17 @@ function LookupPanel({ finance }: { finance: boolean }) {
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
       {toast.node}
-      <h2 id={`${id}-h`}>カードを調べる</h2>
-      <p className="sub">お問い合わせのときに使います。カードに印刷されたシリアルコードか、カード番号（例 K7Q2M9-0042。一覧 CSV にあります）を入れてください。</p>
+      <h2 id={`${id}-h`}>カードを検索</h2>
+      <Help lead="お問い合わせのときに、シリアルコードかカード番号で検索します。">
+        カードに印刷されたシリアルコードか、カード番号（例 K7Q2M9-0042。一覧 CSV にあります）を入れてください。
+      </Help>
       <form className="form" onSubmit={(e) => { e.preventDefault(); if (q.trim()) void search(); }}>
         <div className="field">
           <label htmlFor={`${id}-q`} className="visually-hidden">シリアルコードまたはカード番号</label>
           <input id={`${id}-q`} className="input" value={q} autoComplete="off" spellCheck={false} placeholder="シリアルコードまたはカード番号"
             onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="btn-row"><button className="btn" disabled={!q.trim() || busy != null}>調べる</button></div>
+        <div className="btn-row"><button className="btn" disabled={!q.trim() || busy != null}>検索</button></div>
       </form>
       {card ? (
         <div className="card-found">
@@ -594,7 +613,7 @@ function LookupPanel({ finance }: { finance: boolean }) {
           </div>
           {action ? (
             <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void act(action); }}>
-              <p className="note warn">
+              <p className="note caution">
                 {action === "void"
                   ? "このカードを使えなくします（元に戻せません）。盗難・紛失・印刷ミスなどのときに使います。"
                   : "引き換えた人のライブラリから作品を外し、売上から差し引きます（元に戻せません。同じカードでもう一度は受け取れません）。"}

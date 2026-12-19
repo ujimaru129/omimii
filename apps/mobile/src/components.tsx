@@ -3,15 +3,15 @@ import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FONT_JP, theme } from "./theme";
-import { s } from "./ui";
+import { ja, s } from "./ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
-/** Ionicons, plus the two 15-second skip glyphs that only MaterialCommunityIcons has. */
-export type AnyIcon = IconName | "mci:rewind-15" | "mci:fast-forward-15";
+/** Ionicons, plus the few glyphs that only MaterialCommunityIcons has (15-second skips, add to playlist). */
+export type AnyIcon = IconName | "mci:rewind-15" | "mci:fast-forward-15" | "mci:playlist-plus";
 
 export function Icon({ name, size, color }: { name: AnyIcon; size: number; color: string }) {
   if (name.startsWith("mci:")) {
-    return <MaterialCommunityIcons name={name.slice(4) as "rewind-15"} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />;
+    return <MaterialCommunityIcons name={name.slice(4) as "rewind-15" | "playlist-plus"} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />;
   }
   return <Ionicons name={name as IconName} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no" />;
 }
@@ -81,13 +81,23 @@ export function ProgressBar({ value, height = 3, label }: { value: number; heigh
   );
 }
 
-export function Banner({ tone = "info", children }: { tone?: "info" | "warn"; children: ReactNode }) {
+/**
+ * Inline message. `info` (grey) for notices, `caution` (yellow) for things to be aware of,
+ * `warn` (red) only for errors — red is for errors and destructive actions (UI rule 4).
+ */
+const BANNER_TONE = {
+  info: { bg: theme.elevated, line: theme.accent, fg: theme.text },
+  caution: { bg: "#FBF1CC", line: "#C9A227", fg: "#4A3B00" },
+  warn: { bg: theme.warnBg, line: theme.error, fg: theme.error },
+} as const;
+export function Banner({ tone = "info", children }: { tone?: "info" | "caution" | "warn"; children: ReactNode }) {
+  const c = BANNER_TONE[tone];
   return (
     <View
-      style={{ backgroundColor: tone === "warn" ? theme.warnBg : theme.elevated, borderLeftWidth: 3, borderLeftColor: tone === "warn" ? theme.error : theme.accent, paddingHorizontal: theme.space(2), paddingVertical: theme.space(1), borderRadius: 6 }}
+      style={{ backgroundColor: c.bg, borderLeftWidth: 3, borderLeftColor: c.line, paddingHorizontal: theme.space(2), paddingVertical: theme.space(1), borderRadius: 6 }}
       accessibilityLiveRegion="polite"
     >
-      <Text style={{ color: tone === "warn" ? theme.error : theme.text, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 19 }}>{children}</Text>
+      <Text style={{ color: c.fg, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 19 }}>{typeof children === "string" ? ja(children) : children}</Text>
     </View>
   );
 }

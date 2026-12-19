@@ -1,7 +1,7 @@
 "use client";
 import { type AdminPayee, normalizeSearch, pct } from "@mimii/domain";
 import { type ReactNode, useMemo, useState } from "react";
-import { adm, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, Help, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 type SortKey = "name" | "kind" | "agency" | "rate" | "contact";
 const val = (p: AdminPayee, k: SortKey): string | number => {
@@ -49,7 +49,9 @@ export function PayeesView() {
       <PageHead title="支払先・担当者" crumbs={[{ href: "/admin/royalties", label: "ロイヤリティ精算" }]}>
         <button type="button" className="btn" onClick={() => setAdding(true)}>事務所を追加</button>
       </PageHead>
-      <p className="sub">事務所に所属するタレントは事務所へ、所属のないタレントは本人へ支払います（キャストの契約で事務所を選びます）。担当者の連絡先は経理・管理者だけが見られます。</p>
+      <Help lead="事務所に所属するタレントは事務所へ、所属のないタレントは本人へ支払います。">
+        キャストの契約で事務所を選びます。担当者の連絡先は経理・管理者だけが見られます。
+      </Help>
       {adding ? <AgencyForm onDone={async () => { setAdding(false); await reload(); }} onCancel={() => setAdding(false)} /> : null}
       <div className="roy-tools">
         <label className="visually-hidden" htmlFor="payee-q">検索</label>
@@ -58,7 +60,7 @@ export function PayeesView() {
       </div>
       {!data ? <Loading error={error} /> : (
         <section className="panel">
-          <table className="t">
+          <table className="t payee-table">
             <thead>
               <tr>
                 {th("name", "支払先")}{th("kind", "区分")}{th("agency", "事務所")}{th("rate", "料率・期間")}{th("contact", "担当者")}
@@ -89,20 +91,20 @@ function PayeeRow({ p, editing, onEdit, onDone, onCancel }: { p: AdminPayee; edi
           {p.kind === "cast" && canOpenCast ? <a className="title" href={`/admin/casts/${p.id}`}>{p.name}</a> : <span className="title">{p.name}</span>}
           {p.kind === "agency" ? <div className="sub">{p.casts.length ? p.casts.map((c) => c.name).join("・") : "所属タレントなし"}</div> : null}
         </th>
-        <td>{p.kind === "agency" ? <Status s="ok" label="事務所" /> : direct ? <Status s="review" label="個人（直接支払）" /> : <span className="sub">事務所経由</span>}</td>
-        <td>{p.kind === "agency" ? "—" : p.agencyName ?? <span className="sub">所属なし</span>}</td>
+        <td className="col-kind"><Status s="draft" label={p.kind === "agency" ? "事務所" : direct ? "個人（直接支払）" : "事務所経由"} /></td>
+        <td className="col-agency">{p.kind === "agency" ? "—" : p.agencyName ?? <span className="sub">所属なし</span>}</td>
         <td>
           {p.kind === "agency" ? <span className="sub">タレントごとの契約による</span> : p.contract ? (
             <>
-              {p.contract.rateBps == null ? <span className="warn-text">料率未設定</span> : pct(p.contract.rateBps)}
+              {p.contract.rateBps == null ? <Status s="ng" label="料率未設定" /> : pct(p.contract.rateBps)}
               <div className="sub">{p.contract.royaltyMonths ? `公開から${p.contract.royaltyMonths}ヶ月` : "期間の定めなし"}{p.contract.withholding ? "・源泉あり" : ""}{p.contract.active ? "" : "・契約期間外"}</div>
             </>
-          ) : <span className="warn-text">契約なし</span>}
+          ) : <Status s="ng" label="契約なし" />}
         </td>
         <td>
-          {p.kind === "cast" && !direct ? <span className="sub">事務所の担当者へ</span> : p.contactName || p.contactEmail ? (
+          {p.kind === "cast" && !direct ? <span className="sub col-contact-note">事務所の担当者へ</span> : p.contactName || p.contactEmail ? (
             <>{p.contactName ?? "—"}{p.contactEmail ? <div><a className="sub" href={`mailto:${p.contactEmail}`}>{p.contactEmail}</a></div> : null}</>
-          ) : <span className="warn-text">未登録</span>}
+          ) : <Status s="review" label="未登録" />}
         </td>
         <td className="num"><button type="button" className="btn ghost small" onClick={onEdit} aria-label={`${p.name} の担当者を編集`}>編集</button></td>
       </tr>
@@ -137,7 +139,7 @@ function ContactForm({ p, onDone, onCancel }: { p: AdminPayee; onDone: () => Pro
       </div>
       <div className="btn-row">
         <button className="btn" disabled={busy != null}>保存</button>
-        <button type="button" className="btn ghost" onClick={onCancel}>キャンセル</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>やめる</button>
       </div>
       {toast.node}
     </form>
@@ -164,8 +166,8 @@ function AgencyForm({ onDone, onCancel }: { onDone: () => Promise<void>; onCance
           <div className="field"><label htmlFor="ag-ce">メールアドレス</label><input id="ag-ce" className="input sm" type="email" maxLength={254} autoComplete="off" value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} /></div>
         </div>
         <div className="btn-row">
-          <button className="btn" disabled={busy != null}>追加</button>
-          <button type="button" className="btn ghost" onClick={onCancel}>キャンセル</button>
+          <button className="btn" disabled={busy != null}>事務所を追加</button>
+          <button type="button" className="btn ghost" onClick={onCancel}>やめる</button>
         </div>
       </form>
       {toast.node}

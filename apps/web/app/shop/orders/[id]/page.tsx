@@ -13,7 +13,7 @@ export default async function ShopOrderPage({ params }: { params: Promise<{ id: 
   const id = (await params).id;
   if (!isUuid(id)) notFound();
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <ShopOrderDetail orderId={id} />
     </main>
   );

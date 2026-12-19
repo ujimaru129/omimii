@@ -11,7 +11,7 @@ import { errorMessage, useAsync } from "../../src/hooks";
 import { attemptKey, ITEM_STATUS, kindLabel, PrizeTable, shopError, ShopPhoto, yen } from "../../src/shop";
 import { addToCart } from "../../src/cart";
 import { FONT_JP, theme } from "../../src/theme";
-import { Body, Button, EnLabel, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
+import { Body, Button, ja, LoginPrompt, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
 /**
  * Shop item (ADR-0031). Goods and goods-prize lotteries: the checkout opens in the browser (physical
@@ -35,8 +35,7 @@ export default function ShopItemScreen() {
       <Stack.Screen options={{ title: "" }} />
       <ShopPhoto uri={item.imageUrl} size={photo} label={item.title} />
       <View style={{ gap: 6 }}>
-        <EnLabel color={theme.brandRed}>{lottery ? "LOTTERY" : "GOODS"}</EnLabel>
-        <Text style={s.h1} accessibilityRole="header">{item.title}</Text>
+        <Text style={s.h1} accessibilityRole="header" accessibilityLabel={item.title}>{ja(item.title)}</Text>
         <Sub>{`${kindLabel(item)}${item.cast ? `・${item.cast.name}` : ""}・${ITEM_STATUS[item.status]}`}</Sub>
         <Text style={{ fontFamily: FONT_JP, fontSize: 22, color: theme.text }}>
           {lottery ? `1回 ${yen(item.priceJpy)}` : yen(item.priceJpy)}
@@ -63,7 +62,7 @@ export default function ShopItemScreen() {
         {item.lotteryMode === "digital" ? (
           <Sub>当たった特典は、お支払いの確認後すぐにアプリの「くじの特典」で見られます。デジタル商品のため、お客様の都合による返品・返金はできません。</Sub>
         ) : (
-          <Sub>{`${item.shipsNote ? `${item.shipsNote.replace(/。$/, "")}。` : "発送時期は商品ページでお知らせします。"}送料は 1 注文 ${yen(item.shippingJpy)}。お届けは日本国内のみです。初期不良・誤配送は到着から 7 日以内にお問い合わせください（お客様のご都合による返品はお受けできません）。`}</Sub>
+          <Sub>{`${item.shipsNote ? `${item.shipsNote.replace(/。$/, "")}。` : "発送時期は商品ページでお知らせします。"}送料は1注文 ${yen(item.shippingJpy)}。お届けは日本国内のみです。初期不良・誤配送は到着から7日以内にお問い合わせください（お客様のご都合による返品はお受けできません）。`}</Sub>
         )}
         <Pressable accessibilityRole="link" onPress={() => router.push("/legal/tokushoho")} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={[s.sub, { textDecorationLine: "underline" }]}>特定商取引法に基づく表記</Text>
@@ -88,14 +87,14 @@ function Buy({ item, onChanged }: { item: ShopItemView; onChanged: () => void })
     if (lottery && signedIn && item.status === "on_sale") loadBuyer();
   }, [lottery, signedIn, item.status]);
   if (item.status !== "on_sale") return <Banner tone="info">{item.status === "upcoming" && item.saleStartsAt ? `${new Date(item.saleStartsAt).toLocaleString("ja-JP")} から販売します。` : `${ITEM_STATUS[item.status]}です。`}</Banner>;
-  if (!signedIn || !userId) return <LoginPrompt message="購入するにはログインしてください。" onLogin={() => router.push("/login")} />;
+  if (!signedIn || !userId) return <LoginPrompt message="購入するには、ログインしてください。" onLogin={() => router.push("/login")} />;
   if (lottery && !buyer) return buyerError ? <StateView error={buyerError} onRetry={loadBuyer} /> : <StateView loading />;
   if (lottery && buyer && !buyer.birthMonth) return <BirthMonthForm onDone={setBuyer} />;
   return (
     <View style={{ gap: theme.space(1.5) }}>
       {buyer?.minor && buyer.remainingJpy != null ? (
         <Banner tone={buyer.remainingJpy > 0 ? "info" : "warn"}>
-          {`今月くじに使えるのは、あと${yen(buyer.remainingJpy)}です（18 歳未満の方の上限 ${yen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
+          {`今月くじに使えるのは、あと${yen(buyer.remainingJpy)}です（18歳未満の方の上限 ${yen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
         </Banner>
       ) : null}
       <Sub>{`返品・キャンセル：${shopReturnSummary(item.kind, item.kind === "goods" || item.lotteryMode === "physical")}`}</Sub>
@@ -118,7 +117,7 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
   const total = item.priceJpy * qty + item.shippingJpy;
   const toCart = async () => {
     const r = await addToCart(item.id, qty, max);
-    setAdded(r === "full" ? "カートがいっぱいです（10 種類まで）。" : r === "capped" ? `カートに入れました（1 回のご注文で ${item.maxPerOrder} 個までのため、数を調整しました）。` : "カートに入れました。");
+    setAdded(r === "full" ? "カートがいっぱいです（10種類まで）。" : r === "capped" ? `カートに入れました（1回のご注文で ${item.maxPerOrder}個までのため、数を調整しました）。` : "カートに入れました。");
   };
   const go = async () => {
     setBusy(true);
@@ -145,9 +144,9 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
     <View style={{ gap: theme.space(1.5) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5) }}>
         <Text style={s.body}>{item.kind === "lottery" ? "回数" : "数量"}</Text>
-        <Button label="−" kind="secondary" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1 つ減らします" />
+        <Button label="−" kind="secondary" onPress={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} accessibilityHint="1つ減らします" />
         <Text style={[s.h2, { minWidth: 32, textAlign: "center" }]} accessibilityLiveRegion="polite" accessibilityLabel={`${qty}${item.kind === "lottery" ? "回" : "個"}`}>{qty}</Text>
-        <Button label="＋" kind="secondary" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1 つ増やします" />
+        <Button label="＋" kind="secondary" onPress={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max} accessibilityHint="1つ増やします" />
         <Text style={[s.sub, { marginLeft: "auto" }]}>{`上限 ${max}`}</Text>
       </View>
       <Text style={s.body}>{`合計 ${yen(total)}（税込・送料込み）`}</Text>
@@ -155,7 +154,7 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
       <PrimaryCta label="お支払いへ進む" en="CHECKOUT" sub="ブラウザで開きます（クレジットカードなど）" busy={busy} disabled={!agreed} onPress={() => void go()} />
       {item.kind === "goods" ? (
         <>
-          <Button label="カートに入れる" kind="secondary" disabled={busy} onPress={() => void toCart()} accessibilityHint="ほかのグッズと送料 1 回でまとめて購入できます" />
+          <Button label="カートに入れる" kind="secondary" disabled={busy} onPress={() => void toCart()} accessibilityHint="ほかのグッズと送料1回でまとめて購入できます" />
           {added ? (
             <View style={{ gap: theme.space(0.5) }} accessibilityLiveRegion="polite">
               <Banner tone="info">{added}</Banner>
@@ -164,7 +163,7 @@ function WebBuy({ item, agreed }: { item: ShopItemView; agreed: boolean }) {
           ) : null}
         </>
       ) : null}
-      <Sub>お支払い画面で、お届け先の住所・お名前・電話番号を入力します。お支払いを確認できたら、この画面に戻ると結果が表示されます。お支払い画面は 30 分で終了します。</Sub>
+      <Sub>お支払い画面で、お届け先の住所・お名前・電話番号を入力します。お支払いを確認できたら、この画面に戻ると結果が表示されます。お支払い画面は30分で終了します。</Sub>
     </View>
   );
 }
@@ -188,7 +187,7 @@ function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; use
     return () => { alive = false; };
   }, [item.storeSkus, userId]);
 
-  if (!storeAvailable) return <Banner tone="info">この環境ではストア決済を利用できません。</Banner>;
+  if (!storeAvailable) return <Banner tone="info">この環境ではストアでのお支払いを利用できません。</Banner>;
   if (!item.storeSkus.length) return <Banner tone="info">このくじは現在アプリでは購入できません。</Banner>;
 
   const buy = async (sku: string) => {
@@ -204,7 +203,7 @@ function StoreBuy({ item, userId, agreed, onChanged }: { item: ShopItemView; use
         onChanged();
         router.push(`/shop/order/${hold.orderId}`);
       } else if (r.outcome === "cancelled") {
-        setNote({ tone: "info", text: "購入をキャンセルしました。確保していた回数は 45 分以内に自動で戻ります。" });
+        setNote({ tone: "info", text: "購入をキャンセルしました。確保していた回数は45分以内に自動で戻ります。" });
       } else {
         setNote({ tone: "warn", text: r.message ?? "ストアで購入できませんでした。" });
       }
@@ -266,7 +265,7 @@ function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
       <Sub>{`${shopMinorLimitNote()}登録した生年月は変更できません（誤りはお問い合わせ窓口へ）。くじの上限の確認のためだけに使います。`}</Sub>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
         <TextInput value={year} onChangeText={(t) => setYear(t.replace(/\D/g, "").slice(0, 4))} placeholder="2000" placeholderTextColor={theme.sub}
-          accessibilityLabel="生まれた年（西暦 4 桁）" keyboardType="number-pad" maxLength={4} style={[s.input, { width: 96 }]} />
+          accessibilityLabel="生まれた年（西暦4桁）" keyboardType="number-pad" maxLength={4} style={[s.input, { width: 96 }]} />
         <Body>年</Body>
         <TextInput value={month} onChangeText={(t) => setMonth(t.replace(/\D/g, "").slice(0, 2))} placeholder="4" placeholderTextColor={theme.sub}
           accessibilityLabel="生まれた月" keyboardType="number-pad" maxLength={2} style={[s.input, { width: 64 }]} />

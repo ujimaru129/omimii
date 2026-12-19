@@ -5,7 +5,7 @@ import { ChaptersPanel } from "./Chapters";
 import { TextCorrection } from "./Correction";
 import { ImageField } from "./ImageField";
 import { inspectMaster, type MasterCheck, putSigned, sha256OfFile } from "./upload";
-import { adm, fmtBytes, fmtDate, fmtDur, hasRole, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, fmtBytes, fmtDate, fmtDur, Help, hasRole, JOB_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const busyJobs = (t: AdminTrack) => t.jobs.some((j) => j.state === "queued" || j.state === "processing") || t.assets.some((a) => a.state === "uploading" || a.state === "queued");
 
@@ -35,7 +35,9 @@ export function TrackView({ id }: { id: string }) {
           ) : <Upload trackId={id} onDone={reload} />}
           <section className="panel" aria-labelledby="versions">
             <h2 id="versions">音源の版と QC</h2>
-            <p className="sub">「版」は音源を差し替えるたびに増える番号（v1, v2…）です。QC は品質確認のことで、配信用と試聴をそれぞれ再生し、ノイズ・音切れ・音量・試聴の切り出し位置に問題がなければ「合格」を押します。</p>
+            <Help lead="配信用と試聴をそれぞれ聴いて、問題がなければ「合格」を押します（QC＝品質確認）。">
+              「版」は音源を差し替えるたびに増える番号（v1, v2…）です。ノイズ・音切れ・音量・試聴の切り出し位置を確かめます。
+            </Help>
             {versions.length === 0 ? <p className="empty">まだ音源がありません。</p> : versions.map((v) => (
               <Version key={v} version={v} latest={v === versions[0]} assets={t.assets.filter((a) => a.version === v)} jobs={t.jobs.filter((j) => j.sourceVersion === v)} onChanged={reload} />
             ))}
@@ -135,7 +137,7 @@ function Version({ version, latest, assets, jobs, onChanged }: { version: number
     <div className="version">
       <div className="version-head">
         <b>v{version}</b>
-        {latest ? <span className="badge ok">最新</span> : <span className="badge">旧版</span>}
+        {latest ? <Status s="ok" label="最新" /> : <Status s="draft" label="旧版" />}
         {master ? <span className="sub">マスター {fmtBytes(master.bytes)}・{fmtDate(master.createdAt)}</span> : null}
         {master ? <Status s={master.state} /> : null}
       </div>

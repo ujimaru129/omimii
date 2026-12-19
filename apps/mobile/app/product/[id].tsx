@@ -17,7 +17,7 @@ import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
 import { KenBurns } from "../../src/motion";
 import { FONT_JP, theme } from "../../src/theme";
-import { Artwork, BeamButton, Body, Button, EnLabel, FROSTED_HEADER_H, PrimaryCta, s, StateView, Sub } from "../../src/ui";
+import { BeamButton, Body, Button, EnLabel, FROSTED_HEADER_H, ja, PHOTO_SCRIM, PHOTO_SCRIM_AT, PHOTO_TEXT_SHADOW, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
 /**
  * P01 商品詳細 (D: C 誌面, ADR-0030): a large photo with the kind (English), title and cast / length set on
@@ -98,8 +98,8 @@ export default function ProductScreen() {
   const onPhoto = photo ? theme.onAccent : tone.fg;
   const onPhotoSub = photo ? "rgba(248,246,239,0.86)" : tone.sub;
   const lengthText = photosOnly ? `写真${p.photobook?.photoCount ?? 0}枚` : formatDuration(p.durationMs);
-  // One quiet line on the photo: kind (English) · photos · tracks · total length.
-  const eyebrowEn = [KIND_LABEL_EN[p.kind], p.photobook && !photosOnly ? `${p.photobook.photoCount} PHOTOS` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length} TRACKS` : ""].filter(Boolean).join(" · ");
+  // English on the photo is the kind only (SET / SHORT / SLEEP); the counts are in the Japanese line below (A27).
+  const eyebrowEn = KIND_LABEL_EN[p.kind];
   const facts = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真${p.photobook.photoCount}枚` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" · ");
   const headerTop = insets.top + FROSTED_HEADER_H + theme.space(1);
   const showPreview = Boolean(p.previewUrl) && !allOwned;
@@ -111,21 +111,21 @@ export default function ProductScreen() {
         <View style={{ paddingTop: headerTop, paddingHorizontal: theme.space(2.5), gap: theme.space(2) }}>
           <View style={{ height: heroH, borderRadius: theme.radiusPhoto, overflow: "hidden", backgroundColor: photo ? theme.elevated : tone.bg }}>
             {p.artworkUrl ? <KenBurns uri={p.artworkUrl} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} /> : null}
-            {photo ? <LinearGradient colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.7)"]} locations={[0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+            {photo ? <LinearGradient colors={PHOTO_SCRIM} locations={PHOTO_SCRIM_AT} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
             <View style={{ position: "absolute", left: 18, right: 18, bottom: 16, gap: 4 }}>
-              <EnLabel color={onPhotoSub} size={10.5}>{eyebrowEn}</EnLabel>
-              <Text style={[s.display, { color: onPhoto }]} accessibilityRole="header" numberOfLines={3}>{p.title}</Text>
-              <Text style={{ fontFamily: FONT_JP, fontSize: 13, color: onPhotoSub }} accessibilityLabel={facts}>{facts}</Text>
+              <EnLabel color={onPhotoSub} size={10.5} onPhoto={photo}>{eyebrowEn}</EnLabel>
+              <Text style={[s.display, { color: onPhoto }, photo ? PHOTO_TEXT_SHADOW : null]} accessibilityRole="header" accessibilityLabel={p.title} numberOfLines={3}>{ja(p.title)}</Text>
+              <Text style={[{ fontFamily: FONT_JP, fontSize: 13, color: onPhotoSub }, photo ? PHOTO_TEXT_SHADOW : null]} accessibilityLabel={facts}>{ja(facts)}</Text>
             </View>
           </View>
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={`出演：${p.cast.name}`}
             onPress={() => router.push(`/cast/${p.cast.slug}`)}
-            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(1), alignSelf: "flex-start" }}
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: theme.space(0.5), alignSelf: "flex-start" }}
           >
-            <Artwork uri={null} size={28} label="" seed={p.cast.name} round />
-            <Text style={s.body}>{p.cast.name}</Text>
+            {/* No cast photo here: just the name, no placeholder circle (A29). */}
+            <Text style={s.body}>{ja(p.cast.name)}</Text>
             <Ionicons name="chevron-forward" size={16} color={theme.muted} accessibilityElementsHidden importantForAccessibility="no" />
           </Pressable>
 
@@ -139,7 +139,7 @@ export default function ProductScreen() {
 
           {p.photobook ? (
             <View style={{ gap: theme.space(1) }}>
-              <Text style={s.h2} accessibilityRole="header">写真集</Text>
+              <SectionTitle title="写真集" />
               <Sub>{photosOnly
                 ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`
                 : `デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`}</Sub>
@@ -156,7 +156,7 @@ export default function ProductScreen() {
 
           {p.bonuses.length ? (
             <View style={{ gap: theme.space(1) }}>
-              <Text style={s.h2} accessibilityRole="header">購入特典</Text>
+              <SectionTitle title="購入特典" />
               <Sub>{`この作品を購入した方全員につきます（${bonusSummary(p.bonuses)}）。壁紙は端末の写真に保存できます。ボイス・動画はアプリ内での再生のみです。`}</Sub>
               {p.bonuses.map((b, i) => (
                 <View key={i} style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
@@ -169,17 +169,14 @@ export default function ProductScreen() {
           ) : null}
 
           {photosOnly ? null : <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: theme.space(1.5) }}>
-            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginBottom: 4 }}>
-              <Text style={[s.h2, { fontSize: 17 }]} accessibilityRole="header">{premium ? "収録音声" : "収録内容"}</Text>
-              <EnLabel>TRACKS</EnLabel>
-            </View>
+            <SectionTitle title={premium ? "収録音声" : "収録内容"} en="TRACKS" />
             {p.tracks.map((t) => {
               const mine = owned.has(t.id);
               return (
                 <View key={t.id} style={{ flexDirection: "row", gap: theme.space(1.5), minHeight: 60, alignItems: "center" }}>
                   <Text style={[s.sub, { width: 22 }]}>{String(t.position).padStart(2, "0")}</Text>
                   <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${t.position}、${t.title}、${formatDuration(t.durationMs)}${mine ? "、購入済み" : ""}`}>
-                    <Text style={s.body} numberOfLines={2}>{t.title}</Text>
+                    <Text style={s.body} numberOfLines={2}>{ja(t.title)}</Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                       {mine ? <Ionicons name="checkmark-circle" size={13} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
                       <Sub>{mine ? `購入済み・${formatDuration(t.durationMs)}` : formatDuration(t.durationMs)}</Sub>
@@ -193,11 +190,11 @@ export default function ProductScreen() {
           {p.kind === "story" ? <Sub>セットの収録内容は発売時に確定し、後から変わりません。</Sub> : null}
 
           {p.tracks.some((t) => t.chapters) ? (
-            <View style={{ gap: theme.space(1) }}>
-              <Text style={s.h2} accessibilityRole="header">内訳</Text>
+            <View style={{ gap: 2, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: theme.space(1.5) }}>
+              <SectionTitle title="内訳" en="BREAKDOWN" />
               {p.tracks.map((t) => (t.chapters ? (
                 <View key={t.id} style={{ gap: 4 }}>
-                  {p.tracks.length > 1 ? <Text style={s.body}>{t.title}</Text> : null}
+                  {p.tracks.length > 1 ? <Text style={s.body}>{ja(t.title)}</Text> : null}
                   <ChapterList chapters={t.chapters} durationMs={t.durationMs} />
                 </View>
               ) : null))}
@@ -235,6 +232,16 @@ export default function ProductScreen() {
           ) : null}
         </View>
       </View>
+    </View>
+  );
+}
+
+/** One heading form for the sections of this page (A28): Japanese title, quiet English label on its right. */
+function SectionTitle({ title, en }: { title: string; en?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, marginBottom: 4 }}>
+      <Text style={[s.h2, { fontSize: 17 }]} accessibilityRole="header">{title}</Text>
+      {en ? <EnLabel>{en}</EnLabel> : null}
     </View>
   );
 }

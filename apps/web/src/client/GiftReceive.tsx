@@ -6,6 +6,8 @@ import { api } from "./api";
 import { signOut, useAuth } from "./auth";
 import { giftErrorText } from "./GiftForm";
 import { GiftCardView } from "./GiftSent";
+import { Ja } from "./Ja";
+import { DoneMark, formatDateJa } from "./ui";
 
 /** The app's store pages and how to open it on Android; all optional (set by the operator). */
 export interface AppLinks {
@@ -121,7 +123,12 @@ export function GiftReceive({ links }: { links: AppLinks }) {
     return (
       <div className="panel">
         <h1 className="gift-h" ref={heading} tabIndex={-1}>リンクが見つかりません</h1>
-        <p>届いたメッセージのリンクを、もう一度そのまま開いてください。リンクの「#」から後ろが欠けていると開けません。</p>
+        <p><Ja>届いたメッセージのリンクを、もう一度そのまま開いてください。リンクの「#」から後ろが欠けていると開けません。</Ja></p>
+        {/* W55: not a dead end */}
+        <div className="cta">
+          <a className="btn" href="/">トップへ</a>
+          <a className="btn ghost" href="/legal/contact">お問い合わせ</a>
+        </div>
       </div>
     );
   }
@@ -130,7 +137,7 @@ export function GiftReceive({ links }: { links: AppLinks }) {
       <div className="panel">
         <h1 className="gift-h" ref={heading} tabIndex={-1}>プレゼントを開けませんでした</h1>
         <p className="note warn" role="alert">{view.message}</p>
-        <button className="btn ghost" type="button" onClick={() => { setView({ kind: "loading" }); setRound((n) => n + 1); }}>もう一度読み込む</button>
+        <div className="cta"><button className="btn ghost" type="button" onClick={() => { setView({ kind: "loading" }); setRound((n) => n + 1); }}>もう一度読み込む</button></div>
       </div>
     );
   }
@@ -138,7 +145,8 @@ export function GiftReceive({ links }: { links: AppLinks }) {
     return (
       <div className="panel">
         <h1 className="gift-h" ref={heading} tabIndex={-1}>送り主に戻しました</h1>
-        <p>送り主には、プレゼントが戻ったことが表示されます。</p>
+        <p><Ja>送り主には、プレゼントが戻ったことが表示されます。</Ja></p>
+        <div className="cta"><a className="btn ghost" href="/">トップへ</a></div>
       </div>
     );
   }
@@ -151,10 +159,10 @@ export function GiftReceive({ links }: { links: AppLinks }) {
     const state = g.state === "ready" || g.state === "claimed_by_you" ? "not_found" : g.state;
     return (
       <div className="panel">
-        <h1 className="gift-h" ref={heading} tabIndex={-1}>{CLOSED_HEADING[state]}</h1>
+        <h1 className="gift-h" ref={heading} tabIndex={-1}><Ja>{CLOSED_HEADING[state]}</Ja></h1>
         {g.product && g.card ? <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} /> : null}
-        <p>{GIFT_CLAIM_TEXT[state]}</p>
-        {state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : <a className="btn ghost" href="/">トップへ</a>}
+        <p><Ja>{GIFT_CLAIM_TEXT[state]}</Ja></p>
+        <div className="cta">{state === "own_gift" ? <a className="btn ghost" href="/gifts">送ったプレゼントを見る</a> : <a className="btn ghost" href="/">トップへ</a>}</div>
       </div>
     );
   }
@@ -164,26 +172,26 @@ export function GiftReceive({ links }: { links: AppLinks }) {
       <GiftCardView card={g.card} senderName={g.senderName} message={g.message} product={g.product} />
       {!signedIn ? (
         <>
-          <p>受け取るにはログインしてください。初めての方は、メールアドレスに届くコードを入力するだけで登録できます。受け取った作品は、同じアカウントでログインしたアプリでも見られます。</p>
-          <a className="btn block" href="/login?next=%2Fgift"><Icon name="gift" size={18} />ログインして受け取る</a>
+          <p><Ja>受け取るにはログインしてください。初めての方は、メールアドレスに届くコードを入力するだけで登録できます。受け取った作品は、同じアカウントでログインしたアプリでも見られます。</Ja></p>
+          <div className="cta"><a className="btn" href="/login?next=%2Fgift"><Icon name="gift" size={18} />ログインして受け取る</a></div>
         </>
       ) : (
         <>
-          {email ? <p className="sub">{`受け取るアカウント：${email}`}</p> : null}
-          {g.alreadyOwned ? (
-            <>
-              <p className="note">この作品はすでにお持ちです。送り主に戻すと、送り主が自分のライブラリに入れるか返金を受けられます（送り主には、すでにお持ちだったため戻ってきたことが表示されます）。</p>
-              <button className="btn block" type="button" disabled={busy} onClick={() => void sendBack()}>{busy ? "戻しています…" : "送り主に戻す"}</button>
-            </>
-          ) : (
-            <button className="btn block" type="button" disabled={busy} onClick={() => void receive()}>
-              <Icon name="gift" size={18} />{busy ? "受け取っています…" : "受け取る"}
-            </button>
-          )}
-          <button className="btn ghost small" type="button" disabled={busy} onClick={() => void switchAccount()}>別のアカウントで受け取る</button>
+          {email ? <p className="sub" style={{ overflowWrap: "anywhere" }}>{`受け取るアカウント：${email}`}</p> : null}
+          {g.alreadyOwned ? <p className="note"><Ja>この作品はすでにお持ちです。送り主に戻すと、送り主が自分のライブラリに入れるか返金を受けられます（送り主には、すでにお持ちだったため戻ってきたことが表示されます）。</Ja></p> : null}
+          <div className="cta">
+            {g.alreadyOwned ? (
+              <button className="btn" type="button" disabled={busy} onClick={() => void sendBack()}>{busy ? "戻しています…" : "送り主に戻す"}</button>
+            ) : (
+              <button className="btn" type="button" disabled={busy} onClick={() => void receive()}>
+                <Icon name="gift" size={18} />{busy ? "受け取っています…" : "受け取る"}
+              </button>
+            )}
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => void switchAccount()}>別のアカウントで受け取る</button>
+          </div>
         </>
       )}
-      {g.expiresAt ? <p className="sub">{`受け取り期限：${new Date(g.expiresAt).toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric" })}`}</p> : null}
+      {g.expiresAt ? <p className="sub">{`受け取り期限：${formatDateJa(g.expiresAt)}`}</p> : null}
     </div>
   );
 }
@@ -217,15 +225,15 @@ export function Received({ product, links, email, headingRef, title = "プレゼ
     : null;
   return (
     <div className="center" aria-live="polite">
-      <div className="check" aria-hidden="true">✓</div>
-      <h1 className="gift-h" ref={headingRef} tabIndex={-1}>{title}</h1>
-      <p className="sub" style={{ fontSize: 15 }}>{`「${product.title}」をライブラリに追加しました。`}</p>
-      {email ? <p className="sub">{`受け取ったアカウント：${email}`}</p> : null}
-      <a className="btn" href={photobook ? `/library/photobooks/${product.id}` : "/library"}>{photobook ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a>
+      <DoneMark />
+      <h1 className="gift-h" ref={headingRef} tabIndex={-1}><Ja>{title}</Ja></h1>
+      <p className="sub" style={{ fontSize: 15 }}><Ja>{`「${product.title}」をライブラリに追加しました。`}</Ja></p>
+      {email ? <p className="sub" style={{ overflowWrap: "anywhere" }}>{`受け取ったアカウント：${email}`}</p> : null}
+      <div className="cta"><a className="btn" href={photobook ? `/library/photobooks/${product.id}` : "/library"}>{photobook ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a></div>
       {(links.appStoreUrl && platform !== "android") || (links.playStoreUrl && platform !== "ios") || intent ? (
         <div className="panel" style={{ textAlign: "left", maxWidth: 520 }}>
           <b>アプリでも見られます</b>
-          <p className="sub">{email ? `アプリで、同じメールアドレス（${email}）でログインしてください。ライブラリに入っています。` : "アプリで、いまと同じメールアドレスでログインしてください。ライブラリに入っています。"}</p>
+          <p className="sub" style={{ overflowWrap: "anywhere" }}>{email ? `アプリで、同じメールアドレス（${email}）でログインしてください。ライブラリに入っています。` : "アプリで、いまと同じメールアドレスでログインしてください。ライブラリに入っています。"}</p>
           <div className="gift-actions">
             {intent ? <a className="btn small" href={intent}>アプリで開く</a> : null}
             {links.appStoreUrl && platform !== "android" ? <a className="btn ghost small" href={links.appStoreUrl} rel="noopener noreferrer">App Store</a> : null}

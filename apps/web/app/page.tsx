@@ -1,5 +1,6 @@
 import { brandFromEnv, featureFlagsFromEnv } from "@mimii/domain";
 import { queryCasts, queryCatalog } from "@mimii/server";
+import { Ja } from "../src/client/Ja";
 import { CastShelf, SectionHead, Shelf } from "../src/components";
 import { readDeps } from "../src/deps";
 
@@ -28,10 +29,13 @@ export default async function Home() {
   return (
     <>
       <section className="hero">
-        <div className="hero-in" style={{ display: "grid", gap: 12 }}>
-          <p className="en red" aria-hidden="true">Voice &amp; Photo</p>
-          <h1 className="tagline">{brand.tagline}</h1>
-          <p className="sub" style={{ fontSize: 15, maxWidth: 560 }}>キャストの声で過ごす10分。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</p>
+        <div className="hero-in" style={{ display: "grid", gap: 16 }}>
+          {/* the tagline stays on one line (brand rule): no <Ja>; the English label sits beside it, or below when narrow */}
+          <div className="title-row">
+            <h1 className="tagline">{brand.tagline}</h1>
+            <span className="en" aria-hidden="true">Voice &amp; Photo</span>
+          </div>
+          <p className="sub" style={{ fontSize: 15, maxWidth: 640 }}><Ja>キャストの声で過ごす10分。まずは無料の試聴からどうぞ。購入した作品は、ログインしたアカウントのライブラリでいつでも聴けます。</Ja></p>
         </div>
       </section>
       <main className="wrap" style={{ paddingTop: 8 }}>

@@ -115,7 +115,7 @@ export default function Search() {
           loading={list.loading}
           error={list.error}
           onRetry={list.refresh}
-          empty={filtered ? "条件に合う作品が見つかりませんでした。条件を減らしてお試しください。" : "公開中の作品はまだありません。"}
+          empty={filtered ? "条件に合う作品はありません。条件を減らしてみてください。" : "公開中の作品はまだありません。"}
         />
       }
       ListFooterComponent={list.items.length && (list.loading || list.error) ? <StateView loading={list.loading} error={list.error} onRetry={list.loadMore} /> : undefined}

@@ -24,7 +24,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import { apiDownload } from "../api";
-import { adm, fmtDate, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, fmtDate, Help, hasRole, Loading, PageHead, Status, TestEnvNote, useAction, useAdmin, useMe, useToast } from "./ui";
 
 type SortKey = "name" | "agency" | "sales" | "gross" | "net" | "royalty" | "payment";
 type Sort = { key: SortKey; dir: 1 | -1 };
@@ -95,8 +95,10 @@ export function RoyaltiesView() {
   const csv = (extra: Record<string, string>) =>
     run("csv", () => apiDownload(`/v1/admin/royalties/statement.csv?${new URLSearchParams({ month, ...extra })}`, `royalty-${month}.csv`), "CSV を書き出しました");
   const filteredTotals = sumRows(rows);
-  const delAdj = (a: RoyaltyAdjustment) =>
+  const delAdj = (a: RoyaltyAdjustment) => {
+    if (!window.confirm(`調整「${a.reason}」を削除しますか？`)) return;
     void run("adj-del", async () => { await adm("DELETE", `royalties/adjustments/${a.id}`); await st.reload(); }, "調整を削除しました");
+  };
 
   return (
     <>
@@ -124,7 +126,7 @@ export function RoyaltiesView() {
 
       {!s ? <Loading error={st.error} /> : (
         <>
-          {s.environment === "sandbox" ? <p className="note warn">テスト環境です。サンドボックス（テスト決済）の注文で計算しています。</p> : null}
+          {s.environment === "sandbox" ? <TestEnvNote /> : null}
           <div className="cards sales-cards">
             <div className="stat"><b>{yenS(s.totals.gross)}</b><span>売上（税込）・{s.totals.sales}件{s.totals.refunds ? `／返金${s.totals.refunds}件` : ""}</span></div>
             <div className="stat"><b>{yenS(s.totals.net)}</b><span>純売上（税・手数料控除後）</span></div>
@@ -133,10 +135,11 @@ export function RoyaltiesView() {
             <div className={`stat${s.casts.some((c) => c.review.length) ? " alert" : ""}`}><b>{yenS(s.totals.payment)}</b><span>支払額・{s.casts.length}名{s.casts.some((c) => c.review.length) ? "・要確認あり" : ""}</span></div>
             {s.totals.carryOut < 0 ? <div className="stat"><b>{yenS(s.totals.carryOut)}</b><span>翌月へ繰越（返金超過）</span></div> : null}
           </div>
-          <p className="sub">
-            {s.state === "closed" ? "確定した月の金額は変わりません。確定後の返金や遅れて届いた注文は、翌月以降の明細で精算します。" :
-              "見込みです。返金は返金した月に差し引きます。差し引きで負になったタレントは支払わず、確定時に翌月へ繰り越します。"}
-          </p>
+          {s.state === "closed" ? (
+            <Help lead="確定した月の金額は変わりません。">確定後の返金や遅れて届いた注文は、翌月以降の明細で精算します。</Help>
+          ) : (
+            <Help lead="見込みです。返金は返金した月に差し引きます。">差し引きで負になったタレントは支払わず、確定時に翌月へ繰り越します。</Help>
+          )}
           <p className="sub pay-coverage">
             <span>手数料：{coverageText(s.coverage)}</span>
             <a href="/admin/payouts">支払レポートの照合</a>
@@ -243,7 +246,7 @@ function Th({ k, sort, setSort, num, children }: { k: SortKey; sort: Sort; setSo
 }
 
 function Contact({ name, email }: { name: string | null; email: string | null }) {
-  if (!name && !email) return <span className="sub warn-text">未登録</span>;
+  if (!name && !email) return <Status s="review" label="未登録" />;
   return (
     <span className="roy-contact">
       {name ?? "—"}
@@ -320,7 +323,7 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
                     <td>
                       <code className="formula">{a.reason}</code>
                       {st.canAdjust && a.kind === "manual" ? (
-                        <button type="button" className="btn ghost small roy-flag" disabled={busy} onClick={() => onDeleteAdjustment(a)} aria-label={`調整「${a.reason}」を削除`}>削除</button>
+                        <button type="button" className="btn danger small roy-flag" disabled={busy} onClick={() => onDeleteAdjustment(a)} aria-label={`調整「${a.reason}」を削除`}>削除</button>
                       ) : null}
                     </td>
                   </tr>
@@ -329,7 +332,7 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
             </table>
             <p className="formula-total"><code className="formula">{castFormula(r, s)}</code></p>
             {r.review.includes("negative") ? (
-              <p className="note warn">
+              <p className="note caution">
                 返金が売上を上回るため今月の支払はありません。{st.state === "closed" ? `${yenS(r.carryOut)} を翌月に繰り越しました。` : `確定時に ${yenS(r.carryOut)} を翌月に繰り越します。`}
               </p>
             ) : null}
@@ -366,9 +369,12 @@ function ClosePanel({ s, canClose, onClosed }: { s: RoyaltyStatement; canClose: 
         <p className="sub">確定は経理・管理者が行います。</p>
       ) : (
         <Fragment>
-          <p className="sub">確定すると、この月の明細・手数料（実額か概算か）・料率が固定されます。{monthLabel(s.month)}より前の未計上分（遅れて届いた注文・返金）もこの月に含まれます。返金超過のタレントは翌月に繰り越します。</p>
-          {review ? <p className="note warn">要確認のタレントが {review} 名います。内訳を確認してから確定してください。</p> : null}
-          {s.payoutIssues ? <p className="note warn">支払レポートの照合で未確認の項目が {s.payoutIssues} 件あります（<a href="/admin/payouts">照合を開く</a>）。</p> : null}
+          <p className="note caution">確定すると、この月の明細・手数料（実額か概算か）・料率が固定されます（元に戻せません）。</p>
+          <Help lead={`${monthLabel(s.month)}より前の未計上分もこの月に含まれます。`}>
+            遅れて届いた注文・返金もこの月に含まれます。返金超過のタレントは翌月に繰り越します。
+          </Help>
+          {review ? <p className="note caution">要確認のタレントが {review} 名います。内訳を確認してから確定してください。</p> : null}
+          {s.payoutIssues ? <p className="note caution">支払レポートの照合で未確認の項目が {s.payoutIssues} 件あります（<a href="/admin/payouts">照合を開く</a>）。</p> : null}
           {estimates ? <p className="sub">手数料が概算のままの売上が {estimates} 件あります。支払レポートを取り込むと実額に置き換わります。</p> : null}
           <label className="confirm"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />ストアの支払明細と照合し、金額を確認した</label>
           <button type="button" className="btn" disabled={!ok || busy != null}
@@ -396,7 +402,9 @@ function AdjustPanel({ s, onAdded }: { s: RoyaltyStatement; onAdded: () => Promi
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>調整を追加（{monthLabel(s.month)}）</h2>
-      <p className="hint">計算の訂正や契約上の追加・差し引きに使います。分配額に足してから 1 円未満を切り捨て、源泉徴収を計算します。確定した月には追加できません。</p>
+      <Help lead="計算の訂正や契約上の追加・差し引きに使います。">
+        分配額に足してから 1 円未満を切り捨て、源泉徴収を計算します。確定した月には追加できません。
+      </Help>
       <form className="form" onSubmit={(e) => {
         e.preventDefault();
         const p = casts.find((c) => c.id === castId);
@@ -452,11 +460,10 @@ function CardRatesPanel({ onSaved }: { onSaved: () => Promise<void> }) {
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>ダウンロードカードの料率</h2>
-      <p className="sub">
-        カード（フィジカル）のロイヤリティは「定価（税抜）× この料率」で計算します。お店の卸値は明細に出ません。
-        空欄のときは契約の料率を使います。お店によって卸値が違うときは、販売を記録するときにその記録だけ料率を変えられます。
-      </p>
-      <p className="hint">変更は、ロイヤリティを確定していない月の販売に反映されます。タレントの今の契約に保存します。</p>
+      <Help lead="カードのロイヤリティは「定価（税抜）× この料率」です。空欄は契約の料率を使います。">
+        <p>お店の卸値は明細に出ません。お店によって卸値が違うときは、販売を記録するときにその記録だけ料率を変えられます。</p>
+        <p>変更は、ロイヤリティを確定していない月の販売に反映されます。タレントの今の契約に保存します。</p>
+      </Help>
       {!rates.data ? <Loading error={rates.error} /> : rates.data.items.length === 0 ? <p className="empty">契約のあるタレントがいません。</p> : (
         <div className="table-scroll">
           <table className="t">
@@ -531,7 +538,9 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
         消費税 {pct(shown.taxRateBps)}・App Store {pct(shown.feeBps.apple)}・Google Play {pct(shown.feeBps.google)}・Web {pct(shown.feeBps.stripe)}・
         源泉 {pct(shown.withholdingBps)}（{yenS(shown.withholdingThreshold)} 超の部分 {pct(shown.withholdingHighBps)}）
       </p>
-      <p className="hint">手数料は概算です。源泉徴収の対象・税率は税理士に確認のうえ設定してください。変更は未確定の月にだけ反映されます。</p>
+      <Help field lead="変更は未確定の月にだけ反映されます。">
+        手数料は概算です。源泉徴収の対象・税率は税理士に確認のうえ設定してください。
+      </Help>
       {canEdit && form ? (
         <details>
           <summary>率を変更する</summary>
@@ -551,7 +560,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
             <div className="two">{field("google", "Google Play 手数料")}{field("stripe", "Web（Stripe）手数料")}</div>
             <div className="two">{field("wh", "源泉徴収率")}{field("whHigh", "源泉徴収率（超過部分）")}</div>
             <div className="two">{field("threshold", "超過部分の基準額", "円")}</div>
-            <button className="btn ghost" disabled={busy != null}>率を保存</button>
+            <button className="btn ghost" disabled={busy != null}>保存</button>
           </form>
         </details>
       ) : null}

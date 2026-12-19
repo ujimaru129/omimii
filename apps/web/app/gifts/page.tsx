@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "送ったプレゼント", robots: {
 export default function GiftsPage() {
   if (readDeps().giftsEnabled !== true) notFound();
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
-      <h1 style={{ fontSize: 32 }}>送ったプレゼント</h1>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+      <h1 className="page-title">送ったプレゼント</h1>
       <GiftList />
     </main>
   );

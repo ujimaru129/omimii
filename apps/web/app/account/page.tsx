@@ -10,7 +10,7 @@ export default function AccountPage() {
   const flags = featureFlagsFromEnv(process.env);
   const shop = flags.shopGoods || flags.shopLottery;
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <AccountView shop={shop} gifts={flags.gifts} email={flags.emailNotices && (shop || flags.gifts)} />
     </main>
   );

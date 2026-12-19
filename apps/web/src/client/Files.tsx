@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { usePreparingPoll } from "./poll";
+import { LoginPrompt } from "./ui";
 
 const fmtLen = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 const fmtSize = (n: number | null) => (n == null ? "" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
@@ -94,7 +95,7 @@ export function FileDownloads({ id }: { id: string }) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setMessage({ text: `写真 ${entries.length} 枚を「${data.photos.zipName}」として保存しました。`, warn: false });
+      setMessage({ text: `写真${entries.length}枚を「${data.photos.zipName}」として保存しました。`, warn: false });
     } catch (e) {
       setMessage({ text: downloadText(e), warn: true });
     } finally {
@@ -106,19 +107,18 @@ export function FileDownloads({ id }: { id: string }) {
   if (!ready) return <main className="wrap"><p className="sub">読み込み中…</p></main>;
   if (!signedIn) {
     return (
-      <main className="wrap">
-        <h1>ファイルの保存</h1>
-        <p>ファイルを保存するにはログインしてください。</p>
-        <a className="btn" href={`/login?next=${encodeURIComponent(`/library/files/${id}`)}`}>ログイン</a>
+      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+        <h1 className="page-title">ファイルの保存</h1>
+        <LoginPrompt next={`/library/files/${id}`} reason="ファイルは、作品を購入したアカウントでログインすると保存できます。" />
       </main>
     );
   }
   if (error) {
     return (
-      <main className="wrap">
+      <main className="wrap files-page">
         <h1>ファイルの保存</h1>
         <p className={error.denied ? "sub" : "note warn"} role="alert">{error.text}</p>
-        <a className="btn ghost" href="/library">ライブラリへ</a>
+        <div className="cta"><a className="btn ghost" href="/library">ライブラリへ</a></div>
       </main>
     );
   }
@@ -126,7 +126,8 @@ export function FileDownloads({ id }: { id: string }) {
   const photosReady = data.photos.status === "ready";
   const photoCount = data.photos.items.filter((p) => p.available).length;
   return (
-    <main className="wrap">
+    // W49: one rhythm (16px inside, 32px before each block) and one width (760px) for the note and the lists
+    <main className="wrap files-page">
       <p className="sub"><a href={`/products/${data.slug}`}>{data.title}</a></p>
       <h1>ファイルの保存</h1>
       {!data.audio.allowed && !data.photos.allowed ? (
@@ -134,7 +135,7 @@ export function FileDownloads({ id }: { id: string }) {
       ) : (
         <p className="note">{REFUND_FILE_NOTE}</p>
       )}
-      <p aria-live="polite" className={message?.warn ? "note warn" : "sub"}>{message?.text ?? ""}</p>
+      <p aria-live="polite" className={message?.warn ? "note warn live" : "sub live"}>{message?.text ?? ""}</p>
 
       {data.audio.allowed ? (
         <section aria-labelledby="files-audio" className="files">
@@ -163,19 +164,19 @@ export function FileDownloads({ id }: { id: string }) {
           {data.photos.status === "failed" ? <p className="note warn" role="alert">写真の準備に失敗しました。時間をおいて開き直してください。続く場合はお問い合わせください。</p> : null}
           <div className="btn-row">
             <button type="button" className="btn" disabled={busy !== null || !photosReady || photoCount === 0} onClick={() => void saveZip()}>
-              {zip ? `まとめています… ${zip.done}/${zip.total}` : `すべての写真をまとめて保存（ZIP・${photoCount} 枚）`}
+              {zip ? `まとめています… ${zip.done}/${zip.total}` : `すべての写真をまとめて保存（ZIP・${photoCount}枚）`}
             </button>
           </div>
           {zip ? <progress max={zip.total} value={zip.done} aria-label="写真をまとめています" style={{ width: "100%", maxWidth: 360 }} /> : null}
           <details>
-            <summary>1 枚ずつ保存する</summary>
+            <summary>1枚ずつ保存する</summary>
             <ul className="file-list">
               {data.photos.items.map((p) => (
                 <li key={p.photoId} className={p.available ? undefined : "off"}>
                   <span className="n">{String(p.position).padStart(3, "0")}</span>
                   <span className="t">{p.fileName}</span>
                   {p.available ? (
-                    <button type="button" className="btn small ghost" disabled={busy !== null || !photosReady} aria-label={`写真 ${p.position} を保存`}
+                    <button type="button" className="btn small ghost" disabled={busy !== null || !photosReady} aria-label={`写真${p.position}を保存`}
                       onClick={() => void saveOne(p.photoId, { kind: "photo", photoId: p.photoId })}>
                       {busy === p.photoId ? "準備中…" : "保存"}
                     </button>
@@ -187,7 +188,7 @@ export function FileDownloads({ id }: { id: string }) {
         </section>
       ) : null}
 
-      <p className="sub" style={{ fontSize: 12 }}>
+      <p className="sub files-foot">
         保存したファイルは、購入者ご本人が楽しむためのものです。{data.photos.allowed ? "写真にはご購入を識別する情報が含まれます。" : null}再配布・転載・AI 学習への利用は禁止されています。
         返金を受けた作品は利用の権利がなくなるため、保存したファイルを削除してください。
       </p>

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "ショップのご注文", robots: {
 export default function ShopOrdersPage() {
   if (readDeps().shopGoodsEnabled !== true && readDeps().shopLotteryEnabled !== true) notFound();
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <ShopOrderList />
     </main>
   );

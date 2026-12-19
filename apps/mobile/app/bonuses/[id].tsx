@@ -89,7 +89,7 @@ export default function BonusScreen() {
       {data.items.length === 0 ? <Sub>この作品の特典はまだありません。</Sub> : null}
       <OfflineError />
       {data.items.map((b) => <BonusCard key={b.id} b={b} product={{ productId: data.productId, title: data.title }} />)}
-      <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 11 }]}>
+      <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
         壁紙はご本人の端末で使うためのものです。保存した画像にはご購入を識別する情報が含まれます。再配布・転載・AI 学習への利用は禁止されています。ボイスと動画はアプリ内での再生のみです（この端末に保存すると、アプリの中でオフラインでも再生できます。7日ごとにオンラインで更新されます）。
       </Text>
     </ScrollView>
@@ -222,7 +222,7 @@ function Wallpaper({ b }: { b: BonusItem }) {
         Platform.OS === "web" ? <Sub>保存はアプリで行えます。</Sub> : <Button label="写真に保存" busy={saving} onPress={() => void save()} />
       ) : <Sub>壁紙を準備しています…</Sub>}
       {note ? <Banner tone={note.tone}>{note.text}</Banner> : null}
-      {b.width && b.height ? <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 11 }]}>{`${b.width}×${b.height}px`}</Text> : null}
+      {b.width && b.height ? <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>{`${b.width}×${b.height}px`}</Text> : null}
     </View>
   );
 }

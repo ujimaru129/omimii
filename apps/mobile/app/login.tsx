@@ -5,7 +5,7 @@ import { authConfigured, sendCode, verifyCode } from "../src/auth";
 import { Banner } from "../src/components";
 import { previewMode } from "../src/preview/mode";
 import { FONT_JP, theme } from "../src/theme";
-import { Body, Button, H1, s, Sub } from "../src/ui";
+import { Body, Button, H1, s, Sub, TextButton } from "../src/ui";
 
 /**
  * A01 ログイン: email OTP (Supabase Auth). Apple / Google sign-in can be added later without
@@ -109,13 +109,15 @@ export default function Login() {
               style={s.input}
             />
             <Button label="ログイン" onPress={() => void verify()} busy={busy} />
-            <Button
-              label={wait > 0 ? `再送（${wait}秒後）` : "コードを再送"}
-              kind="secondary"
-              disabled={wait > 0 || busy}
-              onPress={() => void send()}
-            />
-            <Button label="メールアドレスを変更" kind="secondary" onPress={() => { setStep("email"); setCode(""); setError(null); }} />
+            {/* Small actions as text buttons; the waiting resend stays readable (A38). */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: theme.space(3) }}>
+              <TextButton
+                label={wait > 0 ? `再送（${wait}秒後）` : "コードを再送"}
+                disabled={wait > 0 || busy}
+                onPress={() => void send()}
+              />
+              <TextButton label="メールアドレスを変更" onPress={() => { setStep("email"); setCode(""); setError(null); }} />
+            </View>
           </>
         )}
         {error ? <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}

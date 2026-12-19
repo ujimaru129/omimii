@@ -1,15 +1,16 @@
 import { type BonusItem, PHOTOBOOK_PREPARING_POLL_MS, type ShopPrizeListResponse } from "@mimii/domain";
-import { Stack, useFocusEffect } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
+import { useAuth } from "../../src/auth";
 import { type SavedBonus, sourceOf, useBonusOffline } from "../../src/bonus-offline";
 import { Banner } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { useConnectivity } from "../../src/prefs";
-import { FONT_JP, theme } from "../../src/theme";
-import { Button, s, StateView, Sub } from "../../src/ui";
+import { theme } from "../../src/theme";
+import { Button, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 import { BonusCard } from "../bonuses/[id]";
 
 const RENEW_BEFORE_MS = 30_000;
@@ -23,6 +24,7 @@ const RENEW_BEFORE_MS = 30_000;
  */
 export default function ShopPrizesScreen() {
   const insets = useSafeAreaInsets();
+  const { signedIn, ready } = useAuth();
   const net = useConnectivity();
   const offline = useBonusOffline();
   const reconcilePrizes = offline.reconcilePrizes;
@@ -30,6 +32,7 @@ export default function ShopPrizesScreen() {
   const [error, setError] = useState<string | null>(null);
   const saved = offline.entries.filter((e) => sourceOf(e) === "lottery" && e.status === "done");
   const load = useCallback(async () => {
+    if (!signedIn) return;
     try {
       const d = await api.shopPrizes();
       setData(d);
@@ -39,7 +42,7 @@ export default function ShopPrizesScreen() {
     } catch (e) {
       setError(errorMessage(e));
     }
-  }, [reconcilePrizes]);
+  }, [reconcilePrizes, signedIn]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   // Wallpapers are the winner's own copies (purchase code, B39): ask again until they are made.
   useEffect(() => {
@@ -53,12 +56,22 @@ export default function ShopPrizesScreen() {
     return () => clearTimeout(t);
   }, [data, load]);
 
+  if (!ready) return <StateView loading />;
+  // Signed out: the shared login prompt, not a red error with 再試行 (A59).
+  if (!signedIn) {
+    return (
+      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+        <Stack.Screen options={{ title: "くじの特典" }} />
+        <LoginPrompt message="ログインすると、くじで当たった特典を見られます。" onLogin={() => router.push("/login")} />
+      </View>
+    );
+  }
   // Offline (or the list could not be read): what this device kept still plays.
   if (!data && saved.length && (!net.online || error)) return <SavedPrizes entries={saved} online={net.online} onRetry={() => void load()} />;
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
       <Stack.Screen options={{ title: "くじの特典" }} />
-      {!net.online && data ? <Banner tone="warn">オフラインです。この端末に保存したボイス・動画は再生できます。</Banner> : null}
+      {!net.online && data ? <Banner tone="caution">オフラインです。この端末に保存したボイス・動画は再生できます。</Banner> : null}
       <OfflineError />
       {data?.status === "preparing" ? <Banner tone="info">あなた専用の壁紙を用意しています。数秒で表示されます。</Banner> : null}
       {data?.status === "failed" ? <Banner tone="warn">壁紙の準備に失敗しました。時間をおいて開き直してください。</Banner> : null}
@@ -70,7 +83,8 @@ export default function ShopPrizesScreen() {
             <BonusCard b={p.bonus} product={{ productId: p.item.id, title: p.item.title, source: "lottery" }} />
           </View>
         ))}
-      <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 11 }]}>
+      {/* Note at 13pt (A62). */}
+      <Text style={s.sub}>
         当たった特典はご本人の端末で楽しむためのものです。再配布・転載・AI 学習への利用は禁止されています。ボイスと動画はアプリ内での再生のみです（この端末に保存すると、アプリの中でオフラインでも再生できます。7日ごとにオンラインで更新されます）。
       </Text>
     </ScrollView>

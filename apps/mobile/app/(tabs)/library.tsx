@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import { formatClock, formatDuration, type LibraryItem, PLAYLIST_MAX, PLAYLIST_NAME_MAX } from "@mimii/domain";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -14,7 +13,7 @@ import { usePhotobooks } from "../../src/photobooks";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Button, Chip, LoginPrompt, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Button, Chip, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
  * L01 ライブラリ: purchased tracks with grant state, newest purchase or recently played first.
@@ -55,7 +54,7 @@ export default function Library() {
     return (
       <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
         <TabHeader title="ライブラリ" />
-        <LoginPrompt message={"購入した作品は\nログインすると表示されます。"} onLogin={() => router.push("/login")} />
+        <LoginPrompt message="購入した作品は、ログインすると表示されます。" onLogin={() => router.push("/login")} />
       </View>
     );
   }
@@ -86,7 +85,7 @@ export default function Library() {
           title="ライブラリ"
           right={<IconButton icon="download-outline" label="ダウンロードの管理" onPress={() => router.push("/downloads")} iconSize={24} />}
         >
-          {!net.online ? <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner> : null}
+          {!net.online ? <Banner tone="caution">オフラインです。ダウンロード済みの作品だけ再生できます。</Banner> : null}
           {playlists.enabled ? (
             <Pressable
               style={({ pressed }) => [s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: pressed ? 0.75 : 1 }]}
@@ -98,7 +97,7 @@ export default function Library() {
               <Icon name="list" size={24} color={theme.accent} />
               <View style={{ flex: 1 }}>
                 <Text style={s.body}>プレイリスト</Text>
-                <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => p.name).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
+                <Sub numberOfLines={1}>{playlists.items.length ? playlists.items.slice(0, 3).map((p) => ja(p.name)).join("・") : "購入した作品を好きな順に並べて続けて再生できます"}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
             </Pressable>
@@ -114,7 +113,7 @@ export default function Library() {
               <Icon name="images-outline" size={24} color={theme.accent} />
               <View style={{ flex: 1 }}>
                 <Text style={s.body}>写真集</Text>
-                <Sub numberOfLines={1}>{bookTitles.slice(0, 3).join("・")}</Sub>
+                <Sub numberOfLines={1}>{bookTitles.slice(0, 3).map(ja).join("・")}</Sub>
               </View>
               <Icon name="chevron-forward" size={20} color={theme.sub} />
             </Pressable>
@@ -165,17 +164,18 @@ export default function Library() {
             >
               <Artwork uri={item.artworkUrl} size={60} label="" seed={item.title} />
               <View style={{ flex: 1, gap: 3 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  {isCurrent ? <Ionicons name="volume-medium" size={15} color={theme.accent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-                  <Text style={[s.body, { flex: 1 }, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
-                </View>
-                <Sub numberOfLines={1}>{[item.cast.name, formatDuration(item.durationMs), progress].filter(Boolean).join("・")}</Sub>
+                <Text style={s.body} numberOfLines={2}>{ja(item.title)}</Text>
+                {/* The playing mark lives on the sub line, so the title keeps its own left edge (A16). */}
+                <Text style={s.sub} numberOfLines={1}>
+                  {isCurrent ? <Text style={{ color: theme.text }}>再生中・</Text> : null}
+                  {[ja(item.cast.name), formatDuration(item.durationMs), progress].filter(Boolean).join("・")}
+                </Text>
                 {progress ? <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} /> : null}
-                {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{note ?? offlineNote}</Text> : null}
+                {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{ja(note ?? offlineNote ?? "")}</Text> : null}
               </View>
             </Pressable>
             {playlists.enabled && item.grant === "active" ? (
-              <IconButton icon="add" label={`「${item.title}」をプレイリストに追加`} size={40} onPress={() => setAdding(item)} />
+              <IconButton icon="mci:playlist-plus" label={`「${item.title}」をプレイリストに追加`} size={44} iconSize={24} onPress={() => setAdding(item)} />
             ) : null}
             {item.grant === "active" && item.assetVersion ? <DownloadButton item={item} entry={dl} /> : null}
           </View>
@@ -218,7 +218,7 @@ function AddToPlaylistSheet({ item, onClose }: { item: LibraryItem | null; onClo
       {item ? (
         <View style={{ gap: theme.space(1) }}>
           <Sub numberOfLines={2}>{item.title}</Sub>
-          {!net.online ? <Banner tone="warn">オフラインのため追加できません。</Banner> : null}
+          {!net.online ? <Banner tone="caution">オフラインのため追加できません。</Banner> : null}
           {pl.items.map((p) => (
             <Pressable
               key={p.id}
@@ -236,7 +236,7 @@ function AddToPlaylistSheet({ item, onClose }: { item: LibraryItem | null; onClo
               accessibilityHint="この作品を追加します"
             >
               <Icon name="list" size={20} color={theme.sub} />
-              <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{p.name}</Text>
+              <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{ja(p.name)}</Text>
               <Sub>{`${p.trackCount}本`}</Sub>
             </Pressable>
           ))}
@@ -266,7 +266,7 @@ function AddToPlaylistSheet({ item, onClose }: { item: LibraryItem | null; onClo
               }
             />
           </View>
-          {full ? <Sub>{`プレイリストは ${PLAYLIST_MAX} 個まで作れます。`}</Sub> : null}
+          {full ? <Sub>{`プレイリストは${PLAYLIST_MAX}個まで作れます。`}</Sub> : null}
           {msg ? <Banner tone={msg.ok ? "info" : "warn"}>{msg.text}</Banner> : null}
         </View>
       ) : null}

@@ -1,5 +1,6 @@
 import { BONUS_KIND_LABEL, bonusSummary, formatDuration, itemLengthLabel, KIND_LABEL, KIND_LABEL_EN, type ProductDetail } from "@mimii/domain";
 import { Art } from "../components";
+import { Ja } from "./Ja";
 import { ChapterList } from "./ChapterList";
 import { ProductActions } from "./ProductActions";
 
@@ -15,11 +16,13 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
     <>
       <section className="hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} label={KIND_LABEL_EN[p.kind]} caption={p.cast.name} meta={itemLengthLabel({ kind: p.kind, durationMs: p.durationMs, photoCount: p.photobook?.photoCount })} /></div>
+          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={p.kind} label={KIND_LABEL_EN[p.kind]} caption={p.cast.name} meta={itemLengthLabel({ kind: p.kind, durationMs: p.durationMs, photoCount: p.photobook?.photoCount })} /></div>
           <div className="hero-meta">
-            <p className="eyebrow"><span className="en red" aria-hidden="true">{KIND_LABEL_EN[p.kind]}</span><span>{KIND_LABEL[p.kind]}</span></p>
-            <h1>{p.title}</h1>
+            {/* the kind once, in Japanese (W19); the English kind label is only on the jacket */}
+            <h1><Ja>{p.title}</Ja></h1>
             <p className="meta-line">
+              <span>{KIND_LABEL[p.kind]}</span>
+              <span className="dot" />
               <a href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
               <span className="dot" />
               {p.photobook ? <span>{`写真${p.photobook.photoCount}枚`}</span> : null}
@@ -44,7 +47,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
         <main className="wrap" style={{ paddingTop: 24 }}>
           {p.description || tags.length ? (
             <section className="section" style={{ maxWidth: 720 }}>
-              {p.description ? <p style={{ color: "var(--sub)", fontSize: 16 }}>{p.description}</p> : null}
+              {p.description ? <p style={{ color: "var(--sub)", fontSize: 16 }}><Ja>{p.description}</Ja></p> : null}
               {tags.length ? <ul className="chips" aria-label="タグ">{tags.map((t) => <li key={t}>{`#${t}`}</li>)}</ul> : null}
             </section>
           ) : null}
@@ -54,7 +57,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
               <h2 id="photobook">写真集</h2>
               <p className="sub">{p.kind === "photobook"
                 ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます${photoSaveNote}。`
-                : `デジタル写真集 ${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます${photoSaveNote}。`}</p>
+                : `デジタル写真集${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます${photoSaveNote}。`}</p>
               {p.photobook.samples.length ? (
                 <ul className="photo-samples" aria-label={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((s) => (
@@ -64,7 +67,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
                   ))}
                 </ul>
               ) : null}
-              <p className="sub" style={{ fontSize: 12 }}>見本は購入前に確認いただくための一部です。写真の無断転載・複製・AI 学習への利用は禁止されています。</p>
+              <p className="sub">見本は購入前に確認いただくための一部です。写真の無断転載・複製・AI 学習への利用は禁止されています。</p>
             </section>
           ) : null}
 
@@ -114,7 +117,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
                   <ChapterList chapters={t.chapters} durationMs={t.durationMs} />
                 </div>
               ) : null))}
-              {p.kind === "sleep" ? <p className="sub">購入後はプレイヤーでチャプターごとに頭出しできます。スリープタイマー（15〜90 分・曲の終わり）と組み合わせて使えます。</p> : null}
+              {p.kind === "sleep" ? <p className="sub">購入後はプレイヤーでチャプターごとに頭出しできます。スリープタイマー（15〜90分・曲の終わり）と組み合わせて使えます。</p> : null}
             </section>
           ) : null}
         </main>

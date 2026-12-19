@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
 import { addToCart } from "./cart";
+import { Ja } from "./Ja";
+import { LoginPrompt } from "./ui";
 
 type Props = {
   item: Pick<ShopItemView, "id" | "slug" | "title" | "kind" | "lotteryMode" | "priceJpy" | "shippingJpy" | "maxPerOrder" | "stockLeft" | "status" | "shipsNote">;
@@ -21,7 +23,7 @@ export function shopErrorText(e: unknown): string {
     if (e.reason === "age_locked") return "生年月はすでに登録されています。誤りがあるときはお問い合わせ窓口にご連絡ください。";
     if (e.reason === "not_for_sale" || e.status === 409) return "この商品は現在販売していません。";
     if (e.status === 429) return "操作が続いたため、少し待ってからお試しください。";
-    if (e.status === 503) return "決済サービスにつながりません。少し待ってからお試しください。";
+    if (e.status === 503) return "お支払いのサービスにつながりません。少し待ってからお試しください。";
   }
   return "うまくいきませんでした。もう一度お試しください。";
 }
@@ -62,12 +64,7 @@ export function ShopBuyPanel({ item: i }: Props) {
   }
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) {
-    return (
-      <div className="panel">
-        <p>{lottery ? "くじを引くにはログインが必要です。" : "購入にはログインが必要です。"}</p>
-        <a className="btn" href={`/login?next=${encodeURIComponent(`/shop/${i.slug}`)}`}>ログインして続ける</a>
-      </div>
-    );
+    return <LoginPrompt next={`/shop/${i.slug}`} reason={lottery ? "くじを引くには、ログインしてください。当たった景品はそのアカウントで開けます。" : "購入するには、ログインしてください。ご注文の状況はそのアカウントで確認できます。"} />;
   }
 
   if (lottery && !buyer) {
@@ -102,8 +99,8 @@ export function ShopBuyPanel({ item: i }: Props) {
         <dt>{lottery ? "くじ代" : "商品代"}</dt><dd>{`${formatYen(i.priceJpy)} × ${qty}`}</dd>
         {physical ? <><dt>送料</dt><dd>{formatYen(i.shippingJpy)}</dd></> : null}
         <dt>お支払い金額</dt><dd><span className="price">{formatYen(total)}</span> <span className="sub">税込</span></dd>
-        <dt>支払方法</dt><dd>クレジットカード等（Stripe の決済画面で選択）</dd>
-        {physical ? <><dt>お届け</dt><dd>{`${i.shipsNote || "ご注文から2週間以内に発送"}・住所は決済画面で入力`}</dd></> : <><dt>お渡し</dt><dd>お支払いの確認後すぐ</dd></>}
+        <dt>支払方法</dt><dd>クレジットカード等（Stripe のお支払い画面で選択）</dd>
+        {physical ? <><dt>お届け</dt><dd>{`${i.shipsNote || "ご注文から2週間以内に発送"}・住所はお支払い画面で入力`}</dd></> : <><dt>お渡し</dt><dd>お支払いの確認後すぐ</dd></>}
         <dt>返品・キャンセル</dt><dd>{shopReturnSummary(i.kind, physical)}</dd>
       </dl>
       {lottery ? (
@@ -114,13 +111,13 @@ export function ShopBuyPanel({ item: i }: Props) {
       ) : null}
       {buyer?.minor && buyer.remainingJpy != null ? (
         <p className={overLimit ? "note warn" : "sub"} role={overLimit ? "alert" : undefined}>
-          {`今月くじに使えるのは、あと${formatYen(buyer.remainingJpy)}です（18歳未満の方の上限 ${formatYen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
+          {`今月くじに使えるのは、あと${formatYen(buyer.remainingJpy)}です（18歳未満の方の上限${formatYen(buyer.monthlyLimitJpy ?? 0)}／月）。`}
           {overLimit ? "回数を減らしてください。" : ""}
         </p>
       ) : null}
-      <div className="btn-row">
+      <div className="cta">
         <button className="btn" type="button" disabled={busy || (lottery && !agreed) || overLimit} onClick={pay}>
-          {busy ? "決済画面へ移動しています…" : lottery ? `${qty}回引く（決済へ）` : "購入手続きへ"}
+          {busy ? "お支払い画面へ移動しています…" : lottery ? `${qty}回引く（お支払いへ）` : "購入手続きへ"}
         </button>
         {!lottery ? (
           <button className="btn ghost" type="button" disabled={busy} onClick={() => {
@@ -129,9 +126,9 @@ export function ShopBuyPanel({ item: i }: Props) {
           }}>カートに入れる</button>
         ) : null}
       </div>
-      {added ? <p className="sub" role="status">{added} <a href="/shop/cart" style={{ textDecoration: "underline" }}>カートを見る</a>（ほかのグッズと送料1回でまとめて購入できます）</p> : null}
+      {added ? <p className="sub" role="status">{added} <a className="nowrap" href="/shop/cart" style={{ textDecoration: "underline" }}>カートを見る</a><Ja>（ほかのグッズと送料1回でまとめて購入できます）</Ja></p> : null}
       {error ? <p className="note warn" role="alert">{error}</p> : null}
-      <p className="sub">購入手続きを始めると、45分間{lottery ? "くじ" : "在庫"}を確保します。お支払いがなければ自動で戻ります。</p>
+      <p className="sub"><Ja>{`購入手続きを始めると、45分間${lottery ? "くじ" : "在庫"}を確保します。お支払いがなければ自動で戻ります。`}</Ja></p>
     </div>
   );
 }
@@ -154,7 +151,7 @@ function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
   }
   return (
     <div className="panel" style={{ maxWidth: 560 }}>
-      <h2 style={{ fontSize: 20 }}>生年月の登録</h2>
+      <h2>生年月の登録</h2>
       <p>くじを引く前に、生まれた年と月を登録してください。</p>
       <p className="sub">{shopMinorLimitNote()}登録した生年月は変更できません（誤りはお問い合わせ窓口へ）。くじの上限の確認のためだけに使います。</p>
       <div className="btn-row">
@@ -173,7 +170,7 @@ function BirthMonthForm({ onDone }: { onDone: (s: ShopBuyerStatus) => void }) {
           </select>
         </label>
       </div>
-      <button className="btn" type="button" disabled={busy || !year || !month} onClick={save}>{busy ? "登録しています…" : "登録して続ける"}</button>
+      <div className="cta"><button className="btn" type="button" disabled={busy || !year || !month} onClick={save}>{busy ? "登録しています…" : "登録して続ける"}</button></div>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
     </div>
   );

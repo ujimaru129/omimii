@@ -5,6 +5,7 @@ import { api, ApiError } from "./api";
 import { useAuth } from "./auth";
 import { Bonus } from "./Bonuses";
 import { usePreparingPoll } from "./poll";
+import { EmptyState, LoginPrompt } from "./ui";
 
 const RENEW_BEFORE_MS = 30_000;
 
@@ -35,15 +36,15 @@ export function ShopPrizes() {
   }, [data, refresh]);
 
   if (!ready) return <p className="sub">読み込み中…</p>;
-  if (!signedIn) return <div className="panel"><p>ログインしてください。</p><a className="btn" href="/login?next=%2Fshop%2Fprizes">ログイン</a></div>;
+  if (!signedIn) return <section className="stack" style={{ maxWidth: 560 }}><h1 className="page-title">当たったデジタル景品</h1><LoginPrompt next="/shop/prizes" reason="くじで当たったデジタル景品は、くじを引いたアカウントでログインすると開けます。" /></section>;
   if (error) return <p className="sub" role="alert">{error}</p>;
   if (!data) return <p className="sub" aria-live="polite">読み込み中…</p>;
   return (
     <section className="section">
-      <h1 style={{ fontSize: 32 }}>当たったデジタル景品</h1>
+      <h1 className="page-title">当たったデジタル景品</h1>
       {data.status === "preparing" ? <p className="note" aria-live="polite">あなた専用の壁紙を用意しています。数秒で表示されます。</p> : null}
       {data.status === "failed" ? <p className="note warn" role="alert">壁紙の準備に失敗しました。時間をおいて開き直してください。続く場合はお問い合わせください。</p> : null}
-      {data.prizes.length === 0 ? <p className="sub">デジタル景品はまだありません。</p> : (
+      {data.prizes.length === 0 ? <EmptyState text="デジタル景品はまだありません。" href="/shop" action="ショップを見る" /> : (
         <ul className="bonus-list">
           {data.prizes.map((p) => (
             <li key={`${p.item.id}-${p.bonus.id}`}>
@@ -53,7 +54,7 @@ export function ShopPrizes() {
           ))}
         </ul>
       )}
-      <p className="sub" style={{ fontSize: 12 }}>景品は当選したご本人が楽しむためのものです。再配布・転載・AI 学習への利用は禁止されています。返金されたくじの景品は開けなくなります。</p>
+      <p className="sub">景品は当選したご本人が楽しむためのものです。再配布・転載・AI 学習への利用は禁止されています。返金されたくじの景品は開けなくなります。</p>
     </section>
   );
 }

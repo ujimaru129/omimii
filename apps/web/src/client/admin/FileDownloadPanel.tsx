@@ -1,7 +1,7 @@
 "use client";
 import type { AdminFileDownload } from "@mimii/domain";
 import { useEffect, useState } from "react";
-import { adm, fmtDate, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, fmtDate, Help, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 /**
  * File downloads on the Web (ADR-0023): whether buyers of this product may keep the files (voice as
@@ -51,12 +51,12 @@ function Panel({ d, refresh }: { d: AdminFileDownload; refresh: () => Promise<vo
         <h2 id="file-download">ファイルのダウンロード</h2>
         {d.audio || d.photos ? <Status s="ok" label="ダウンロード可" /> : <Status s="draft" label="ダウンロード不可" />}
       </div>
-      <p className="hint">
-        許可すると、この作品の購入者全員（アプリ・Web のどちらで買った人も）が、Web のライブラリからファイルを保存できます。
-        音声は配信用の AAC、写真は購入者ごとの購入コード入りのコピーです。<strong>保存されたファイルは、返金・停止の後も取り戻せません。</strong>
-        権利者の契約で配布が認められている作品だけ許可してください。
-      </p>
-      {!d.enabled ? <p className="note warn">機能フラグ（FEATURE_FILE_DOWNLOAD）が OFF のため、いまは購入者に表示されません。設定は先に準備できます。</p> : null}
+      <Help lead="許可すると、この作品の購入者全員が Web のライブラリからファイルを保存できます。">
+        <p>アプリ・Web のどちらで買った人も対象です。音声は配信用の AAC、写真は購入者ごとの購入コード入りのコピーです。</p>
+        <p>権利者の契約で配布が認められている作品だけ許可してください。</p>
+      </Help>
+      <p className="note caution">保存されたファイルは、返金・停止の後も取り戻せません。</p>
+      {!d.enabled ? <p className="note">機能フラグ（FEATURE_FILE_DOWNLOAD）が OFF のため、いまは購入者に表示されません。設定は先に準備できます。</p> : null}
       <p className="sub">
         いまの設定：{what(d.audio, d.photos)}
         {d.audio || d.photos ? `（契約 ${d.rightsRef ?? "—"}・承認 ${d.approvedAt ? fmtDate(d.approvedAt) : "—"}）` : ""}・直近 30 日のダウンロード {d.downloads30d} 回
@@ -73,7 +73,7 @@ function Panel({ d, refresh }: { d: AdminFileDownload; refresh: () => Promise<vo
               <button type="button" className="btn small" disabled={busy !== null} onClick={() => void review(true)}>承認する</button>
               <label className="visually-hidden" htmlFor="fd-note">差し戻しの理由</label>
               <input id="fd-note" className="input sm" placeholder="差し戻しの理由" value={note} onChange={(e) => setNote(e.target.value)} />
-              <button type="submit" className="btn ghost small" disabled={busy !== null || note.trim().length < 3}>差し戻す</button>
+              <button type="submit" className="btn danger small" disabled={busy !== null || note.trim().length < 3}>差し戻す</button>
             </form>
           ) : d.pending.requestedByMe ? <p className="hint">自分の申請は承認できません（別の担当者が承認します）。</p> : null}
         </div>
@@ -98,7 +98,7 @@ function Panel({ d, refresh }: { d: AdminFileDownload; refresh: () => Promise<vo
           ) : null}
           <div className="btn-row">
             <button type="submit" className="btn small" disabled={busy !== null || !changed || (widening && rights.trim() === "")}>
-              {widening ? "許可を申請する" : "保存する"}
+              {widening ? "許可を申請する" : "保存"}
             </button>
             {widening ? <span className="hint">許可は別の担当者の承認で反映されます。止めるときはすぐに反映されます。</span> : null}
           </div>

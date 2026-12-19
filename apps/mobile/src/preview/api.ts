@@ -102,7 +102,8 @@ function playlistDetail(id: string): PlaylistDetail {
   const items = p.trackIds.map(libraryItem);
   return {
     id, name: p.name, version: p.version, trackCount: items.length, playableCount: items.filter(isPlayable).length,
-    durationMs: items.reduce((n, i) => n + i.durationMs, 0), artworkUrls: [], updatedAt: new Date(p.updatedAt).toISOString(), items,
+    durationMs: items.reduce((n, i) => n + i.durationMs, 0),
+    artworkUrls: items.map((i) => i.artworkUrl).filter((u): u is string => !!u).slice(0, 4), updatedAt: new Date(p.updatedAt).toISOString(), items,
   };
 }
 function playlistSummary(id: string): PlaylistSummary {

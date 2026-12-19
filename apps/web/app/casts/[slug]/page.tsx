@@ -3,6 +3,7 @@ import { loadCast } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { Ja } from "../../../src/client/Ja";
 import { Art, ProductGrid, SectionHead } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
@@ -35,15 +36,14 @@ export default async function CastPage({ params }: Props) {
         <div className="hero-in">
           <div className="hero-art round-art"><Art src={c.imageUrl} alt={`${c.name}の写真`} seed={c.name} round /></div>
           <div className="hero-meta">
-            <p className="eyebrow"><span className="en red" aria-hidden="true">Cast</span><span>キャスト</span></p>
-            <h1>{c.name}</h1>
-            <p className="sub">{`${c.products.length}作品`}</p>
+            <h1><Ja>{c.name}</Ja></h1>
+            <p className="meta-line"><span>キャスト</span><span className="dot" /><span>{`${c.products.length}作品`}</span></p>
           </div>
         </div>
       </section>
       <div className="body-wash">
         <main className="wrap" style={{ paddingTop: 24 }}>
-          {c.bio ? <p style={{ color: "var(--sub)", fontSize: 16, maxWidth: 720 }}>{c.bio}</p> : null}
+          {c.bio ? <p style={{ color: "var(--sub)", fontSize: 16, maxWidth: 720 }}><Ja>{c.bio}</Ja></p> : null}
           <section className="section" aria-labelledby="works">
             <SectionHead id="works" title="作品" en="Works" />
             <ProductGrid items={c.products} />

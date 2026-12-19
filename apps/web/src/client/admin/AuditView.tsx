@@ -76,7 +76,7 @@ export function AuditView() {
   return (
     <>
       <PageHead title="操作ログ" />
-      <p className="sub">すべての管理操作と、権限がなく拒否された操作の記録です。記録は変更・削除できません。</p>
+      <p className="sub">すべての管理操作と、権限がなく拒否された操作の記録です（変更・削除できません）。</p>
       <section className="panel">
         <table className="t">
           <thead><tr><th>日時</th><th>操作</th><th>結果</th><th>実行者</th><th>対象</th><th>内容</th></tr></thead>

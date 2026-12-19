@@ -8,7 +8,7 @@ import { IconButton } from "../../src/components";
 import { config } from "../../src/config";
 import { errorMessage, useAsync } from "../../src/hooks";
 import { theme } from "../../src/theme";
-import { Artwork, Body, Button, Eyebrow, FROSTED_HEADER_H, ProductRow, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Body, Button, Eyebrow, FROSTED_HEADER_H, ja, ProductRow, s, StateView, Sub } from "../../src/ui";
 
 /** C01 キャスト: photo, name, profile, follow, on-sale works (delisted ones are excluded by the API), share URL. */
 export default function CastScreen() {
@@ -63,17 +63,18 @@ export default function CastScreen() {
             </View>
             <View style={{ gap: 4 }}>
               <Eyebrow>キャスト</Eyebrow>
-              <Text style={s.display} accessibilityRole="header">{c.name}</Text>
+              <Text style={s.display} accessibilityRole="header" accessibilityLabel={c.name}>{ja(c.name)}</Text>
               <Sub>{`販売中の作品 ${c.products.length}件`}</Sub>
             </View>
             <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
+              {/* Followed = ink fill with a check; not yet = outline (A15). */}
               <Button
                 label={!signedIn ? "ログインして推し登録" : isFollowing ? "推し登録中" : "推し登録"}
-                kind="secondary"
-                {...(isFollowing ? { accessibilityHint: "タップで推し登録を解除します" } : {})}
+                kind={signedIn && isFollowing ? "primary" : "secondary"}
+                {...(signedIn && isFollowing ? { icon: "checkmark" as const, accessibilityHint: "タップで推し登録を解除します" } : {})}
+                {...(signedIn ? { accessibilityState: { selected: isFollowing } } : {})}
                 busy={busy}
                 onPress={() => void toggleFollow()}
-                style={isFollowing ? { borderColor: theme.text } : null}
               />
               <IconButton icon="share-outline" label="共有" onPress={() => void Share.share({ message: `${c.name} ${url}`, url })} iconSize={24} />
             </View>

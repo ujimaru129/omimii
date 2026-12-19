@@ -156,7 +156,7 @@ export default function PhotobookViewer() {
         </View>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
-        <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 11 }]}>
+        <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
           {savedDone
             ? "この端末に暗号化して保存しています（このアカウント・この端末でのみ表示できます）。無断転載・複製・AI 学習への利用は禁止されています。"
             : "保存しない限り、写真は端末に残りません。無断転載・複製・AI 学習への利用は禁止されています。"}

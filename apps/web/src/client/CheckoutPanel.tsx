@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../icons";
 import { api, errorText } from "./api";
 import { useAuth } from "./auth";
+import { Ja } from "./Ja";
 import { track } from "./track";
+import { LoginPrompt } from "./ui";
 
 type Props = { product: { id: string; slug: string; title: string; kind: string; purchasable: boolean; price: number | null; trackIds: string[] } };
 
@@ -30,12 +32,7 @@ export function CheckoutPanel({ product: p }: Props) {
 
   if (!ready) return <div className="center"><div className="spinner" aria-label="読み込み中" /></div>;
   if (!signedIn) {
-    return (
-      <div className="panel">
-        <p>購入にはログインが必要です。アプリと同じアカウントで、購入した作品をライブラリで聴けます。</p>
-        <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/${p.slug}`)}`}>ログインして続ける</a>
-      </div>
-    );
+    return <LoginPrompt next={`/purchase/${p.slug}`} reason="購入した作品は、アプリと同じアカウントのライブラリで聴けます。" />;
   }
 
   const premium = isPhotobookKind(p.kind);
@@ -45,7 +42,7 @@ export function CheckoutPanel({ product: p }: Props) {
     return (
       <div className="panel">
         <p>この作品はすでに購入済みです。</p>
-        <a className="btn" href={premium ? `/library/photobooks/${p.id}` : "/library"}>{premium ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a>
+        <div className="cta"><a className="btn" href={premium ? `/library/photobooks/${p.id}` : "/library"}>{premium ? "写真集を見る" : <><Icon name="play" size={18} />ライブラリで聴く</>}</a></div>
       </div>
     );
   }
@@ -77,24 +74,26 @@ export function CheckoutPanel({ product: p }: Props) {
       ) : null}
       <dl className="kv">
         <dt>商品</dt><dd>{`${p.title}（1点・${p.kind === "photobook" ? "デジタル写真集。音声は含まれません" : premium ? "デジタル写真集とデジタル音声" : "デジタル音声"}）`}</dd>
-        <dt>支払方法</dt><dd>クレジットカード等（Stripe の決済画面で選択）</dd>
-        <dt>支払時期</dt><dd>決済画面で支払いを完了した時点</dd>
+        <dt>支払方法</dt><dd>クレジットカード等（Stripe のお支払い画面で選択）</dd>
+        <dt>支払時期</dt><dd>お支払い画面で支払いを完了した時点</dd>
         <dt>提供時期</dt><dd>{p.kind === "photobook"
-          ? "決済の確認後すぐにライブラリで閲覧できます（オンラインで表示します）"
-          : premium ? "決済の確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "決済の確認後すぐにライブラリで再生できます"}</dd>
+          ? "お支払いの確認後すぐにライブラリで閲覧できます（オンラインで表示します）"
+          : premium ? "お支払いの確認後すぐにライブラリで閲覧・再生できます（写真集はオンラインで表示します）" : "お支払いの確認後すぐにライブラリで再生できます"}</dd>
         <dt>返品・キャンセル</dt><dd>{REFUND_POLICY_SUMMARY}</dd>
         <dt>アカウント</dt><dd>{email ?? "ログイン中"}</dd>
       </dl>
-      <button className="btn block" type="button" onClick={() => void pay()} disabled={busy || owned === null}>
-        <Icon name="lock" size={18} />{busy ? "決済画面を準備中…" : `${formatYen(p.price)}を支払う`}
-      </button>
+      <div className="cta">
+        <button className="btn" type="button" onClick={() => void pay()} disabled={busy || owned === null}>
+          <Icon name="lock" size={18} />{busy ? "お支払い画面を準備中…" : `${formatYen(p.price)}を支払う`}
+        </button>
+        {error && owned === null ? (
+          <button className="btn ghost" type="button" onClick={() => setReload((n) => n + 1)}>購入状況を読み込み直す</button>
+        ) : null}
+      </div>
       {error ? <p className="error" role="alert">{error}</p> : null}
-      {error && owned === null ? (
-        <button className="btn ghost" type="button" onClick={() => setReload((n) => n + 1)}>購入状況を読み込み直す</button>
-      ) : null}
       <p className="sub">
-        ボタンを押すと Stripe の決済画面に移動します。カード情報は当サービスでは保存しません。
-        購入の前に<a href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>と<a href="/legal/tokushoho" style={{ textDecoration: "underline" }}>特定商取引法に基づく表記</a>をご確認ください。
+        <Ja>ボタンを押すと Stripe のお支払い画面に移動します。カード情報は当サービスでは保存しません。</Ja>
+        <Ja>購入の前に</Ja><a className="nowrap" href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>と<a href="/legal/tokushoho" style={{ textDecoration: "underline" }}><Ja>特定商取引法に基づく表記</Ja></a><Ja>をご確認ください。</Ja>
       </p>
     </div>
   );

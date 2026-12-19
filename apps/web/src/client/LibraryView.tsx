@@ -10,6 +10,7 @@ import { LibraryFiles } from "./Files";
 import { LibraryPhotobooks } from "./Photobooks";
 import { useAuth } from "./auth";
 import { track } from "./track";
+import { EmptyState, LoginPrompt } from "./ui";
 
 /**
  * W02 Webライブラリ: purchased tracks of the signed-in account (same as the app) and a player bar.
@@ -53,12 +54,9 @@ export function LibraryView() {
   if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
   if (!signedIn) {
     return (
-      <main className="wrap narrow" style={{ paddingTop: 48 }}>
-        <div className="panel">
-          <h1 style={{ fontSize: 32 }}>ライブラリ</h1>
-          <p>購入した作品は、ログインすると表示されます。アプリで購入した作品も同じアカウントで表示されます。</p>
-          <a className="btn" href="/login?next=%2Flibrary">ログイン</a>
-        </div>
+      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+        <h1 className="page-title">ライブラリ</h1>
+        <LoginPrompt next="/library" reason="購入した作品は、ログインすると表示されます。アプリで購入した作品も同じアカウントで表示されます。" />
       </main>
     );
   }
@@ -95,20 +93,25 @@ export function LibraryView() {
             onToggle={player.toggle}
           />
         ) : null}
-        <div hidden={tab === "playlists" && !!playlists.enabled}>
+        {/* W39: the photobooks, the files and the tracks are separate blocks with the large gap between them */}
+        <div className="stack-lg" hidden={tab === "playlists" && !!playlists.enabled}>
         <LibraryPhotobooks />
         <LibraryFiles />
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {playable.length ? (
-            <button className="round" type="button" aria-label="すべて再生" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={26} /></button>
-          ) : null}
-          <span style={{ width: 8 }} />
-          <button className="chip" type="button" aria-pressed={sort === "purchased"} onClick={() => setSort("purchased")}>購入順</button>
-          <button className="chip" type="button" aria-pressed={sort === "played"} onClick={() => setSort("played")}>最近再生</button>
-        </div>
+        <div className="stack">
+        {/* W41: no sorting while there is nothing to sort */}
+        {items.length ? (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {playable.length ? (
+              <button className="round" type="button" aria-label="すべて再生" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={26} /></button>
+            ) : null}
+            <span style={{ width: 8 }} />
+            <button className="chip" type="button" aria-pressed={sort === "purchased"} onClick={() => setSort("purchased")}>購入順</button>
+            <button className="chip" type="button" aria-pressed={sort === "played"} onClick={() => setSort("played")}>最近再生</button>
+          </div>
+        ) : null}
         {error ? <p className="note warn" role="alert">{error}</p> : null}
         {player.current?.chapters ? (
-          <section className="panel" aria-labelledby="now-chapters" style={{ marginTop: 16 }}>
+          <section className="panel" aria-labelledby="now-chapters">
             <h2 id="now-chapters" style={{ fontSize: 17, margin: "0 0 8px" }}>{`再生中：${player.current.title}`}</h2>
             <ChapterList
               chapters={player.current.chapters}
@@ -118,13 +121,8 @@ export function LibraryView() {
             />
           </section>
         ) : null}
-        {!loading && !items.length && !error ? (
-          <div className="panel">
-            <p>購入した作品はまだありません。</p>
-            <a className="btn" href="/">作品を探す</a>
-          </div>
-        ) : null}
-        <ul className="rows">
+        {!loading && !items.length && !error ? <EmptyState text="購入した作品はまだありません。" href="/" action="作品を探す" /> : null}
+        {items.length ? <ul className="rows">
           {items.map((i) => {
             const note = GRANT_NOTE[i.grant];
             const current = player.current?.trackId === i.trackId;
@@ -154,8 +152,9 @@ export function LibraryView() {
               </li>
             );
           })}
-        </ul>
-        {cursor ? <button className="btn ghost" type="button" disabled={loading} onClick={() => void load(cursor)}>もっと見る</button> : null}
+        </ul> : null}
+        {cursor ? <div className="cta"><button className="btn ghost" type="button" disabled={loading} onClick={() => void load(cursor)}>もっと見る</button></div> : null}
+        </div>
         </div>
       </main>
       {playlists.enabled ? <AddToPlaylistDialog item={adding} state={playlists} onClose={() => setAdding(null)} /> : null}

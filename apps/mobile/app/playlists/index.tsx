@@ -3,20 +3,33 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { api } from "../../src/api";
+import { useAuth } from "../../src/auth";
 import { Banner, Icon } from "../../src/components";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
 import { theme } from "../../src/theme";
-import { Artwork, Button, s, StateView, Sub } from "../../src/ui";
+import { Button, ja, LoginPrompt, PlaylistArt, s, StateView, Sub } from "../../src/ui";
 
 /** Playlists (P2-2, ADR-0016): the account's playlists and "create". Opened from the library tab. */
 export default function Playlists() {
+  const { signedIn, ready } = useAuth();
   const pl = usePlaylists();
   const net = useConnectivity();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useFocusEffect(useCallback(() => void pl.reload(), [pl.reload]));
+
+  if (!ready) return <StateView loading />;
+  // Signed out: the shared login prompt only, no create form (A20).
+  if (!signedIn) {
+    return (
+      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+        <Stack.Screen options={{ title: "プレイリスト" }} />
+        <LoginPrompt message="ログインすると、購入した作品でプレイリストを作れます。" onLogin={() => router.push("/login")} />
+      </View>
+    );
+  }
 
   const full = pl.items.length >= PLAYLIST_MAX;
   async function create() {
@@ -45,7 +58,7 @@ export default function Playlists() {
         keyExtractor={(p) => p.id}
         ListHeaderComponent={
           <View style={{ gap: theme.space(1.5), marginBottom: theme.space(1.5) }}>
-            {pl.stale || !net.online ? <Banner tone="warn">オフラインです。前回読み込んだ内容を表示しています。作成・編集はオンラインのときにできます。</Banner> : null}
+            {pl.stale || !net.online ? <Banner tone="caution">オフラインです。前回読み込んだ内容を表示しています。作成・編集はオンラインのときにできます。</Banner> : null}
             <Text style={s.sub} nativeID="new-playlist-label">新しいプレイリスト</Text>
             <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
               <TextInput
@@ -63,12 +76,12 @@ export default function Playlists() {
               />
               <Button label="作成" onPress={() => void create()} disabled={full || !name.trim() || !net.online} busy={busy} />
             </View>
-            {full ? <Sub>{`プレイリストは ${PLAYLIST_MAX} 個まで作れます。使わないものを削除してください。`}</Sub> : null}
+            {full ? <Sub>{`プレイリストは${PLAYLIST_MAX}個まで作れます。使わないものを削除してください。`}</Sub> : null}
             {error || pl.error ? <Banner tone="warn">{error ?? pl.error}</Banner> : null}
           </View>
         }
         ListEmptyComponent={
-          <StateView loading={pl.loading && !pl.items.length} empty={"プレイリストはまだありません。\n名前を付けて作成し、ライブラリの作品の「＋」から追加します。"} />
+          <StateView loading={pl.loading && !pl.items.length} empty="プレイリストはまだありません。名前を付けて作成し、ライブラリの作品の追加ボタンから入れます。" />
         }
         renderItem={({ item }) => (
           <Pressable
@@ -78,9 +91,9 @@ export default function Playlists() {
             accessibilityLabel={`${item.name}、${playlistCountText(item)}、${formatDuration(item.durationMs)}`}
             accessibilityHint="プレイリストを開きます"
           >
-            <Artwork uri={item.artworkUrls[0] ?? null} size={60} label="" seed={item.name} />
+            <PlaylistArt urls={item.artworkUrls} size={60} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={s.body} numberOfLines={1}>{item.name}</Text>
+              <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
               <Sub numberOfLines={1}>{[playlistCountText(item), item.durationMs ? formatDuration(item.durationMs) : null].filter(Boolean).join("・")}</Sub>
             </View>
             <Icon name="chevron-forward" size={20} color={theme.sub} />

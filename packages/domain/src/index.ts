@@ -32,3 +32,4 @@ export * from "./gifts";
 export * from "./cards";
 export * from "./email";
 export * from "./auth-email";
+export * from "./phrase/phrase";

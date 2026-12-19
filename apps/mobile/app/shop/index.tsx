@@ -7,7 +7,7 @@ import { useCart } from "../../src/cart";
 import { useAsync } from "../../src/hooks";
 import { ITEM_STATUS, kindLabel, ShopPhoto, yen } from "../../src/shop";
 import { FONT_JP, theme } from "../../src/theme";
-import { EnLabel, s, StateView } from "../../src/ui";
+import { EnLabel, ja, s, StateView, Tag } from "../../src/ui";
 
 /**
  * Shop (ADR-0031, FEATURE_SHOP_*): goods and box lotteries. Goods and goods-prize lotteries are paid
@@ -29,11 +29,8 @@ export default function ShopScreen() {
   const goods = items.filter((i) => i.kind === "goods");
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
-      <Stack.Screen options={{ title: "ショップ" }} />
-      <View style={{ gap: 4 }}>
-        <EnLabel color={theme.brandRed}>SHOP</EnLabel>
-        <Text style={s.h1} accessibilityRole="header">グッズ・くじ</Text>
-      </View>
+      {/* One heading: the screen title. The sections below carry the quiet English labels (A52). */}
+      <Stack.Screen options={{ title: "グッズ・くじ" }} />
       {!st.data ? (
         <StateView loading={st.loading} error={st.error} onRetry={st.reload} />
       ) : items.length === 0 ? (
@@ -78,6 +75,7 @@ function Head({ title, en }: { title: string; en: string }) {
 function ItemCard({ item }: { item: ShopItemView }) {
   const lottery = item.kind === "lottery";
   const meta = lottery ? `1回 ${yen(item.priceJpy)}・残り ${item.stockLeft} / ${item.stockTotal}` : `${yen(item.priceJpy)}${item.shippingJpy ? `・送料 ${yen(item.shippingJpy)}` : ""}`;
+  const off = item.status !== "on_sale";
   return (
     <Pressable
       accessibilityRole="button"
@@ -85,12 +83,16 @@ function ItemCard({ item }: { item: ShopItemView }) {
       onPress={() => router.push(`/shop/${item.id}`)}
       style={({ pressed }) => [s.card, { flexDirection: "row", gap: theme.space(1.5), alignItems: "center", opacity: pressed ? 0.75 : 1 }]}
     >
-      <ShopPhoto uri={item.imageUrl} size={88} label="" />
+      <ShopPhoto uri={item.imageUrl} size={88} label="" kind={lottery && item.lotteryMode === "digital" ? (item.prizes.some((p) => p.digitalKind === "audio") ? "voice" : "wallpaper") : "goods"} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={{ fontFamily: FONT_JP, fontSize: 11.5, color: theme.sub, letterSpacing: 1 }}>{`${kindLabel(item)}${item.cast ? `・${item.cast.name}` : ""}`}</Text>
-        <Text style={s.tileTitle} numberOfLines={2}>{item.title}</Text>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: theme.space(1) }}>
+          <Text style={{ flex: 1, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 18, color: theme.sub }} numberOfLines={1}>{kindLabel(item)}</Text>
+          {off ? <Tag label={ITEM_STATUS[item.status]} tone={item.status === "upcoming" ? "caution" : "neutral"} /> : null}
+        </View>
+        <Text style={s.tileTitle} numberOfLines={2}>{ja(item.title)}</Text>
+        {/* Cast on its own line, cut with … rather than broken mid-name (A53). */}
+        {item.cast ? <Text style={s.sub} numberOfLines={1}>{ja(item.cast.name)}</Text> : null}
         <Text style={s.sub} numberOfLines={1}>{meta}</Text>
-        {item.status !== "on_sale" ? <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: theme.brandRed }}>{ITEM_STATUS[item.status]}</Text> : null}
       </View>
     </Pressable>
   );

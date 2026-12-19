@@ -5,7 +5,7 @@ import { BonusPanel } from "./BonusPanel";
 import { TextCorrection } from "./Correction";
 import { FileDownloadPanel } from "./FileDownloadPanel";
 import { PhotobookPanel } from "./PhotobookPanel";
-import { adm, fmtDate, fmtDur, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
+import { adm, fmtDate, fmtDur, Help, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
 
 /** Every publish condition (SPEC 7) in display order; the server's publish_blockers() decides. */
 const CONDITIONS: { label: string; codes: string[] }[] = [
@@ -65,7 +65,7 @@ export function ProductView({ id }: { id: string }) {
         {p.status === "published" && !p.cardOnly ? <a className="btn ghost small" href={`/products/${p.slug}`} target="_blank" rel="noreferrer">ストアで見る</a> : null}
       </PageHead>
       <p className="sub">
-        {p.castName}・{KIND_LABEL[p.kind]}・{yen(p.priceJpy)}・版 {p.version}・/{p.slug}
+        {p.castName}・{KIND_LABEL[p.kind]}・{yen(p.priceJpy)}・/{p.slug}
         {p.publishedAt ? `・初回公開 ${fmtDate(p.publishedAt)}` : ""}
       </p>
 
@@ -83,7 +83,9 @@ export function ProductView({ id }: { id: string }) {
           <Distribution p={p} onSaved={reload} />
           <section className="panel" aria-labelledby="gate">
             <h2 id="gate">公開条件</h2>
-            <p className="sub">すべてに ✓ が付くと公開できます。「QC 済み」は、音源を耳で聴いて問題なしと確認した状態です（トラックの画面で行います）。</p>
+            <Help lead="すべてに ✓ が付くと公開できます。">
+              「QC 済み」は、音源を耳で聴いて問題なしと確認した状態です（トラックの画面で行います）。
+            </Help>
             {p.cardOnly ? <p className="hint">カード限定の作品は、ストアの販売 ID（SKU）がなくても公開できます。公開した時点で収録内容が確定します。</p> : null}
             <ul className="checks">
               {(p.kind === "sleep"
@@ -121,7 +123,7 @@ export function ProductView({ id }: { id: string }) {
                 </button>
               </div>
             ) : null}
-            {p.status !== "published" ? <p className="hint">承認は版（{p.version}）ごとです。内容を変更すると承認はやり直しになります。</p> : null}
+            {p.status !== "published" ? <p className="hint">承認は内容の版（いまは第 {p.version} 版）ごとです。内容を変更すると承認はやり直しになります。</p> : null}
           </section>
           {p.status === "published" ? <Delist id={id} onDone={reload} /> : null}
         </div>
@@ -142,7 +144,9 @@ function Details({ p, editable, onSaved }: { p: AdminProductDetail; editable: bo
     <section className="panel" aria-labelledby="details">
       <h2 id="details">作品情報</h2>
       {!editable ? (
-        <p className="note">販売中の作品は、タイトルと説明文の誤字・表記ゆれだけ、販売を止めずに直せます（下の「誤字・表記を直す」）。価格・種類・販売期間・収録内容を変えるときは、販売停止してから編集し、再度承認・公開します。</p>
+        <Help lead="販売中は、タイトルと説明文の誤字・表記ゆれだけ直せます（下の「誤字・表記を直す」）。">
+          価格・種類・販売期間・収録内容を変えるときは、販売停止してから編集し、再度承認・公開します。
+        </Help>
       ) : null}
       {!editable && p.status === "published" ? (
         <TextCorrection path={`products/${p.id}/correct`} title={p.title} description={p.description} onSaved={onSaved} storeNameNote onOpenChange={setFixing} />
@@ -283,7 +287,7 @@ function Composition({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Pro
               disabled={!dirty || ids.length === 0 || busy != null}
               onClick={() => run("tracks", async () => { await adm("PUT", `products/${p.id}/tracks`, { expectedVersion: p.version, trackIds: ids }); await onSaved(); }, "収録内容を保存しました")}
             >
-              収録内容を保存
+              保存
             </button>
             {p.kind === "short" && ids.length > 1 ? <span className="sub">10分（単品）は通常 1 トラックです。</span> : null}
           </div>
@@ -308,9 +312,11 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
   return (
     <section className="panel" aria-labelledby="skus">
       <h2 id="skus">販売 ID（SKU）</h2>
-      <p className="sub">SKU は、App Store・Google Play・Stripe（Web）それぞれに作った「商品の番号」です。各ストアの管理画面で商品を作り、その ID をここに登録すると、その作品を売れるようになります。</p>
+      <Help lead="SKU は、各ストアに作った「商品の番号」です。登録すると、その作品を売れるようになります。">
+        App Store・Google Play・Stripe（Web）それぞれの管理画面で商品を作り、その ID をここに登録します。
+      </Help>
       {p.skus.length ? (
-        <table className="t">
+        <table className="t sku-table">
           <thead><tr><th>ストア</th><th>ID</th><th>環境</th><th>状態</th><th /></tr></thead>
           <tbody>
             {p.skus.map((s) => (
@@ -320,7 +326,8 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
                 <td className="sub">{s.environment === "any" ? "共通" : s.environment === "sandbox" ? "テスト" : "本番"}</td>
                 <td><Status s={s.active ? "ok" : "draft"} label={s.active ? "有効" : "無効"} /></td>
                 <td className="num">
-                  <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => run(s.id, async () => { await adm("PATCH", `skus/${s.id}`, { active: !s.active }); await onSaved(); })}>
+                  <button type="button" className={`btn small ${s.active ? "danger" : "ghost"}`} disabled={busy != null}
+                    onClick={() => { if (s.active && !window.confirm(`${s.externalId} を無効にしますか？（このストアでの販売に使われなくなります）`)) return; void run(s.id, async () => { await adm("PATCH", `skus/${s.id}`, { active: !s.active }); await onSaved(); }); }}>
                     {s.active ? "無効にする" : "有効にする"}
                   </button>
                 </td>
@@ -331,8 +338,8 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
       ) : (
         <p className="empty">まだ登録されていません。</p>
       )}
-      {!p.compositionFrozen && p.tracks.length > 0 ? <p className="note">最初の SKU を登録すると収録内容が確定し、以後は変更できません。</p> : null}
-      {!p.compositionFrozen && p.kind === "photobook" ? <p className="note">最初の SKU を登録すると種類（写真集のみ）が確定し、以後は変更できません。写真の構成は、審査に出すまで変更できます。</p> : null}
+      {!p.compositionFrozen && p.tracks.length > 0 ? <p className="note caution">最初の SKU を登録すると収録内容が確定し、以後は変更できません。</p> : null}
+      {!p.compositionFrozen && p.kind === "photobook" ? <p className="note caution">最初の SKU を登録すると種類（写真集のみ）が確定し、以後は変更できません。写真の構成は、審査に出すまで変更できます。</p> : null}
       <form
         className="form"
         onSubmit={(e) => {
@@ -341,7 +348,7 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
             await adm("POST", `products/${p.id}/skus`, f);
             setF({ ...f, externalId: "" });
             await onSaved();
-          }, "登録しました（有効にするまで販売には使われません）");
+          }, "追加しました（有効にするまで販売には使われません）");
         }}
       >
         <div className="two">
@@ -367,7 +374,7 @@ function Skus({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Promise<vo
           <span className="hint">{prov.hint}。ストア側で先に作成し、同じ ID を入力します。</span>
         </div>
         <div className="btn-row">
-          <button className="btn ghost" disabled={busy != null || (p.tracks.length === 0 && p.kind !== "photobook")}>SKU を登録</button>
+          <button className="btn ghost" disabled={busy != null || (p.tracks.length === 0 && p.kind !== "photobook")}>SKU を追加</button>
         </div>
       </form>
       {toast.node}
@@ -419,13 +426,15 @@ function Distribution({ p, onSaved }: { p: AdminProductDetail; onSaved: () => Pr
         <button type="button" className="chip" role="radio" aria-checked={!p.cardOnly} disabled={busy != null} onClick={() => choose(false)}>通常の配信（カードも発行できる）</button>
         <button type="button" className="chip" role="radio" aria-checked={p.cardOnly} disabled={busy != null} onClick={() => choose(true)}>ダウンロードカード限定</button>
       </div>
-      <p className="sub">
-        {p.cardOnly
-          ? "ストアの一覧・検索・キャストのページに出ず、アプリと Web では買えません（プレゼントもできません）。手に入れられるのはダウンロードカードだけで、作品ページは持っている人だけが見られます。"
-          : "ストアに並び、アプリと Web で買えます。同じ作品のダウンロードカードも発行できます。"}
-      </p>
+      {p.cardOnly ? (
+        <Help lead="ダウンロードカードだけで手に入る作品です。アプリと Web では買えません。">
+          ストアの一覧・検索・キャストのページに出ず、プレゼントもできません。作品ページは持っている人だけが見られます。
+        </Help>
+      ) : (
+        <p className="sub">ストアに並び、アプリと Web で買えます。同じ作品のダウンロードカードも発行できます。</p>
+      )}
       {confirming != null ? (
-        <div className="note warn" role="alert">
+        <div className="note caution" role="alert">
           <p style={{ margin: "0 0 8px" }}>
             {confirming
               ? "販売中の作品をカード限定にします。ストアから消え、アプリと Web では買えなくなります。持っている人はそのまま聴けます・見られます。"

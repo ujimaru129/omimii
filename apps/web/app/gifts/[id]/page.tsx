@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "プレゼント", robots: { index: f
 export default async function GiftSentPage({ params }: { params: Promise<{ id: string }> }) {
   if (readDeps().giftsEnabled !== true) notFound();
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <GiftSentView orderId={(await params).id} brandName={brandFromEnv(process.env).name} />
     </main>
   );

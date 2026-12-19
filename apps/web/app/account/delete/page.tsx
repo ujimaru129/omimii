@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "アカウントの削除（退会）
 
 export default function DeleteAccountPage() {
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <DeleteAccountView />
     </main>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { type AdminTrack, type Chapter, CHAPTER_KIND_LABEL, CHAPTER_KINDS, type ChapterKind, chapterProblems, formatBreakdown, formatClock, isSleepLength, parseClock } from "@mimii/domain";
 import { useState } from "react";
-import { adm, useAction, useToast } from "./ui";
+import { adm, Help, useAction, useToast } from "./ui";
 
 interface Row { start: string; kind: ChapterKind; label: string }
 
@@ -44,10 +44,10 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
   return (
     <section className="panel" aria-labelledby="chapters">
       <h2 id="chapters">内訳（チャプター）</h2>
-      <p className="sub">
-        長尺（睡眠）作品では必須です。購入前の作品ページに「セリフ 約15分・環境音 約1時間30分」のように表示され、プレイヤーでは頭出しに使えます。
+      <Help lead="長尺（睡眠）作品では必須です。">
+        購入前の作品ページに「セリフ 約15分・環境音 約1時間30分」のように表示され、プレイヤーでは頭出しに使えます。
         {long ? "" : "60〜120 分の音源は長尺として販売できます。"}
-      </p>
+      </Help>
       {locked ? <p className="note">承認・公開済みの作品に入っているため編集できません。</p> : null}
       <form
         className="form"
@@ -87,7 +87,10 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
             <button type="button" className="btn ghost small" disabled={rows.length >= 50} onClick={() => setRows([...rows, { start: "", kind: rows.at(-1)?.kind ?? "ambient", label: "" }])}>行を追加</button>
             <button className="btn ghost" disabled={"problem" in parsed}>保存</button>
             {t.chapters ? (
-              <button type="button" className="btn ghost small" onClick={() => void run("chapters-clear", async () => { await adm("PATCH", `tracks/${t.id}`, { chapters: null }); setRows(toRows(null)); await onSaved(); }, "内訳を削除しました")}>内訳を削除</button>
+              <button type="button" className="btn danger small" onClick={() => {
+                if (!window.confirm("内訳を削除しますか？")) return;
+                void run("chapters-clear", async () => { await adm("PATCH", `tracks/${t.id}`, { chapters: null }); setRows(toRows(null)); await onSaved(); }, "内訳を削除しました");
+              }}>内訳を削除</button>
             ) : null}
           </div>
         </fieldset>

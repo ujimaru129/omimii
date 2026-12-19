@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "購入の確認", robots: { index: f
 
 export default function ConfirmingPage() {
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <Suspense>
         <ConfirmingView />
       </Suspense>

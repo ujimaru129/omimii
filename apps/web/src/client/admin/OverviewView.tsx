@@ -1,7 +1,8 @@
 "use client";
 import type { AdminOverview } from "@mimii/domain";
 import { BillingAttentionCards } from "./OrdersView";
-import { fmtDate, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
+import { Ja } from "../Ja";
+import { fmtDate, Help, hasRole, JOB_LABEL, KIND_LABEL, Loading, PageHead, Status, useAdmin, useMe } from "./ui";
 
 export function OverviewView() {
   const me = useMe();
@@ -32,11 +33,11 @@ export function OverviewView() {
         <a className="btn" href="/admin/products?new=1">作品を追加</a>
       </PageHead>
       <div className="cards">
-        <a className="stat" href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>まだお客さんには見えない作品。</small></a>
-        <a className="stat" href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>承認が済み、公開の操作を待っている作品。</small></a>
-        <a className="stat" href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売している作品。</small></a>
-        <a className={`stat${data.pendingQc.length ? " alert" : ""}`} href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認（QC）待ちの音源</span><small>公開前に耳で確認する音源。下の一覧から聴きます。</small></a>
-        <a className={`stat${data.failedJobs.length ? " alert" : ""}`} href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>変換などが失敗した音源。下の一覧から開いて再実行します。</small></a>
+        <a className="stat" href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>お客さんにはまだ見えません</small></a>
+        <a className="stat" href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>公開の操作を待っています</small></a>
+        <a className="stat" href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売しています</small></a>
+        <a className={`stat${data.pendingQc.length ? " alert" : ""}`} href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認（QC）待ちの音源</span><small>下の一覧から聴いて確認</small></a>
+        <a className={`stat${data.failedJobs.length ? " alert" : ""}`} href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>下の一覧から開いて再実行</small></a>
       </div>
       {seesBilling ? <BillingAttentionCards /> : null}
       {hasRole(me, "finance") ? (
@@ -46,7 +47,9 @@ export function OverviewView() {
       {data.contractEnded.length ? (
         <section className="panel" aria-labelledby="contract-ended">
           <div className="panel-head"><h2 id="contract-ended">契約が終了したキャスト</h2></div>
-          <p className="sub">有効な契約がないため、新規の販売は自動で止まっています（ストア・Web とも）。購入済みの人の再生は止まっていません。契約で既購入者への提供が認められていない場合は、根拠を確認してトラックごとに再生を停止してください。</p>
+          <Help lead="有効な契約がないため、新規の販売は自動で止まっています（ストア・Web とも）。">
+            購入済みの人の再生は止まっていません。契約で既購入者への提供が認められていない場合は、根拠を確認してトラックごとに再生を停止してください。
+          </Help>
           <table className="t">
             <thead><tr><th>キャスト</th><th>契約終了</th><th>既購入者への提供</th><th>再生停止済み</th></tr></thead>
             <tbody>
@@ -66,7 +69,9 @@ export function OverviewView() {
       <div className="cols">
         <section className="panel" id="qc">
           <div className="panel-head"><h2>聴いて確認（QC）待ち</h2></div>
-          <p className="sub">QC は「品質確認」のことです。ノイズ・音切れ・音量・試聴の切り出し位置を耳で確かめ、問題なければ合格にします。</p>
+          <Help lead="QC（品質確認）は、音源を耳で聴いて確かめることです。">
+            ノイズ・音切れ・音量・試聴の切り出し位置を耳で確かめ、問題なければ合格にします。
+          </Help>
           {data.pendingQc.length === 0 ? (
             <p className="empty">確認待ちの音源はありません。</p>
           ) : (
@@ -75,7 +80,7 @@ export function OverviewView() {
               <tbody>
                 {data.pendingQc.map((a) => (
                   <tr key={a.assetId}>
-                    <td><a className="title" href={`/admin/tracks/${a.trackId}`}>{a.trackTitle}</a></td>
+                    <td className="col-title"><a className="title" href={`/admin/tracks/${a.trackId}`}><Ja>{a.trackTitle}</Ja></a></td>
                     <td>{a.kind === "delivery" ? "配信用" : "試聴"}</td>
                     <td className="num">v{a.version}</td>
                     <td className="num"><a className="btn ghost small" href={`/admin/tracks/${a.trackId}#qc-${a.assetId}`}>聴く</a></td>
@@ -95,7 +100,7 @@ export function OverviewView() {
               <tbody>
                 {data.reviewQueue.map((r) => (
                   <tr key={r.id}>
-                    <td><a className="title" href={`/admin/products/${r.id}`}>{r.title}</a><div className="sub">{r.castName}・{KIND_LABEL[r.kind]}</div></td>
+                    <td className="col-title"><a className="title" href={`/admin/products/${r.id}`}><Ja>{r.title}</Ja></a><div className="sub">{r.castName}・{KIND_LABEL[r.kind]}</div></td>
                     <td className="num"><Status s={r.status} /></td>
                   </tr>
                 ))}

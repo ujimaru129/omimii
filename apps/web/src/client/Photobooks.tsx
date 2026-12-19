@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { usePreparingPoll } from "./poll";
+import { LoginPrompt, NoImage } from "./ui";
 
 /** Tickets are renewed this long before they expire (the list is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -43,7 +44,7 @@ export function LibraryPhotobooks() {
         {items.map((b) => (
           <li key={b.productId}>
             <a href={`/library/photobooks/${b.productId}`}>
-              {b.coverUrl ? <img src={b.coverUrl} alt="" loading="lazy" /> : <span className="ph" aria-hidden="true" />}
+              {b.coverUrl ? <img src={b.coverUrl} alt="" loading="lazy" /> : <NoImage kind="photo" className="ph" />}
               <b>{b.title}</b>
               <span className="sub">{`${b.cast.name}・${b.photoCount}枚`}</span>
             </a>
@@ -200,20 +201,17 @@ export function PhotobookViewer({ id }: { id: string }) {
   if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
   if (!signedIn) {
     return (
-      <main className="wrap narrow" style={{ paddingTop: 48 }}>
-        <div className="panel">
-          <h1 style={{ fontSize: 28 }}>写真集</h1>
-          <p>購入した写真集は、ログインすると表示されます。</p>
-          <a className="btn" href={`/login?next=${encodeURIComponent(`/library/photobooks/${id}`)}`}>ログイン</a>
-        </div>
+      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+        <h1 className="page-title">写真集</h1>
+        <LoginPrompt next={`/library/photobooks/${id}`} reason="購入した写真集は、ログインすると表示されます。" />
       </main>
     );
   }
   if (error && !book) {
     return (
-      <main className="wrap narrow" style={{ paddingTop: 48 }}>
+      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
         <p className="note warn" role="alert">{error}</p>
-        <a className="btn ghost" href="/library">ライブラリに戻る</a>
+        <div className="cta"><a className="btn ghost" href="/library">ライブラリに戻る</a></div>
       </main>
     );
   }
@@ -259,7 +257,7 @@ export function PhotobookViewer({ id }: { id: string }) {
             );
           })}
         </ol>
-        <p className="sub" style={{ fontSize: 12 }}>← → キーでも移動できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
+        <p className="sub">← → キーでも移動できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
       </section>
     </main>
   );

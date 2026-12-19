@@ -11,7 +11,7 @@ import { Banner, formatRemaining, IconButton, Sheet } from "../src/components";
 import { type RepeatMode, usePlayer } from "../src/player";
 import { NightGlow } from "../src/motion";
 import { FONT_JP, night, theme } from "../src/theme";
-import { Artwork, Button, EnLabel, s, Sub } from "../src/ui";
+import { Artwork, Button, EnLabel, ja, s, Sub } from "../src/ui";
 
 /**
  * L02 プレイヤー (D: always B ナイト, ADR-0030 — people listen in a dark room before sleep): night ground
@@ -61,7 +61,7 @@ export default function PlayerScreen() {
         <IconButton icon="chevron-down" label="プレイヤーを閉じる" onPress={() => router.back()} size={44} iconSize={24} color={night.text} style={ring} />
         <View style={{ alignItems: "center", flex: 1, gap: 2 }}>
           <EnLabel color={night.sub} size={10} spacing={3}>NOW PLAYING</EnLabel>
-          <Text style={{ color: night.sub, fontFamily: FONT_JP, fontSize: theme.font.tiny }}>
+          <Text style={{ color: night.sub, fontFamily: FONT_JP, fontSize: theme.font.small }}>
             {p.offline ? "ダウンロード済みを再生中" : "ストリーミング再生中"}
           </Text>
         </View>
@@ -75,9 +75,9 @@ export default function PlayerScreen() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
           <View style={{ flex: 1, gap: 3 }}>
             {p.queue.length > 1 ? <EnLabel color={night.lime} size={10.5} spacing={2.8}>{`TRACK ${String(p.index + 1).padStart(2, "0")} / ${String(p.queue.length).padStart(2, "0")}`}</EnLabel> : null}
-            <Text style={[s.h1, { fontSize: 24, color: night.text }]} accessibilityRole="header" numberOfLines={2}>{p.current.title}</Text>
-            <Text style={[s.body, { color: night.sub }]} numberOfLines={1}>{p.current.castName}</Text>
-            {chapter ? <Text style={[s.sub, { color: night.lime }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{chapter.label}</Text> : null}
+            <Text style={[s.h1, { fontSize: 24, color: night.text }]} accessibilityRole="header" numberOfLines={2}>{ja(p.current.title)}</Text>
+            <Text style={[s.body, { color: night.sub }]} numberOfLines={1}>{ja(p.current.castName)}</Text>
+            {chapter ? <Text style={[s.sub, { color: night.lime }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{ja(chapter.label)}</Text> : null}
           </View>
         </View>
 
@@ -184,7 +184,7 @@ export default function PlayerScreen() {
                 ) : (
                   <Text style={[s.sub, { width: 20, color: night.sub }]}>{String(i + 1)}</Text>
                 )}
-                <Text style={[s.body, { flex: 1, color: i === p.index ? night.lime : night.text }]} numberOfLines={1}>{q.title}</Text>
+                <Text style={[s.body, { flex: 1, color: i === p.index ? night.lime : night.text }]} numberOfLines={1}>{ja(q.title)}</Text>
                 <Text style={[s.sub, { color: night.sub }]}>{formatClock(q.durationMs / 1000)}</Text>
               </Pressable>
             ))}
@@ -203,7 +203,8 @@ export default function PlayerScreen() {
   );
 }
 
-const timeText = { color: night.sub, fontFamily: FONT_JP, fontSize: theme.font.tiny, fontVariant: ["tabular-nums" as const] };
+/** Position / remaining time: 13pt and a lighter paper tone so it reads on night (A32). */
+const timeText = { color: "rgba(248,246,239,0.82)", fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 18, fontVariant: ["tabular-nums" as const] };
 
 const ring = { borderWidth: 1, borderColor: "rgba(248,246,239,0.3)" };
 const pill = { flex: 1, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8, minHeight: 46, paddingHorizontal: 12, borderRadius: 23, backgroundColor: night.glass, borderWidth: 1, borderColor: night.glassLine };

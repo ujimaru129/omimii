@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import type { EmailSettings } from "@mimii/domain";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
@@ -99,9 +100,16 @@ export default function Me() {
     <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
       <TabHeader title="マイページ" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: signedIn ? theme.accent : theme.elevated, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants">
-          <Text style={{ color: signedIn ? theme.onAccent : theme.sub, fontFamily: FONT_JP, fontSize: 26 }}>{signedIn ? (email?.[0] ?? "・").toUpperCase() : "?"}</Text>
-        </View>
+        {signedIn ? (
+          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Text style={{ color: theme.onAccent, fontFamily: FONT_JP, fontSize: 26 }}>{(email?.[0] ?? "・").toUpperCase()}</Text>
+          </View>
+        ) : (
+          // Signed out: a person icon, not a question mark (A39).
+          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: theme.elevated, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <Ionicons name="person-outline" size={30} color={theme.sub} />
+          </View>
+        )}
         <View style={{ flex: 1, gap: 2 }}>
           {!ready ? <Sub>確認中…</Sub> : signedIn ? (
             <>
@@ -124,7 +132,7 @@ export default function Me() {
             disabled={restoring || !storeAvailable}
             onPress={() => void restore()}
           />
-          {!storeAvailable ? <Sub>この環境ではストア決済を利用できません。</Sub> : null}
+          {!storeAvailable ? <Sub>この環境ではストアでのお支払いを利用できません。</Sub> : null}
           {restoreMsg ? <Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner> : null}
           <Sub>別のApple ID / Googleアカウントで購入した作品は復元できません。</Sub>
         </Section>
@@ -165,7 +173,8 @@ export default function Me() {
       ) : null}
 
       <Section title="再生とダウンロード">
-        <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} disabled={!signedIn} icon="download-outline" />
+        {/* Signed out there is nothing to manage: the row is hidden rather than greyed out (A42). */}
+        {signedIn ? <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} icon="download-outline" /> : null}
         <SwitchRow label="Wi-Fi接続時のみダウンロード" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
       </Section>
 

@@ -149,8 +149,15 @@ export const KIND_LABEL: Record<string, string> = { short: "10分", story: "セ�
 export const ROLE_LABEL: Record<StaffRole, string> = { admin: "管理者", editor: "編集", finance: "経理", support: "サポート" };
 export const JOB_LABEL: Record<string, string> = { probe: "マスター検査", transcode_delivery: "配信用に変換", make_preview: "試聴を切り出し" };
 
+/** Dates in the CMS read 「2026/12/18 14:30」 (docs/design/ui-rules.md rule 8). */
 export const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+/** A calendar day: 「2026/12/18」. Takes YYYY-MM-DD (or an ISO timestamp, whose local day is shown). */
+export const fmtDay = (s: string | null) => {
+  if (!s) return "—";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.replace(/-/g, "/");
+  return new Date(s).toLocaleDateString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit" });
+};
 export const fmtDur = (ms: number | null) => (ms == null ? "—" : `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`);
 export const fmtBytes = (n: number | null) =>
   n == null ? "—" : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
@@ -234,6 +241,30 @@ export function PageHead({ title, crumbs, children }: { title: ReactNode; crumbs
       {children ? <div className="btn-row">{children}</div> : null}
     </div>
   );
+}
+
+/**
+ * Help text (docs/design/ui-rules.md rule 9): the first line is always visible; the rest opens with
+ * 「説明を見る」. `field` is for the note under a form field (hint size). Important irreversible or expiry
+ * notices are not help: they are a `.note.caution` band.
+ */
+export function Help({ lead, children, field, id }: { lead: ReactNode; children?: ReactNode; field?: boolean; id?: string }) {
+  return (
+    <div className={field ? "help field-help" : "help"} id={id}>
+      <p className={field ? "hint" : "sub"}>{lead}</p>
+      {children ? (
+        <details>
+          <summary>説明を見る</summary>
+          <div className="help-more">{children}</div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+/** The same test-environment band on every screen (rule 9): a grey notice, one wording. */
+export function TestEnvNote() {
+  return <p className="note env">テスト環境です。サンドボックス（テスト決済）の注文で集計しています。</p>;
 }
 
 export function Loading({ error }: { error?: unknown }) {

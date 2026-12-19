@@ -6,7 +6,8 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ImageField } from "./ImageField";
-import { adm, fmtDate, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+import { Ja } from "../Ja";
+import { adm, fmtDate, Help, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 /**
  * Goods and lotteries (ADR-0031). Editors build drafts; only an admin publishes or registers store
@@ -49,7 +50,7 @@ export function ShopItemsView() {
         {canEdit ? <button type="button" className="btn" onClick={() => setCreating(true)}>商品を追加</button> : null}
       </PageHead>
       {data && !data.enabled ? (
-        <p className="note warn">ショップ機能はオフです（FEATURE_SHOP_GOODS / FEATURE_SHOP_LOTTERY）。公開してもストアには表示されません。</p>
+        <p className="note">ショップ機能はオフです（FEATURE_SHOP_GOODS / FEATURE_SHOP_LOTTERY）。公開してもストアには表示されません。</p>
       ) : null}
       {creating ? <ItemForm item={null} onDone={(id) => (location.href = `/admin/shop/${id}`)} onClose={() => setCreating(false)} /> : null}
       {!data ? (
@@ -65,7 +66,7 @@ export function ShopItemsView() {
             <tbody>
               {data.items.map((i) => (
                 <tr key={i.id}>
-                  <td><a className="title" href={`/admin/shop/${i.id}`}>{i.title}</a><div className="sub">/{i.slug}</div></td>
+                  <td className="col-title"><a className="title" href={`/admin/shop/${i.id}`}><Ja>{i.title}</Ja></a><div className="sub">/{i.slug}</div></td>
                   <td>{KIND_TEXT(i)}</td>
                   <td className="num">{yen(i.priceJpy)}{i.kind === "lottery" ? " / 回" : ""}</td>
                   <td className="num">{i.stockLeft} / {i.stockTotal}{i.heldUnits ? <div className="sub">決済中 {i.heldUnits}</div> : null}</td>
@@ -131,7 +132,7 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
     <section className="panel" aria-labelledby={`f-${id}`}>
       <div className="panel-head">
         <h2 id={`f-${id}`}>{item ? "商品の内容" : "商品を追加"}</h2>
-        {onClose ? <button type="button" className="btn ghost small" onClick={onClose}>閉じる</button> : null}
+        {onClose ? <button type="button" className="btn ghost small" onClick={onClose}>やめる</button> : null}
       </div>
       {live ? <p className="hint">公開後に変えられるのは、説明・注意事項・発送目安・販売終了日時だけです（価格・種類・販売開始は固定）。</p> : null}
       <form className="form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -206,10 +207,10 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
           <label htmlFor={`notes-${id}`}>{f.kind === "lottery" ? "くじのルール・注意事項（必須）" : "注意事項"}</label>
           <textarea id={`notes-${id}`} className="input" maxLength={2000} value={f.notes} onChange={(e) => set("notes", e.target.value)}
             placeholder={f.kind === "lottery" ? "例：ハズレなし。残っている賞の中から抽選します。特定の賞を揃えると別の景品がもらえる仕組みはありません。" : ""} />
-          <span className="hint">アプリにも同じ文が出ます。「サイト」「Web で買う」など、Web やほかの買い方には触れないでください（ストアの審査で問題になります）。</span>
+          <Help field lead="アプリにも同じ文が出ます。Web やほかの買い方には触れないでください。">「サイト」「Web で買う」などの言葉はストアの審査で問題になります。</Help>
         </div>
         <div className="btn-row">
-          <button className="btn" disabled={busy != null}>{item ? "保存" : "下書きを作る"}</button>
+          <button className="btn" disabled={busy != null}>{item ? "保存" : "下書きを作成"}</button>
         </div>
       </form>
       {toast.node}
@@ -272,7 +273,7 @@ function Publish({ item, refresh }: { item: AdminShopItem; refresh: () => Promis
           <ul className="checks">
             {checks.map((c) => <li key={c.text}><span className={c.ok ? "ok" : "ng"} aria-hidden="true">{c.ok ? "✓" : "×"}</span><span>{c.text}<span className="visually-hidden">{c.ok ? "（済み）" : "（未完了）"}</span></span></li>)}
           </ul>
-          <p className="hint">公開すると価格・種類・販売開始日時{item.kind === "lottery" ? "・賞の内容と数" : ""}は変えられません。公開は管理者が行います。</p>
+          <p className="note caution">公開すると価格・種類・販売開始日時{item.kind === "lottery" ? "・賞の内容と数" : ""}は変えられません。公開は管理者が行います。</p>
           <div className="btn-row">
             <button type="button" className="btn" disabled={!isAdmin || busy != null || checks.some((c) => !c.ok)}
               onClick={() => { if (window.confirm(`「${item.title}」を公開しますか？`)) void run("publish", async () => { await adm("POST", `shop/items/${item.id}/publish`, {}); await refresh(); }, "公開しました"); }}>
@@ -419,7 +420,7 @@ function NewPrize({ item, choices, refresh }: { item: AdminShopItem; choices: Ad
     }}>
       <h3>賞を追加</h3>
       <PrizeFields id="new" f={f} set={(p) => setF((x) => ({ ...x, ...p }))} choices={choices} digital={digital} />
-      <div className="btn-row"><button className="btn small" disabled={busy != null}>追加</button></div>
+      <div className="btn-row"><button className="btn small" disabled={busy != null}>賞を追加</button></div>
       {toast.node}
     </form>
   );
@@ -487,25 +488,28 @@ function Skus({ item, refresh }: { item: AdminShopItem; refresh: () => Promise<v
   return (
     <section className="panel" aria-labelledby="skus">
       <h2 id="skus">アプリ内課金の商品（消耗型）</h2>
-      <p className="hint">
-        アプリではデジタル特典のくじを App Store / Google Play の消耗型アイテムで販売します。ストア側で商品を作り、価格を 1 回 {yen(item.priceJpy)} × 回数に合わせてから ID を登録してください。
-        アプリでの表示は FEATURE_SHOP_LOTTERY_IN_APP がオンのときだけです（ストア審査は未確認）。
-      </p>
+      <Help lead={`ストア側で商品を作り、価格を 1 回 ${yen(item.priceJpy)} × 回数に合わせてから ID を登録します。`}>
+        <p>アプリではデジタル特典のくじを App Store / Google Play の消耗型アイテムで販売します。</p>
+        <p>アプリでの表示は FEATURE_SHOP_LOTTERY_IN_APP がオンのときだけです（ストア審査は未確認）。</p>
+      </Help>
       {item.skus.length ? (
-        <table className="t">
+        <table className="t sku-table">
           <thead><tr><th>ストア</th><th>商品 ID</th><th>環境</th><th>回数</th><th>状態</th></tr></thead>
           <tbody>
             {item.skus.map((s) => (
               <tr key={`${s.provider}:${s.externalId}`}>
                 <td>{s.provider === "apple" ? "App Store" : "Google Play"}</td>
                 <td className="mono">{s.externalId}</td>
-                <td>{s.environment}</td>
+                <td>{s.environment === "any" ? "本番・テスト両方" : s.environment === "sandbox" ? "テストのみ" : "本番のみ"}</td>
                 <td className="num">{s.draws}</td>
                 <td>
                   <Status s={s.active ? "ok" : "draft"} label={s.active ? "有効" : "停止"} />
                   {isAdmin ? (
-                    <button type="button" className="btn ghost small" disabled={busy != null}
-                      onClick={() => void run("toggle", async () => { await adm("POST", `shop/items/${item.id}/skus`, { provider: s.provider, externalId: s.externalId, environment: s.environment, draws: s.draws, active: !s.active }); await refresh(); }, "更新しました")}>
+                    <button type="button" className={`btn small ${s.active ? "danger" : "ghost"}`} disabled={busy != null}
+                      onClick={() => {
+                        if (s.active && !window.confirm(`${s.externalId} の販売を停止しますか？`)) return;
+                        void run("toggle", async () => { await adm("POST", `shop/items/${item.id}/skus`, { provider: s.provider, externalId: s.externalId, environment: s.environment, draws: s.draws, active: !s.active }); await refresh(); }, "更新しました");
+                      }}>
                       {s.active ? "停止" : "有効にする"}
                     </button>
                   ) : null}
@@ -518,7 +522,7 @@ function Skus({ item, refresh }: { item: AdminShopItem; refresh: () => Promise<v
       {isAdmin ? (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
-          void run("sku", async () => { await adm("POST", `shop/items/${item.id}/skus`, { ...f, draws: Number(f.draws) }); setF((x) => ({ ...x, externalId: "" })); await refresh(); }, "登録しました");
+          void run("sku", async () => { await adm("POST", `shop/items/${item.id}/skus`, { ...f, draws: Number(f.draws) }); setF((x) => ({ ...x, externalId: "" })); await refresh(); }, "追加しました");
         }}>
           <div className="btn-row">
             <label className="visually-hidden" htmlFor="sku-p">ストア</label>
@@ -533,7 +537,7 @@ function Skus({ item, refresh }: { item: AdminShopItem; refresh: () => Promise<v
             </select>
             <label htmlFor="sku-d" className="sub">回数</label>
             <input id="sku-d" className="input sm" type="number" min={1} max={10} style={{ width: 80 }} value={f.draws} onChange={(e) => setF({ ...f, draws: Number(e.target.value) })} />
-            <button className="btn small" disabled={busy != null}>登録</button>
+            <button className="btn small" disabled={busy != null}>商品 ID を追加</button>
           </div>
         </form>
       ) : <p className="hint">登録は管理者が行います。</p>}
@@ -577,19 +581,19 @@ export function ShopOrdersView() {
       <PageHead title="発送管理" crumbs={[{ href: "/admin/shop", label: "ショップ" }]}>
         {filter === "to_ship" && data?.orders.length ? <button type="button" className="btn ghost" onClick={copyAll}>宛先をまとめてコピー（タブ区切り）</button> : null}
       </PageHead>
-      <p className="hint">
-        住所・電話番号は発送のためだけに使います。発送・取消から 180 日後、または退会時に自動で消去されます。画面の閲覧と操作は操作ログに残ります。
-      </p>
+      <Help lead="住所・電話番号は発送のためだけに使います。">
+        発送・取消から 180 日後、または退会時に自動で消去されます。画面の閲覧と操作は操作ログに残ります。
+      </Help>
       <nav className="chips" aria-label="状態で絞り込み">
         {FILTERS.map((t) => (
           <a key={t.v} className="chip" aria-current={!code && filter === t.v ? "page" : undefined} href={`/admin/shop/orders?filter=${t.v}`}>{t.label}</a>
         ))}
       </nav>
-      <form className="btn-row" method="get" action="/admin/shop/orders" role="search" aria-label="購入コードで探す">
+      <form className="btn-row" method="get" action="/admin/shop/orders" role="search" aria-label="購入コードで検索">
         <label htmlFor="shop-code">購入コード</label>
         <input id="shop-code" name="code" className="input sm mono" style={{ width: 140 }} placeholder="XXXX-XXXX" pattern="[0-9A-Za-z]{4}-[0-9A-Za-z]{4}"
           defaultValue={code ?? ""} title="くじの壁紙から読み取った購入コード（XXXX-XXXX）" />
-        <button type="submit" className="btn ghost small">探す</button>
+        <button type="submit" className="btn ghost small">検索</button>
         {code ? <a className="sub" href="/admin/shop/orders">解除</a> : null}
       </form>
       {!data ? <Loading error={error} /> : data.orders.length === 0 ? <p className="empty">該当する注文はありません。</p> : (

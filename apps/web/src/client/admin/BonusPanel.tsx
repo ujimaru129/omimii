@@ -5,7 +5,7 @@ import {
 } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { putSigned, sha256OfFile } from "./upload";
-import { adm, fmtBytes, fmtDur, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, fmtBytes, fmtDur, hasRole, Help, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const ACCEPT: Record<BonusKind, string> = {
   wallpaper: Object.keys(BONUS_CONTENT_TYPES.wallpaper).join(","),
@@ -88,10 +88,10 @@ function Bonuses({ data, productId, refresh }: { data: AdminBonuses; productId: 
         <h2 id="bonuses">購入特典（{data.items.length} 点）</h2>
         <span className="sub">{data.enabled ? "購入者に表示中（承認済みのもの）" : "機能オフ：購入者にはまだ表示されません"}</span>
       </div>
-      <p className="hint">
-        この作品の購入者全員に届く特典です。壁紙は購入者ごとに購入コードを埋め込んだ画像を端末に保存でき、ボイスと動画はアプリ・サイト内での再生だけです（ファイルは渡しません）。
-        契約で配布が認められた素材だけを登録し、契約番号を記録してください。撮影データ・タグは変換時に取り除かれます。
-      </p>
+      <Help lead="この作品の購入者全員に届く特典です。">
+        <p>壁紙は購入者ごとに購入コードを埋め込んだ画像を端末に保存でき、ボイスと動画はアプリ・サイト内での再生だけです（ファイルは渡しません）。</p>
+        <p>契約で配布が認められた素材だけを登録し、契約番号を記録してください。撮影データ・タグは変換時に取り除かれます。</p>
+      </Help>
       {canEdit ? (
         <div className={`drop${phase ? " busy" : ""}`}>
           <p className="sub">
@@ -270,7 +270,7 @@ function BonusRow({ b, index, total, refresh, onMove }: { b: AdminBonus; index: 
           <form className="btn-row" onSubmit={(e) => { e.preventDefault(); void post("reject", `bonuses/${b.id}/review`, { approved: false, note }, "差し戻しました").then(() => setNote("")); }}>
             <label className="visually-hidden" htmlFor={`brj-${b.id}`}>{name}の差し戻し理由</label>
             <input id={`brj-${b.id}`} className="input sm" style={{ flex: "1 1 200px" }} placeholder="差し戻し理由（3 文字以上）" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn ghost small" disabled={busy != null || note.trim().length < 3}>差し戻す</button>
+            <button className="btn danger small" disabled={busy != null || note.trim().length < 3}>差し戻す</button>
           </form>
         ) : null}
 

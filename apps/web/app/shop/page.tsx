@@ -2,7 +2,9 @@ import { formatYen } from "@mimii/domain";
 import { loadShopItems, shopEnabled, WEB_CLIENT } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Art } from "../../src/components";
+import { Ja } from "../../src/client/Ja";
+import { EmptyState, Tag } from "../../src/client/ui";
+import { Art, SectionHead } from "../../src/components";
 import { readDeps } from "../../src/deps";
 import { SHOP_STATUS_LABEL } from "../../src/shop";
 
@@ -18,28 +20,33 @@ export default async function ShopPage() {
   const goods = items.filter((i) => i.kind === "goods");
   return (
     <main className="wrap" style={{ paddingTop: 40 }}>
+      {/* browsing page top: the heading with its English label beside it; ご注文の確認 is its own link (W29) */}
       <section className="section">
-        <p className="eyebrow">SHOP</p>
-        <h1 style={{ fontSize: 34 }}>ショップ</h1>
-        <p className="sub">キャストのグッズと、ハズレなしのオンラインくじ。<a href="/shop/orders" style={{ textDecoration: "underline" }}>ご注文の確認</a></p>
+        <div className="title-row">
+          <h1>ショップ</h1>
+          <span className="en" aria-hidden="true">Shop</span>
+          <a className="head-link" href="/shop/orders">ご注文の確認</a>
+        </div>
+        <p className="sub"><Ja>キャストのグッズと、ハズレなしのオンラインくじ。</Ja></p>
       </section>
-      {[{ label: "オンラインくじ", list: lotteries }, { label: "グッズ", list: goods }].map((g) => g.list.length ? (
-        <section key={g.label} className="section" aria-label={g.label}>
-          <h2>{g.label}</h2>
+      {[{ id: "shop-lottery", label: "オンラインくじ", en: "Lottery", list: lotteries }, { id: "shop-goods", label: "グッズ", en: "Goods", list: goods }].map((g) => g.list.length ? (
+        <section key={g.id} className="section" aria-labelledby={g.id}>
+          <SectionHead id={g.id} title={g.label} en={g.en} />
           <ul className="grid">
             {g.list.map((i) => (
               <li key={i.id}>
                 <a className="tile" href={`/shop/${i.slug}`}>
                   <Art src={i.imageUrl} alt="" seed={i.title} label={i.kind === "lottery" ? "Lottery" : "Goods"} />
-                  <span className="t">{i.title}</span>
-                  <span className="s">{`${formatYen(i.priceJpy)}${i.kind === "lottery" ? "／1回" : ""}・${SHOP_STATUS_LABEL[i.status]}`}</span>
+                  <span className="t"><Ja>{i.title}</Ja></span>
+                  <span className="s">{`${formatYen(i.priceJpy)}${i.kind === "lottery" ? "／1回" : ""}`}</span>
+                  {i.status === "on_sale" ? null : <Tag>{SHOP_STATUS_LABEL[i.status]}</Tag>}
                 </a>
               </li>
             ))}
           </ul>
         </section>
       ) : null)}
-      {items.length === 0 ? <p className="sub">販売中の商品はまだありません。</p> : null}
+      {items.length === 0 ? <EmptyState text="販売中の商品はまだありません。" href="/" action="作品を見る" /> : null}
     </main>
   );
 }

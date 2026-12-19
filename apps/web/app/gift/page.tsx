@@ -37,7 +37,7 @@ export default function GiftPage() {
     appScheme: word(process.env.APP_SCHEME),
   };
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <GiftReceive links={links} />
     </main>
   );

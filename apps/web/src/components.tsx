@@ -1,5 +1,7 @@
 import { type CastSummary, type CatalogItem, itemLengthLabel, jacketTone, KIND_LABEL, KIND_LABEL_EN } from "@mimii/domain";
 import type { CSSProperties } from "react";
+import { Ja } from "./client/Ja";
+import { KindMark, markFor } from "./client/ui";
 
 /** CSS variables for a work's paper tone (typographic jacket, photo-card ground). Same tone as the app. */
 export function toneVars(seed: string): CSSProperties {
@@ -10,10 +12,10 @@ export function toneVars(seed: string): CSSProperties {
 /**
  * Artwork. Plain <img> for approved public URLs; otherwise the typographic jacket (B 誌面, as in the
  * app): a paper tone from the seed, the title set in type, a hairline and the cast / length. Mid sizes
- * keep only the title, list thumbnails only the hairline (container queries in globals.css); casts
- * (`round`) show the first letter. The type inside is decorative: the image is labelled as a whole.
+ * show no text below 120px, only a small kind mark (container queries in globals.css; rule 4, W12); casts
+ * (`round`) show a person's silhouette. The type inside is decorative: the image is labelled as a whole.
  */
-export function Art({ src, alt, seed, className, round, title, label, caption, meta }: {
+export function Art({ src, alt, seed, className, round, title, label, caption, meta, kind }: {
   src: string | null;
   alt: string;
   seed: string;
@@ -27,6 +29,8 @@ export function Art({ src, alt, seed, className, round, title, label, caption, m
   caption?: string;
   /** length, bottom right (large sizes) */
   meta?: string;
+  /** product kind: picks the small mark (waveform for voice, book for photobooks) */
+  kind?: string;
 }) {
   const cls = `art${round ? " art-round" : ""}${className ? ` ${className}` : ""}`;
   if (src) return <img className={cls} src={src} alt={alt} loading="lazy" />;
@@ -35,15 +39,15 @@ export function Art({ src, alt, seed, className, round, title, label, caption, m
     <div className={`jk ${cls}`} style={toneVars(seed)} role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true}>
       <div className="jk-in" aria-hidden="true">
         {round ? (
-          <span className="jk-initial">{[...text][0] ?? ""}</span>
+          <KindMark kind="cast" className="jk-mark" />
         ) : (
           <>
             <span className="jk-label">{label ?? ""}</span>
             <span className="jk-body">
               <span className="jk-title">{text}</span>
               {caption || meta ? <span className="jk-foot"><span>{caption ?? ""}</span><span>{meta ?? ""}</span></span> : null}
-              <span className="jk-hair" />
             </span>
+            <KindMark kind={markFor(kind)} className="jk-mark" />
           </>
         )}
       </div>
@@ -64,7 +68,7 @@ export function ProductTile({ p }: { p: CatalogItem }) {
       <span className="card-txt">
         <span className="en" aria-hidden="true">{KIND_LABEL_EN[p.kind]}</span>
         <span className="visually-hidden">{`${KIND_LABEL[p.kind]}、`}</span>
-        <span className="t">{p.title}</span>
+        <span className="t"><Ja>{p.title}</Ja></span>
         <span className="s">{`${p.cast.name} · ${itemLengthLabel(p)}`}</span>
       </span>
     </a>
@@ -85,12 +89,16 @@ export function ProductGrid({ items }: { items: CatalogItem[] }) {
   return <ul className="grid">{items.map((p) => <li key={p.id}><ProductTile p={p} /></li>)}</ul>;
 }
 
-/** Section heading: Japanese title with a quiet English label beside it (decorative). */
-export function SectionHead({ id, title, en }: { id: string; title: string; en?: string }) {
+/**
+ * Section heading on browsing pages: the Japanese title with a quiet English label to its right (below
+ * when narrow), never above it (rule 5). The label is decorative.
+ */
+export function SectionHead({ id, title, en, link }: { id: string; title: string; en?: string; link?: { href: string; label: string } }) {
   return (
     <div className="section-head">
       <h2 id={id}>{title}</h2>
       {en ? <span className="en" aria-hidden="true">{en}</span> : null}
+      {link ? <a href={link.href}>{link.label}</a> : null}
     </div>
   );
 }
@@ -102,8 +110,8 @@ export function CastShelf({ casts }: { casts: CastSummary[] }) {
         <li key={c.slug}>
           <a className="tile cast-tile" href={`/casts/${c.slug}`}>
             <Art src={c.imageUrl} alt="" seed={c.name} round />
-            <span className="t">{c.name}</span>
-            <span className="s">{`キャスト・${c.productCount}作品`}</span>
+            <span className="t"><Ja>{c.name}</Ja></span>
+            <span className="s">{`${c.productCount}作品`}</span>
           </a>
         </li>
       ))}

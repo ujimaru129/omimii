@@ -5,7 +5,7 @@ import {
 } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { putSigned, sha256OfFile } from "./upload";
-import { adm, fmtBytes, fmtDate, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, fmtBytes, fmtDate, Help, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
@@ -82,7 +82,9 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
         <h2 id="photos">写真集（{book.photos.length} 枚）</h2>
         <span className="sub">見本 {samples}/{PHOTO_SAMPLES_MAX}</span>
       </div>
-      <p className="hint">契約で使用が認められた写真だけを登録します。露出の多い写真はアプリ審査の前に別途確認します。位置情報などの撮影データは変換時に取り除かれ、購入者には変換後の画像だけを届けます。</p>
+      <Help lead="契約で使用が認められた写真だけを登録します。">
+        露出の多い写真はアプリ審査の前に別途確認します。位置情報などの撮影データは変換時に取り除かれ、購入者には変換後の画像だけを届けます。
+      </Help>
       {book.locked ? (
         <p className="note">{book.readOnly ? "公開済みの写真集は写真の追加・削除・並べ替えができません。説明文の修正と掲載停止（管理者）だけができます。" : "注文があるか、承認済みのため写真の構成は確定しています。"}</p>
       ) : (
@@ -220,7 +222,7 @@ function PhotoRow({ ph, index, total, book, samples, refresh, onMove }: {
           <form className="btn-row" onSubmit={(e) => { e.preventDefault(); void post("reject", `photos/${ph.id}/review`, { approved: false, note }, "差し戻しました").then(() => setNote("")); }}>
             <label className="visually-hidden" htmlFor={`rej-${ph.id}`}>{name}の差し戻し理由</label>
             <input id={`rej-${ph.id}`} className="input sm" style={{ flex: "1 1 200px" }} placeholder="差し戻し理由（3 文字以上）" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn ghost small" disabled={busy != null || note.trim().length < 3}>差し戻す</button>
+            <button className="btn danger small" disabled={busy != null || note.trim().length < 3}>差し戻す</button>
           </form>
         ) : null}
 
@@ -262,7 +264,9 @@ function Rights({ book, productId, refresh }: { book: AdminPhotobook; productId:
         <h2 id="photo-rights">写真の権利</h2>
         <Status s={book.rightsActive ? "ok" : "ng"} label={book.rightsActive ? "有効な許諾あり" : "有効な許諾なし（販売できません）"} />
       </div>
-      <p className="hint">写真の使用許諾（撮影者・事務所など）は音声の契約とは別に登録します。有効な許諾がないと新規販売は止まります（購入済みの人の閲覧は自動では止めません）。契約で終了後の閲覧が認められていない場合は、管理者が写真ごとに掲載停止します。AI 学習への利用は常に禁止です。</p>
+      <Help lead="写真の使用許諾（撮影者・事務所など）は音声の契約とは別に登録します。">
+        有効な許諾がないと新規販売は止まります（購入済みの人の閲覧は自動では止めません）。契約で終了後の閲覧が認められていない場合は、管理者が写真ごとに掲載停止します。AI 学習への利用は常に禁止です。
+      </Help>
       {book.rights === null ? <p className="note">許諾の詳細は管理者・経理だけが見られます。</p> : book.rights.length === 0 ? <p className="empty">まだ登録されていません。</p> : (
         <table className="t">
           <thead><tr><th>権利者</th><th>契約書の参照</th><th>期間</th><th>終了後</th><th>状態</th>{isAdmin ? <th /> : null}</tr></thead>
@@ -305,7 +309,7 @@ function Rights({ book, productId, refresh }: { book: AdminPhotobook; productId:
           </div>
           <label className="toggle"><input type="checkbox" checked={f.continuingAccess} onChange={(e) => setF({ ...f, continuingAccess: e.target.checked })} />契約終了後も購入済みの人の閲覧を認める（契約書の条項どおりに）</label>
           <div className="btn-row">
-            <button className="btn ghost" disabled={busy != null}>{f.id ? "許諾を更新" : "許諾を登録"}</button>
+            <button className="btn ghost" disabled={busy != null}>{f.id ? "保存" : "許諾を追加"}</button>
             {f.id ? <button type="button" className="btn ghost small" onClick={() => setF(emptyRights())}>やめる</button> : null}
           </div>
         </form>

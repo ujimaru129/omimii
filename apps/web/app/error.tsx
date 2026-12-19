@@ -11,8 +11,10 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         <h1 style={{ fontSize: 32 }}>表示できませんでした</h1>
         <p className="sub">時間をおいてもう一度お試しください。お支払いが済んでいれば、ご購入の記録は消えません。</p>
         {error.digest ? <p className="sub">問い合わせ番号：{error.digest}</p> : null}
-        <button type="button" className="btn" onClick={() => reset()}>もう一度読み込む</button>
-        <a href="/" className="btn ghost">トップへ</a>
+        <div className="cta">
+          <button type="button" className="btn" onClick={() => reset()}>もう一度読み込む</button>
+          <a href="/" className="btn ghost">トップへ</a>
+        </div>
       </div>
     </main>
   );

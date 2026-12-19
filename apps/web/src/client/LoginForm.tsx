@@ -2,6 +2,7 @@
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { safeNext, sendCode, verifyCode, webAuthConfigured } from "./auth";
+import { Ja } from "./Ja";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESEND_SECONDS = 60;
@@ -49,7 +50,7 @@ export function LoginForm() {
   if (!webAuthConfigured) {
     return (
       <div className="panel">
-        <h2>ログイン</h2>
+        <h1 className="page-title">ログイン</h1>
         <p className="note warn">認証サーバーが設定されていません（NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY）。docs/local-dev.md を参照してください。</p>
       </div>
     );
@@ -57,32 +58,33 @@ export function LoginForm() {
 
   return (
     <div className="panel roomy">
-      <h1 style={{ fontSize: 32 }}>ログイン</h1>
+      <h1 className="page-title">ログイン</h1>
       {step === "email" ? (
         <form onSubmit={send} style={{ display: "grid", gap: 16 }} noValidate>
-          <p className="sub" style={{ fontSize: 14 }}>メールアドレスに確認コードを送ります。初めての方はそのまま登録になります。アプリと同じアカウントです。</p>
+          <p className="sub" style={{ fontSize: 14 }}><Ja>メールアドレスに確認コードを送ります。初めての方はそのまま登録になります。アプリと同じアカウントです。</Ja></p>
           <div className="field">
             <label htmlFor="email">メールアドレス</label>
             <input id="email" className="input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="mail@example.com" required />
           </div>
-          <button className="btn block" type="submit" disabled={busy}>{busy ? "送信中…" : "コードを送信"}</button>
+          <div className="cta"><button className="btn" type="submit" disabled={busy}>{busy ? "送信中…" : "コードを送信"}</button></div>
         </form>
       ) : (
         <form onSubmit={verify} style={{ display: "grid", gap: 16 }} noValidate>
-          <p className="sub" style={{ fontSize: 14 }}>{`${email.trim()} に届いたコードを入力してください。`}</p>
+          <p className="sub" style={{ fontSize: 14 }}><span style={{ overflowWrap: "anywhere" }}>{email.trim()}</span> <Ja>に届いたコードを入力してください。</Ja></p>
           <div className="field">
             <label htmlFor="code">確認コード</label>
             <input id="code" className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" required />
           </div>
-          <button className="btn block" type="submit" disabled={busy}>{busy ? "確認中…" : "ログイン"}</button>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn ghost small" type="button" disabled={wait > 0 || busy} onClick={() => void send()}>{wait > 0 ? `再送（${wait}秒後）` : "コードを再送"}</button>
-            <button className="btn ghost small" type="button" onClick={() => { setStep("email"); setCode(""); setError(null); }}>メールアドレスを変更</button>
+          <div className="cta"><button className="btn" type="submit" disabled={busy}>{busy ? "確認中…" : "ログイン"}</button></div>
+          {/* small actions as text buttons (rule 2, W24) */}
+          <div className="text-actions">
+            <button className="btn-text" type="button" disabled={wait > 0 || busy} onClick={() => void send()}>{wait > 0 ? `再送（${wait}秒後）` : "コードを再送"}</button>
+            <button className="btn-text" type="button" onClick={() => { setStep("email"); setCode(""); setError(null); }}>メールアドレスを変更</button>
           </div>
         </form>
       )}
       {error ? <p className="error" role="alert">{error}</p> : null}
-      <p className="sub">ログインすると<a href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>と<a href="/legal/privacy" style={{ textDecoration: "underline" }}>プライバシーポリシー</a>に同意したものとみなします。</p>
+      <p className="sub"><Ja>ログインすると</Ja><a className="nowrap" href="/legal/terms" style={{ textDecoration: "underline" }}>利用規約</a>と<a className="nowrap" href="/legal/privacy" style={{ textDecoration: "underline" }}>プライバシーポリシー</a><Ja>に同意したものとみなします。</Ja></p>
     </div>
   );
 }

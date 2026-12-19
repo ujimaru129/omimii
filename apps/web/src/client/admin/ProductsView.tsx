@@ -2,6 +2,7 @@
 import type { AdminCast, AdminProductSummary } from "@mimii/domain";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Ja } from "../Ja";
 import { adm, fmtDate, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useToast, yen } from "./ui";
 
 const TABS = [
@@ -38,7 +39,7 @@ export function ProductsView() {
         ))}
       </nav>
       <div className="roy-tools">
-        <input type="search" className="input sm" placeholder="タイトル・キャスト名・URL 用 ID で探す" aria-label="作品を探す" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="input sm" placeholder="タイトル・キャスト名・URL 用 ID で検索" aria-label="作品を検索" value={q} onChange={(e) => setQ(e.target.value)} />
         {data && words.length ? <span className="sub" role="status">{items.length} 件</span> : null}
       </div>
       {!data ? (
@@ -54,12 +55,12 @@ export function ProductsView() {
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td><a className="title" href={`/admin/products/${p.id}`}>{p.title}</a><div className="sub">{p.castName}・/{p.slug}{p.cardOnly ? "・カード限定" : ""}</div></td>
+                  <td className="col-title"><a className="title" href={`/admin/products/${p.id}`}><Ja>{p.title}</Ja></a><div className="sub">{p.castName}・/{p.slug}{p.cardOnly ? "・カード限定" : ""}</div></td>
                   <td>{KIND_LABEL[p.kind]}</td>
                   <td className="num">{p.trackCount}</td>
                   <td className="num">{yen(p.priceJpy)}</td>
                   <td><Status s={p.status} /></td>
-                  <td className="num sub">{fmtDate(p.updatedAt)}</td>
+                  <td className="num sub nowrap">{fmtDate(p.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -79,7 +80,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
     <section className="panel" aria-labelledby="new-product">
       <div className="panel-head">
         <h2 id="new-product">作品を追加</h2>
-        <button type="button" className="btn ghost small" onClick={onClose}>閉じる</button>
+        <button type="button" className="btn ghost small" onClick={onClose}>やめる</button>
       </div>
       <form
         className="form"

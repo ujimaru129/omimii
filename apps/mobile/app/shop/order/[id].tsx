@@ -9,7 +9,7 @@ import { Banner } from "../../../src/components";
 import { errorMessage } from "../../../src/hooks";
 import { FULFILMENT, ORDER_STATUS, ShopPhoto, yen } from "../../../src/shop";
 import { FONT_JP, theme } from "../../../src/theme";
-import { Body, Button, EnLabel, PrimaryCta, s, StateView, Sub } from "../../../src/ui";
+import { Body, Button, PrimaryCta, s, StateView, Sub } from "../../../src/ui";
 
 /** "A賞×1、C賞×6" in prize order of first appearance. */
 function summary(draws: ShopOrderView["draws"]): string {
@@ -73,7 +73,6 @@ export default function ShopOrderScreen() {
         </View>
       </View>
       <View style={{ gap: 4 }}>
-        <EnLabel color={theme.brandRed}>{waiting ? "CHECKING" : "ORDER"}</EnLabel>
         <Text style={s.h2} accessibilityRole="header" accessibilityLiveRegion="polite">{ORDER_STATUS[order.status]}</Text>
       </View>
       {waiting ? (
@@ -99,7 +98,7 @@ export default function ShopOrderScreen() {
                 <ShopPhoto uri={d.imageUrl} size={56} label="" />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: theme.sub }}>{d.lastOne ? "ラストワン賞（箱の最後の1回）" : `${d.seq}回目`}</Text>
-                  <Text style={s.body}><Text style={{ color: theme.brandRed }}>{d.rankLabel}</Text>{` ${d.title}`}</Text>
+                  <Text style={s.body}><Text style={{ color: theme.text }}>{d.rankLabel}</Text>{` ${d.title}`}</Text>
                   {d.revoked ? <Sub>返金済み</Sub> : null}
                 </View>
               </View>

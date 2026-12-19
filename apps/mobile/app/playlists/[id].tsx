@@ -1,15 +1,15 @@
 import { formatDuration, isPlayable, type LibraryItem, moveItem, PLAYLIST_NAME_MAX, playlistCountText, type PlaylistDetail } from "@mimii/domain";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { AccessibilityInfo, Alert, FlatList, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { api, ApiError } from "../../src/api";
-import { Banner, IconButton } from "../../src/components";
+import { Banner, confirmDestructive, IconButton } from "../../src/components";
 import { useDownloads } from "../../src/downloads";
 import { type QueueItem, usePlayer } from "../../src/player";
 import { playlistError, usePlaylists } from "../../src/playlists";
 import { useConnectivity } from "../../src/prefs";
 import { theme } from "../../src/theme";
-import { Artwork, Button, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Button, ja, PlaylistArt, s, StateView, Sub } from "../../src/ui";
 
 /**
  * Playlist (P2-2, ADR-0016): play all / from a track, reorder (up/down buttons — also usable with a
@@ -18,14 +18,6 @@ import { Artwork, Button, s, StateView, Sub } from "../../src/ui";
  * downloaded tracks play; editing waits for a connection.
  */
 const toQueue = (i: LibraryItem): QueueItem => ({ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs, chapters: i.chapters });
-
-function confirm(title: string, message: string, ok: string, run: () => void) {
-  if (Platform.OS === "web") {
-    if (globalThis.confirm?.(`${title}\n${message}`) ?? true) run();
-    return;
-  }
-  Alert.alert(title, message, [{ text: "キャンセル", style: "cancel" }, { text: ok, style: "destructive", onPress: run }]);
-}
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -91,7 +83,7 @@ export default function PlaylistScreen() {
 
   function remove() {
     if (!d) return;
-    confirm("プレイリストを削除", `「${d.name}」を削除します。入っている作品の購入やダウンロードはそのまま残ります。`, "削除", () => {
+    confirmDestructive("プレイリストを削除", `「${d.name}」を削除します。入っている作品の購入やダウンロードはそのまま残ります。`, "削除", () => {
       void (async () => {
         setBusy(true);
         try {
@@ -117,18 +109,17 @@ export default function PlaylistScreen() {
         ListHeaderComponent={
           <View style={{ gap: theme.space(1.5), paddingBottom: theme.space(1.5) }}>
             <View style={{ flexDirection: "row", gap: theme.space(2), alignItems: "flex-end" }}>
-              <Artwork uri={d.artworkUrls[0] ?? null} size={112} label="" seed={d.name} />
+              <PlaylistArt urls={d.artworkUrls} size={112} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={s.sub}>プレイリスト</Text>
-                <Text style={s.h1} accessibilityRole="header">{d.name}</Text>
+                <Text style={s.h1} accessibilityRole="header" accessibilityLabel={d.name}>{ja(d.name)}</Text>
                 <Sub>{[playlistCountText(d), d.durationMs ? formatDuration(d.durationMs) : null].filter(Boolean).join("・")}</Sub>
               </View>
             </View>
-            {stale || !net.online ? <Banner tone="warn">オフラインです。ダウンロード済みの作品だけ再生できます。並べ替えや追加はオンラインのときにできます。</Banner> : null}
+            {stale || !net.online ? <Banner tone="caution">オフラインです。ダウンロード済みの作品だけ再生できます。並べ替えや追加はオンラインのときにできます。</Banner> : null}
             <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center", flexWrap: "wrap" }}>
               <IconButton icon="play" label={`${d.name}をすべて再生`} primary size={56} disabled={!queue.length} onPress={() => queue[0] && playFrom(queue[0])} />
               <Button label="名前を変更" kind="secondary" disabled={!canEdit} onPress={() => setRenaming(!renaming)} />
-              <Button label="削除" kind="secondary" disabled={!canEdit} onPress={remove} />
             </View>
             {renaming ? (
               <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center" }}>
@@ -148,7 +139,13 @@ export default function PlaylistScreen() {
             {error ? <Banner tone="warn">{error}</Banner> : null}
           </View>
         }
-        ListEmptyComponent={<StateView empty={"まだ作品が入っていません。\nライブラリの作品の「＋」から追加できます。"} />}
+        ListEmptyComponent={<StateView empty="まだ作品が入っていません。ライブラリの作品の追加ボタンから入れられます。" />}
+        ListFooterComponent={
+          // Destructive: apart from the other buttons, at the bottom, red outline; confirmed before it runs (A22).
+          <View style={{ marginTop: theme.space(4) }}>
+            <Button label="プレイリストを削除" danger disabled={!canEdit} onPress={remove} accessibilityHint="確認のあと、このプレイリストを削除します" />
+          </View>
+        }
         renderItem={({ item, index }) => {
           const can = playable(item);
           const isCurrent = player.current?.trackId === item.trackId;
@@ -171,14 +168,17 @@ export default function PlaylistScreen() {
               >
                 <Artwork uri={item.artworkUrl} size={52} label="" seed={item.title} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[s.body, isCurrent ? { color: theme.accent } : null]} numberOfLines={2}>{item.title}</Text>
-                  <Sub numberOfLines={1}>{[item.cast.name, formatDuration(item.durationMs)].join("・")}</Sub>
+                  <Text style={s.body} numberOfLines={2}>{ja(item.title)}</Text>
+                  <Text style={s.sub} numberOfLines={1}>
+                    {isCurrent ? <Text style={{ color: theme.text }}>再生中・</Text> : null}
+                    {[ja(item.cast.name), formatDuration(item.durationMs)].join("・")}
+                  </Text>
                   {note ? <Text style={[s.sub, { color: item.grant === "active" ? theme.sub : theme.error }]}>{note}</Text> : null}
                 </View>
               </Pressable>
-              <IconButton icon="chevron-up" label={`「${item.title}」を上へ`} size={40} disabled={!canEdit || index === 0} onPress={() => void save({ trackIds: moveItem(ids, index, index - 1) }, `${index}曲目に移動しました`)} />
-              <IconButton icon="chevron-down" label={`「${item.title}」を下へ`} size={40} disabled={!canEdit || index === d.items.length - 1} onPress={() => void save({ trackIds: moveItem(ids, index, index + 1) }, `${index + 2}曲目に移動しました`)} />
-              <IconButton icon="close" label={`「${item.title}」をプレイリストから外す`} size={40} disabled={!canEdit} onPress={() => void save({ trackIds: ids.filter((x) => x !== item.trackId) }, "プレイリストから外しました")} />
+              <IconButton icon="chevron-up" label={`「${item.title}」を上へ`} size={44} disabled={!canEdit || index === 0} onPress={() => void save({ trackIds: moveItem(ids, index, index - 1) }, `${index}曲目に移動しました`)} />
+              <IconButton icon="chevron-down" label={`「${item.title}」を下へ`} size={44} disabled={!canEdit || index === d.items.length - 1} onPress={() => void save({ trackIds: moveItem(ids, index, index + 1) }, `${index + 2}曲目に移動しました`)} />
+              <IconButton icon="close" label={`「${item.title}」をプレイリストから外す`} size={44} disabled={!canEdit} onPress={() => void save({ trackIds: ids.filter((x) => x !== item.trackId) }, "プレイリストから外しました")} />
             </View>
           );
         }}

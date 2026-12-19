@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "ログイン", robots: { index: fals
 
 export default function LoginPage() {
   return (
-    <main className="wrap narrow" style={{ paddingTop: 48 }}>
+    <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
       <Suspense>
         <LoginForm />
       </Suspense>

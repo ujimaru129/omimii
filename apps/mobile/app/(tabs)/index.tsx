@@ -12,7 +12,7 @@ import { IconButton, ProgressBar } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, BeamButton, Chip, EnLabel, PhotoCard, ProductTile, s, SectionHeadEn, StateView } from "../../src/ui";
+import { Artwork, BeamButton, Chip, EnLabel, ja, PhotoCard, ProductTile, s, SectionHeadEn, StateView } from "../../src/ui";
 
 /**
  * H01 ホーム (D: C 誌面, ADR-0030): ワードマーク＋VOICE & PHOTO / キャッチコピー（1行） / 種類チップ /
@@ -75,7 +75,7 @@ export default function Home() {
             accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
             accessibilityIgnoresInvertColors
           />
-          <EnLabel color={theme.brandRed} size={10} spacing={2.6}>{"VOICE & PHOTO"}</EnLabel>
+          <EnLabel color={theme.sub} size={10} spacing={2.6}>{"VOICE & PHOTO"}</EnLabel>
           <IconButton icon="search" label="作品を探す" onPress={() => router.navigate("/search")} size={44} iconSize={20} style={{ marginLeft: "auto", borderWidth: 1, borderColor: theme.border }} />
         </View>
         {tagline ? <Text style={[s.sub, { fontSize: 12.5 }]} numberOfLines={1}>{tagline}</Text> : null}
@@ -164,7 +164,7 @@ function Casts({ casts }: { casts: CastSummary[] }) {
             style={({ pressed }) => ({ width: 96, alignItems: "center", gap: 8, opacity: pressed ? 0.7 : 1 })}
           >
             <Artwork uri={item.imageUrl} size={88} label="" seed={item.name} round />
-            <Text style={[s.tileTitle, { fontSize: 13 }]} numberOfLines={1}>{item.name}</Text>
+            <Text style={[s.tileTitle, { fontSize: 13, lineHeight: 18, textAlign: "center" }]} numberOfLines={2}>{ja(item.name)}</Text>
           </Pressable>
         )}
       />
@@ -202,7 +202,7 @@ function ContinueGrid() {
           >
             <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} style={{ borderRadius: 0 }} />
             <View style={{ flex: 1, paddingHorizontal: 8 }}>
-              <Text style={{ color: theme.text, fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={2}>{item.title}</Text>
+              <Text style={{ color: theme.text, fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={2}>{ja(item.title)}</Text>
             </View>
             <View style={{ position: "absolute", left: 56, right: 0, bottom: 0 }}>
               <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} />

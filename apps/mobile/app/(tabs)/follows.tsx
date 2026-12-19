@@ -8,7 +8,7 @@ import { errorMessage, useAsync } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { TabHeader } from "../../src/components";
 import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, LoginPrompt, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Button, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
  * F01 推し: followed casts with a per-cast notify switch. Notifications go out only when the account
@@ -77,13 +77,24 @@ export default function Follows() {
           <View style={{ height: theme.space(1) }} />
         </TabHeader>
       }
-      ListEmptyComponent={<StateView loading={data.loading} error={data.error} onRetry={data.reload} empty="推し登録したキャストはまだいません。キャストのページから登録できます。" />}
+      ListEmptyComponent={
+        <StateView
+          loading={data.loading}
+          error={data.error}
+          onRetry={data.reload}
+          empty="推し登録したキャストはまだいません。"
+          action={{ label: "キャストを探す", onPress: () => router.navigate("/search") }}
+        />
+      }
+      ListFooterComponent={
+        list.length ? <Button label="キャストを探す" kind="secondary" onPress={() => router.navigate("/search")} style={{ marginTop: theme.space(3) }} /> : undefined
+      }
       renderItem={({ item }) => (
         <View style={s.row}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}、キャスト`} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
             <Artwork uri={item.imageUrl} size={60} label="" seed={item.name} round />
             <View style={{ flex: 1 }}>
-              <Text style={s.body} numberOfLines={1}>{item.name}</Text>
+              <Text style={s.body} numberOfLines={2}>{ja(item.name)}</Text>
               <Sub>キャスト</Sub>
             </View>
           </Pressable>

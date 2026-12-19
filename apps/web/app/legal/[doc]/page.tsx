@@ -4,6 +4,7 @@ import {
 } from "@mimii/domain";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Ja } from "../../../src/client/Ja";
 
 type Props = { params: Promise<{ doc: string }> };
 const brand = brandFromEnv(process.env);
@@ -80,7 +81,7 @@ export default async function LegalPage({ params }: Props) {
           <dl className="legal-rows">
             {k.rows.map((r) => (
               <div key={r.label}>
-                <dt>{r.label}</dt>
+                <dt><Ja>{r.label}</Ja></dt>
                 <dd><Marked text={r.value} /></dd>
               </div>
             ))}

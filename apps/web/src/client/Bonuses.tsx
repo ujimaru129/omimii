@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { usePreparingPoll } from "./poll";
+import { LoginPrompt } from "./ui";
 
 /** Fetches the list again (fresh tickets); used by players and wallpapers when a ticket expired. */
 export type Refresh = () => Promise<{ items: BonusItem[] } | null>;
@@ -54,10 +55,9 @@ export function BonusViewer({ id }: { id: string }) {
   if (!ready) return <main className="wrap"><p className="sub">読み込み中…</p></main>;
   if (!signedIn) {
     return (
-      <main className="wrap">
-        <h1>購入特典</h1>
-        <p>特典を見るにはログインしてください。</p>
-        <a className="btn" href={`/login?next=${encodeURIComponent(`/library/bonuses/${id}`)}`}>ログイン</a>
+      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
+        <h1 className="page-title">購入特典</h1>
+        <LoginPrompt next={`/library/bonuses/${id}`} reason="購入特典は、作品を購入したアカウントでログインすると見られます。" />
       </main>
     );
   }
@@ -66,7 +66,7 @@ export function BonusViewer({ id }: { id: string }) {
       <main className="wrap">
         <h1>購入特典</h1>
         <p className={error.denied ? "sub" : "note warn"} role="alert">{error.text}</p>
-        <a className="btn ghost" href="/library">ライブラリへ</a>
+        <div className="cta"><a className="btn ghost" href="/library">ライブラリへ</a></div>
       </main>
     );
   }
@@ -82,7 +82,7 @@ export function BonusViewer({ id }: { id: string }) {
           {data.items.map((b) => <li key={b.id}><Bonus b={b} refresh={refresh} /></li>)}
         </ul>
       )}
-      <p className="sub" style={{ fontSize: 12 }}>
+      <p className="sub">
         壁紙は購入者ご本人の端末で使うためのものです。保存した画像にはご購入を識別する情報が含まれます。再配布・転載・AI 学習への利用は禁止されています。ボイスと動画はこのページでの再生のみです。
       </p>
     </main>
@@ -145,7 +145,7 @@ function Wallpaper({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
       <a className={`btn${url ? "" : " disabled"}`} href={url ?? undefined} download={bonusFileName(b.id)} aria-disabled={url ? undefined : true}>
         壁紙を保存
       </a>
-      <p className="sub" style={{ fontSize: 12 }}>{b.width && b.height ? `${b.width}×${b.height}px・` : ""}スマートフォンでは保存後に「写真」から壁紙に設定できます。</p>
+      <p className="sub">{b.width && b.height ? `${b.width}×${b.height}px・` : ""}スマートフォンでは保存後に「写真」から壁紙に設定できます。</p>
     </div>
   );
 }

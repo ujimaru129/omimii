@@ -5,7 +5,7 @@ import { IconButton } from "./components";
 import { EqBars } from "./motion";
 import { usePlayer } from "./player";
 import { FONT_JP, theme } from "./theme";
-import { Artwork } from "./ui";
+import { Artwork, ja } from "./ui";
 
 /**
  * Floating mini player above the tab bar while something is loaded (SPEC 4). Tap opens L02.
@@ -27,9 +27,9 @@ export function MiniPlayer() {
         >
           <Artwork uri={p.current.artworkUrl} size={42} label="" seed={p.current.title} style={{ borderRadius: 4 }} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: paper, fontFamily: FONT_JP, fontSize: 14 }} numberOfLines={1}>{p.current.title}</Text>
-            <Text style={{ color: p.error ? "#F2B8B5" : "rgba(248,246,239,0.72)", fontFamily: FONT_JP, fontSize: 11.5 }} numberOfLines={1}>
-              {p.error ?? `${p.current.castName}${p.offline ? "・ダウンロード済み" : ""}${p.sleep ? "・タイマー" : ""}`}
+            <Text style={{ color: paper, fontFamily: FONT_JP, fontSize: 14 }} numberOfLines={1}>{ja(p.current.title)}</Text>
+            <Text style={{ color: p.error ? "#F2B8B5" : "rgba(248,246,239,0.76)", fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={1}>
+              {p.error ? ja(p.error) : `${ja(p.current.castName)}${p.offline ? "・ダウンロード済み" : ""}${p.sleep ? "・タイマー" : ""}`}
             </Text>
           </View>
           <EqBars color={theme.lime} playing={p.playing} />

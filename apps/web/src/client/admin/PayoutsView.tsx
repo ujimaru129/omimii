@@ -16,7 +16,7 @@ import {
 } from "@mimii/domain";
 import { useId, useMemo, useState } from "react";
 import { ApiError } from "../api";
-import { adm, adminErrorText, fmtDate, hasRole, Loading, PageHead, useAction, useAdmin, useMe, useToast } from "./ui";
+import { adm, adminErrorText, fmtDate, fmtDay, Help, hasRole, Loading, PageHead, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const yenS = (n: number) => `${n < 0 ? "−" : ""}¥${Math.abs(n).toLocaleString("ja-JP")}`;
 const ORDER_STATE: Record<string, string> = {
@@ -59,10 +59,10 @@ export function PayoutsView() {
       <PageHead title="支払レポートの照合" crumbs={[{ href: "/admin/royalties", label: "ロイヤリティ精算" }]}>
         <a className="btn ghost" href="/admin/royalties">精算に戻る</a>
       </PageHead>
-      <p className="sub">
-        各ストア・Stripe の支払レポートを取り込み、注文と突き合わせます。金額が合う注文は、ロイヤリティ精算の手数料に実額を使います（未確定の月のみ）。
-        レポートだけで権利を止めたり付けたりはしません。
-      </p>
+      <Help lead="各ストア・Stripe の支払レポートを取り込み、注文と突き合わせます。">
+        <p>金額が合う注文は、ロイヤリティ精算の手数料に実額を使います（未確定の月のみ）。</p>
+        <p>レポートだけで権利を止めたり付けたりはしません。</p>
+      </Help>
 
       {canEdit ? <ImportPanel onImported={async (r) => { setReportId(null); await reloadAll(); return r; }} /> : null}
 
@@ -93,7 +93,7 @@ export function PayoutsView() {
 
       <section className="panel" aria-labelledby="pay-issues">
         <div className="panel-head">
-          <h2 id="pay-issues">照合の結果{selected ? `：${PROVIDER_LABEL[selected.provider]} ${selected.periodStart}〜${selected.periodEnd}` : ""}</h2>
+          <h2 id="pay-issues">照合の結果{selected ? `：${PROVIDER_LABEL[selected.provider]} ${fmtDay(selected.periodStart)}〜${fmtDay(selected.periodEnd)}` : ""}</h2>
           {selected ? <button type="button" className="btn ghost small" onClick={() => setReportId(null)}>すべてのレポート</button> : null}
         </div>
         <div className="chips" role="group" aria-label="表示">
@@ -142,7 +142,7 @@ function ImportPanel({ onImported }: { onImported: (r: PayoutImportResult) => Pr
       const skipped = skippedText(r.report.skipped);
       setResult({
         ok: true,
-        text: `「${r.report.filename}」を取り込みました（${r.report.periodStart}〜${r.report.periodEnd}、${r.inserted} 行${r.duplicates ? `。ほかのファイルと重複した ${r.duplicates} 行は除外` : ""}${skipped ? `。対象外：${skipped}` : ""}）。照合で要確認 ${r.report.issues} 件。`,
+        text: `「${r.report.filename}」を取り込みました（${fmtDay(r.report.periodStart)}〜${fmtDay(r.report.periodEnd)}、${r.inserted} 行${r.duplicates ? `。ほかのファイルと重複した ${r.duplicates} 行は除外` : ""}${skipped ? `。対象外：${skipped}` : ""}）。照合で要確認 ${r.report.issues} 件。`,
       });
       setFile(null);
       setInputKey((k) => k + 1);
@@ -191,7 +191,7 @@ function ReportRow({ r, canEdit, selected, onSelect, onDeleted }: {
     <tr aria-current={selected ? "true" : undefined}>
       <th scope="row">
         {PROVIDER_LABEL[r.provider]}
-        <div className="sub">{r.periodStart}〜{r.periodEnd}</div>
+        <div className="sub">{fmtDay(r.periodStart)}〜{fmtDay(r.periodEnd)}</div>
       </th>
       <td className="pay-file">
         <span className="mono small">{r.filename}</span>
@@ -206,7 +206,7 @@ function ReportRow({ r, canEdit, selected, onSelect, onDeleted }: {
         <div className="btn-row nowrap">
           <button type="button" className="btn ghost small" aria-pressed={selected} onClick={onSelect}>{selected ? "絞り込み中" : "結果を見る"}</button>
           {canEdit && !r.locked && !confirming ? (
-            <button type="button" className="btn ghost small" onClick={() => setConfirming(true)} aria-label={`${r.filename} を削除`}>削除</button>
+            <button type="button" className="btn danger small" onClick={() => setConfirming(true)} aria-label={`${r.filename} を削除`}>削除</button>
           ) : null}
           {r.locked ? <span className="sub">確定した月で使用中のため削除できません</span> : null}
         </div>

@@ -12,7 +12,8 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiDownload } from "../api";
-import { KIND_LABEL, Loading, PageHead, useAdmin, useToast, yen } from "./ui";
+import { Ja } from "../Ja";
+import { fmtDay, Help, KIND_LABEL, Loading, PageHead, TestEnvNote, useAdmin, useToast, yen } from "./ui";
 
 const PRESETS: SalesPreset[] = ["7d", "30d", "90d", "thisMonth", "lastMonth"];
 /** Single-series bar color: validated against the dark chart surface (dataviz validator, L 0.48–0.70). */
@@ -46,9 +47,11 @@ export function SalesView() {
           注文ごとの CSV
         </button>
       </PageHead>
-      <p className="sub">
-        支払いが確定した注文だけを数えます（日本時間の日付）。ダウンロードカードは、<a href="/admin/cards">ダウンロードカード</a> で記録した売れた枚数を、計上日（明細を出す日）に定価で数えます（件数はカードの枚数）。売上は税込で、ストア手数料・税は差し引いていません。タレントへの支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認します。返金は返金した日に数えるため、同じ注文が売上と返金の両方に出ることがあります。
-      </p>
+      <Help lead="支払いが確定した注文の売上（税込・日本時間の日付）です。">
+        <p>ストア手数料・税は差し引いていません。タレントへの支払額は <a href="/admin/royalties">ロイヤリティ精算</a> で確認します。</p>
+        <p>ダウンロードカードは、<a href="/admin/cards">ダウンロードカード</a> で記録した売れた枚数を、計上日（明細を出す日）に定価で数えます（件数はカードの枚数）。</p>
+        <p>返金は返金した日に数えるため、同じ注文が売上と返金の両方に出ることがあります。</p>
+      </Help>
 
       <div className="sales-tools" role="group" aria-label="期間">
         <div className="chips">
@@ -81,7 +84,7 @@ function Report({ r }: { r: SalesReport }) {
   const f = r.funnel;
   return (
     <>
-      {r.environment === "sandbox" ? <p className="note">この環境はサンドボックス（テスト購入）の注文を集計しています。</p> : null}
+      {r.environment === "sandbox" ? <TestEnvNote /> : null}
       {t.unknownAmountOrders ? <p className="note warn">金額がまだ届いていないストアの注文が {t.unknownAmountOrders} 件あります（件数には含め、金額は 0 円として集計）。購入通知が届くと自動で反映されます。</p> : null}
       {t.otherCurrencyOrders ? <p className="note warn">円以外の通貨の注文が {t.otherCurrencyOrders} 件あります（金額の合計には含めていません）。</p> : null}
 
@@ -108,7 +111,9 @@ function Report({ r }: { r: SalesReport }) {
             <Step label="購入手続きへ" n={f.checkoutStarts} prev={f.previewStarts} prevLabel="試聴開始から" />
             <Step label="購入が確定" n={f.purchases} prev={f.checkoutStarts} />
           </ol>
-          <p className="hint">表示・試聴・購入手続きは、個人を特定しない日ごとの合計だけを記録しています（アプリとWeb）。購入の確定はサーバーで確認した注文の数です。記録を始める前の期間は 0 になります。</p>
+          <Help field lead="記録を始める前の期間は 0 になります。">
+            表示・試聴・購入手続きは、個人を特定しない日ごとの合計だけを記録しています（アプリとWeb）。購入の確定はサーバーで確認した注文の数です。
+          </Help>
         </section>
         <section className="panel" aria-labelledby="prov-h">
           <div className="panel-head"><h2 id="prov-h">決済方法別</h2></div>
@@ -141,7 +146,7 @@ function Report({ r }: { r: SalesReport }) {
             <tbody>
               {r.byProduct.map((p) => (
                 <tr key={p.productId}>
-                  <th scope="row"><span className="title">{p.title}</span><div className="sub">{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}</div></th>
+                  <th scope="row" className="col-title"><span className="title"><Ja>{p.title}</Ja></span><div className="sub">{p.castName}・{KIND_LABEL[p.kind] ?? p.kind}</div></th>
                   <td className="num">{yen(p.gross)}</td>
                   <td className="num">{p.orders}</td>
                   <td className="num">{p.refunds ? `${p.refunds} 件・${yen(p.refundAmount)}` : "—"}</td>
@@ -227,14 +232,14 @@ function DailyChart({ days }: { days: SalesDay[] }) {
             <thead><tr><th scope="col">日付</th><th scope="col" className="num">売上</th><th scope="col" className="num">件数</th><th scope="col" className="num">返金</th><th scope="col" className="num">試聴開始</th></tr></thead>
             <tbody>
               {days.map((d) => (
-                <tr key={d.day}><th scope="row">{d.day}</th><td className="num">{yen(d.gross)}</td><td className="num">{d.orders}</td><td className="num">{d.refundAmount ? yen(d.refundAmount) : "—"}</td><td className="num">{d.previewStarts}</td></tr>
+                <tr key={d.day}><th scope="row">{fmtDay(d.day)}</th><td className="num">{yen(d.gross)}</td><td className="num">{d.orders}</td><td className="num">{d.refundAmount ? yen(d.refundAmount) : "—"}</td><td className="num">{d.previewStarts}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
         <div className="chart" onMouseLeave={() => setHover(null)}>
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`日別の売上。${days[0]?.day ?? ""} から ${days[days.length - 1]?.day ?? ""}、合計 ${yen(total)}。数値は「表で見る」で確認できます。`}>
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`日別の売上。${fmtDay(days[0]?.day ?? null)} から ${fmtDay(days[days.length - 1]?.day ?? null)}、合計 ${yen(total)}。数値は「表で見る」で確認できます。`}>
             {[0, 0.5, 1].map((f) => (
               <g key={f}>
                 <line x1={L} x2={W - 8} y1={y(max * f)} y2={y(max * f)} className={f === 0 ? "axis" : "grid"} />
@@ -268,7 +273,7 @@ function DailyChart({ days }: { days: SalesDay[] }) {
           </svg>
           {h && hover != null ? (
             <div className="tip" style={{ left: `${((L + (hover + 0.5) * step) / W) * 100}%` }} role="status">
-              <b>{h.day}</b>
+              <b>{fmtDay(h.day)}</b>
               <span>売上 {yen(h.gross)}（{h.orders} 件）</span>
               {h.refundAmount ? <span>返金 {yen(h.refundAmount)}</span> : null}
               <span>試聴開始 {h.previewStarts}</span>
