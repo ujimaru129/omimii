@@ -288,7 +288,7 @@ export function Artwork({ uri, size, height, label, seed, round, style, kind = "
   uri: string | null;
   /** width (and height, unless `height` is given) */
   size: number;
-  /** for a non-square frame, e.g. 3:4 photobook covers in the library */
+  /** for a non-square frame, e.g. 2:3 photobook covers in the library */
   height?: number;
   label: string;
   seed?: string;

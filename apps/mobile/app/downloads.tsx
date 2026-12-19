@@ -186,7 +186,7 @@ function SavedPhotobookRow({ book }: { book: SavedBook }) {
     : [formatBytes(book.bytes), license ? (license.ok ? `オフライン表示 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）") : null].filter(Boolean).join("・");
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
-      <Artwork uri={null} size={48} height={64} label="" seed={book.title} kind="photobook" />
+      <Artwork uri={null} size={48} height={72} label="" seed={book.title} kind="photobook" />
       <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${book.title}、${book.castName}、${count}枚、${detail}`}>
         <Text style={s.body} numberOfLines={1}>{book.title}</Text>
         <Sub numberOfLines={1}>{`${book.castName}・${count}枚`}</Sub>

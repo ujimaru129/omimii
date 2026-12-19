@@ -185,12 +185,12 @@ export default function ProductScreen() {
             <View style={{ gap: theme.space(1), marginTop: theme.space(1) }}>
               <SectionTitle title="写真集" />
               <Sub>{photosOnly
-                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`
-                : `デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（オンラインで表示・端末には保存しません）。`}</Sub>
+                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`
+                : `デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`}</Sub>
               {p.photobook.samples.length ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabel={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((x) => (
-                    <Image key={x.url} source={{ uri: x.url }} style={{ width: 140, height: 140, borderRadius: theme.radiusArt.card, backgroundColor: theme.surface }} contentFit="cover" accessible accessibilityLabel={`見本：${x.alt}`} />
+                    <Image key={x.url} source={{ uri: x.url }} style={{ width: 140, height: 210, borderRadius: theme.radiusArt.card, backgroundColor: theme.surface }} contentFit="cover" accessible accessibilityLabel={`見本：${x.alt}`} />
                   ))}
                 </ScrollView>
               ) : null}
