@@ -26,7 +26,8 @@ import { previewMode } from "./preview/mode";
  * Native only; the web preview hides the save button.
  * UNVERIFIED on devices (verification.md C36): keychain behaviour, backups, decryption speed.
  */
-export type SavedPhoto = { id: string; position: number; width: number; height: number; alt: string; available: boolean };
+/** `spread` (ADR-0043) is missing in copies saved before spreads existed: read as false. */
+export type SavedPhoto = { id: string; position: number; width: number; height: number; alt: string; available: boolean; spread?: boolean };
 export type SaveStatus = "saving" | "done" | "failed";
 export interface SavedBook {
   productId: string;
@@ -177,7 +178,7 @@ export function PhotobookOfflineProvider({ children }: { children: ReactNode }) 
       if (!key) throw new Error("暗号鍵を用意できませんでした。");
       const entry: SavedBook = {
         productId, slug: detail.slug, title: detail.title, castName: detail.cast.name,
-        photos: detail.photos.map(({ id, position, width, height, alt, available }) => ({ id, position, width, height, alt, available })),
+        photos: detail.photos.map(({ id, position, width, height, alt, available, spread }) => ({ id, position, width, height, alt, available, spread })),
         status: "saving", progress: 0, bytes: 0, error: null, licenseExpiresAt: null, savedAt: Date.now(), syncedAt: Date.now(),
       };
       update(productId, null, entry);
@@ -279,7 +280,7 @@ export function PhotobookOfflineProvider({ children }: { children: ReactNode }) 
     }
     update(detail.productId, {
       title: detail.title, slug: detail.slug, castName: detail.cast.name, syncedAt: Date.now(),
-      photos: detail.photos.map(({ id, position, width, height, alt, available }) => ({ id, position, width, height, alt, available })),
+      photos: detail.photos.map(({ id, position, width, height, alt, available, spread }) => ({ id, position, width, height, alt, available, spread })),
     });
   }, [userId, update]);
 

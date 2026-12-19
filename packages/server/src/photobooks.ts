@@ -89,9 +89,9 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
       }
       // Only photos that passed review are part of what was sold (publishing requires all of them).
       const photos = await deps.db.query<{
-        id: string; position: number; width: number; height: number; alt_text: string | null; blocked: boolean; thumb_key: string;
+        id: string; position: number; width: number; height: number; alt_text: string | null; blocked: boolean; thumb_key: string; spread: boolean;
       }>(
-        `select id, position, width, height, alt_text, blocked, thumb_key from public.photos
+        `select id, position, width, height, alt_text, blocked, thumb_key, spread from public.photos
           where product_id = $1 and state = 'ready' and approved order by position`,
         [productId],
       );
@@ -122,6 +122,7 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
           width: ph.width,
           height: ph.height,
           alt: available ? (ph.alt_text ?? "") : "掲載を終了した写真",
+          spread: ph.spread,
           available,
           view: available && viewKey ? await source(ph.id, viewKey) : null,
           thumb: available ? await source(ph.id, ph.thumb_key) : null,

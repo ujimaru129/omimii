@@ -89,7 +89,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
         <p className="note">{book.readOnly ? "公開済みの写真集は写真の追加・削除・並べ替えができません。説明文の修正と掲載停止（管理者）だけができます。" : "注文があるか、承認済みのため写真の構成は確定しています。"}</p>
       ) : (
         <div className={`drop${phase ? " busy" : ""}`}>
-          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。縦長 2:3・長辺 2560px 以上を推奨します（小さい画像は拡大しません。作品ページの見本とライブラリは 2:3 の枠で表示します）。</p>
+          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。縦長 2:3・長辺 2560px 以上を推奨します（小さい画像は拡大しません。作品ページの見本とライブラリは 2:3 の枠で表示します）。見開きの写真は横長の 1 枚で登録し、「見開き」に印を付けてください（縦向きの画面では左右 2 ページに分けて表示します）。</p>
           <input
             ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="visually-hidden" aria-label="写真を選ぶ（複数可）"
             onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) void upload(fs); }}
@@ -166,6 +166,7 @@ function PhotoRow({ ph, index, total, book, samples, refresh, onMove }: {
           {ph.state === "ready" ? <Status s={ph.approved ? "ok" : "review"} label={ph.approved ? "審査済み" : "未審査"} /> : null}
           {ph.sampleUrl ? <Status s="published" label="見本（公開）" /> : null}
           {ph.blocked ? <Status s="ng" label="掲載停止" /> : null}
+          {ph.spread ? <Status s="published" label="見開き" /> : null}
           <span className="sub">{ph.width && ph.height ? `${ph.width}×${ph.height}・` : ""}{fmtBytes(ph.masterBytes)}</span>
         </div>
         {ph.lastError ? <p className="error">変換に失敗しました：{ph.lastError}</p> : null}
@@ -203,6 +204,16 @@ function PhotoRow({ ph, index, total, book, samples, refresh, onMove }: {
                 {ph.altText ? "審査して承認" : "説明を入れてから承認"}
               </button>
             )
+          ) : null}
+          {/* ADR-0043: a landscape photo can be a two-page spread (split into halves on upright screens) */}
+          {ph.state === "ready" && canEdit && !book.locked && ph.width && ph.height && (ph.spread || ph.width > ph.height) ? (
+            <label className="check-inline">
+              <input
+                type="checkbox" checked={ph.spread} disabled={busy != null}
+                onChange={(e) => { const spread = e.currentTarget.checked; void run("spread", async () => { await adm("PUT", `photos/${ph.id}/spread`, { spread }); await refresh(); }, spread ? "見開きにしました（縦向きの画面では左右 2 ページに分けて表示します）" : "見開きをやめました"); }}
+              />
+              見開き
+            </label>
           ) : null}
           {ph.state === "failed" && canEdit && !book.locked ? <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => post("retry", `photos/${ph.id}/retry`, {}, "再処理を受け付けました")}>再処理</button> : null}
           {!book.locked && canEdit && !working ? (

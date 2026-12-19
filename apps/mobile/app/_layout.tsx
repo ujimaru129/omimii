@@ -16,6 +16,7 @@ import { BonusOfflineProvider } from "../src/bonus-offline";
 import { DownloadsProvider } from "../src/downloads";
 import { PhotobookOfflineProvider } from "../src/photobook-offline";
 import { ensureNoBackupAll } from "../src/no-backup";
+import { lockPortrait } from "../src/orientation";
 import { useNotificationRuntime } from "../src/notifications";
 import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
@@ -56,6 +57,8 @@ export default function RootLayout() {
   });
   // Offline folders made by earlier builds are excluded from device backups too (ADR-0028).
   useEffect(() => { if (!previewMode) void ensureNoBackupAll(); }, []);
+  // Upright everywhere; the photobook viewer unlocks rotation while it is open (ADR-0043).
+  useEffect(() => { if (!previewMode) lockPortrait(); }, []);
   if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
   return (
     <SafeAreaProvider>

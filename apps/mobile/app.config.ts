@@ -23,7 +23,10 @@ const config: ExpoConfig = {
   scheme: process.env.APP_SCHEME ?? "audiopoc",
   // Marketing version; build numbers are counted by EAS (eas.json "autoIncrement").
   version: process.env.APP_VERSION ?? "1.0.0",
-  orientation: "portrait",
+  // Upright everywhere, except the photobook viewer, which unlocks rotation so spreads can be seen
+  // whole sideways (ADR-0043). "default" lets iOS / Android rotate at all; the app locks itself to
+  // portrait at launch (the plugin below on iOS, src/orientation.ts on both).
+  orientation: "default",
   userInterfaceStyle: "dark",
   backgroundColor: night,
   icon: "./assets/app/icon.png",
@@ -66,6 +69,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    ["expo-screen-orientation", { initialOrientation: "PORTRAIT_UP" }],
     // Phase2 P2-3 push (ADR-0019). Push credentials (APNs key / FCM) are set up in EAS by the operator;
     // until then getExpoPushTokenAsync fails and the settings screen says the device cannot receive.
     ["expo-notifications", { defaultChannel: "new-releases", icon: "./assets/app/notification-icon.png", color: "#1F1D24" }],

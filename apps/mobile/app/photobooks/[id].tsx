@@ -1,4 +1,4 @@
-import { PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, photoPositionLabel } from "@mimii/domain";
+import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, type PhotobookPage, photobookPages } from "@mimii/domain";
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { Banner, confirmDestructive, formatBytes, formatRemaining, IconButton, P
 import type { LicenseState } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { usePhotobookOffline } from "../../src/photobook-offline";
+import { useRotationWhileFocused } from "../../src/orientation";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
 import { Button, goBack, s, StateView, Sub } from "../../src/ui";
@@ -17,7 +18,9 @@ import { Button, goBack, s, StateView, Sub } from "../../src/ui";
 /** Tickets are renewed this long before they expire (the photobook is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
 
-type Page = { id: string; alt: string; available: boolean; online: PhotobookDetail["photos"][number] | null };
+type Photo = { id: string; alt: string; available: boolean; width: number; height: number; spread: boolean; online: PhotobookDetail["photos"][number] | null };
+/** One page: a whole photo, or one half of a spread on an upright screen (ADR-0043). */
+type Page = Photo & { photo: number; half: PhotobookPage["half"] };
 
 /**
  * 写真集ビューア (PREMIUM, ADR-0018 / ADR-0026). Online, photos come from the media Worker with a
@@ -25,11 +28,17 @@ type Page = { id: string; alt: string; available: boolean; online: PhotobookDeta
  * device (encrypted, ADR-0026) is shown from the saved copy while its offline license is valid, so
  * it opens without loading again and without a connection. Screenshots cannot be prevented and are
  * not claimed to be.
+ *
+ * ADR-0043: this screen may turn sideways (the rest of the app stays upright). Upright, a spread is
+ * two pages (its left half, then its right half); sideways every photo is one page, spreads whole,
+ * with the header and the panel below hidden so the photo gets the screen.
  */
 export default function PhotobookViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const productId = String(id);
   const { width, height } = useWindowDimensions();
+  useRotationWhileFocused();
+  const sideways = width > height;
   const { userId } = useAuth();
   const insets = useSafeAreaInsets();
   const net = useConnectivity();
@@ -90,19 +99,35 @@ export default function PhotobookViewer() {
     return () => clearTimeout(t);
   }, [book, load]);
 
-  const pages: Page[] = local && saved
-    ? saved.photos.map((p) => ({ id: p.id, alt: p.alt, available: p.available, online: book?.photos.find((o) => o.id === p.id) ?? null }))
-    : (book?.photos ?? []).map((p) => ({ id: p.id, alt: p.alt, available: p.available, online: p }));
-  const total = pages.length;
+  const photos: Photo[] = local && saved
+    ? saved.photos.map((p) => ({ id: p.id, alt: p.alt, available: p.available, width: p.width, height: p.height, spread: p.spread ?? false, online: book?.photos.find((o) => o.id === p.id) ?? null }))
+    : (book?.photos ?? []).map((p) => ({ id: p.id, alt: p.alt, available: p.available, width: p.width, height: p.height, spread: p.spread, online: p }));
+  const total = photos.length;
+  const pages: Page[] = photobookPages(photos, !sideways).flatMap((pg) => { const ph = photos[pg.photo]; return ph ? [{ ...ph, photo: pg.photo, half: pg.half }] : []; });
+  // Turning the device re-counts the pages: stay on the same photo (its left half when it splits).
+  const shown = useRef<{ photo: number; half: PhotobookPage["half"] } | null>(null);
+  const layoutKey = `${sideways ? "w" : "u"}:${width}`;
+  const prevLayout = useRef(layoutKey);
+  if (prevLayout.current !== layoutKey) {
+    prevLayout.current = layoutKey;
+    const was = shown.current;
+    if (was) {
+      const next = pageForPhoto(pages, was.photo, was.half ?? (sideways ? null : "left"));
+      if (next !== index) setIndex(next);
+    }
+  }
+  const page = pages[Math.min(index, Math.max(pages.length - 1, 0))];
+  shown.current = page ? { photo: page.photo, half: page.half } : null;
+  const positionText = page && total ? pagePositionLabel(page, total) : "写真はありません";
   useEffect(() => {
-    if (total) AccessibilityInfo.announceForAccessibility(photoPositionLabel(index, total));
-  }, [index, total]);
+    if (total) AccessibilityInfo.announceForAccessibility(positionText);
+  }, [positionText, total]);
   const onViewable = useRef(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     const first = viewableItems[0];
     if (first?.index != null) setIndex(first.index);
   }).current;
   const go = (d: number) => {
-    const next = Math.min(Math.max(index + d, 0), Math.max(total - 1, 0));
+    const next = Math.min(Math.max(index + d, 0), Math.max(pages.length - 1, 0));
     list.current?.scrollToIndex({ index: next, animated: true });
     setIndex(next);
   };
@@ -117,18 +142,21 @@ export default function PhotobookViewer() {
     return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
   }
 
-  const stageH = Math.max(240, height - insets.top - insets.bottom - 260);
-  const current = pages[index];
+  const stageH = sideways ? Math.max(200, height - insets.top - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
+  const current = page;
   const status = book?.status ?? "ready";
   return (
-    <View style={[s.screen, { paddingBottom: insets.bottom }]}>
-      <Stack.Screen options={{ title }} />
+    <View style={[s.screen, { paddingBottom: insets.bottom, paddingTop: sideways ? insets.top : 0 }]}>
+      <Stack.Screen options={{ title, headerShown: !sideways }} />
       {!net.online && !local ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
       {error && !local ? <Banner tone="warn">{error}</Banner> : null}
       <FlatList
+        // A new layout (turned) mounts a new list at the page that shows the same photo.
+        key={layoutKey}
         ref={list}
         data={pages}
-        keyExtractor={(p) => p.id}
+        keyExtractor={(p) => `${p.id}:${p.half ?? "whole"}`}
+        initialScrollIndex={pages.length ? Math.min(index, pages.length - 1) : undefined}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -137,8 +165,8 @@ export default function PhotobookViewer() {
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         initialNumToRender={2}
         windowSize={3}
-        renderItem={({ item, index: i }) => {
-          const label = `${photoPositionLabel(i, total)}：${item.alt}`;
+        renderItem={({ item }) => {
+          const label = `${pagePositionLabel(item, total)}：${item.alt}`;
           return (
             <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
               {!item.available ? (
@@ -156,20 +184,44 @@ export default function PhotobookViewer() {
           );
         }}
       />
-      <View style={{ padding: theme.space(2), gap: theme.space(1) }}>
+      <View style={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(2), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <IconButton icon="chevron-back" label="前の写真" onPress={() => go(-1)} disabled={index === 0} iconSize={28} />
-          <Text style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{total ? photoPositionLabel(index, total) : "写真はありません"}</Text>
-          <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= total - 1} iconSize={28} />
+          <Text style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{positionText}</Text>
+          <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= pages.length - 1} iconSize={28} />
         </View>
+        {sideways ? null : <>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
+        {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、1 枚で見られます。</Sub> : null}
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
         <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
           {savedDone
             ? "この端末に暗号化して保存しています（このアカウント・この端末でのみ表示できます）。無断転載・複製・AI 学習への利用は禁止されています。"
             : "保存しない限り、写真は端末に残りません。無断転載・複製・AI 学習への利用は禁止されています。"}
         </Text>
+        </>}
       </View>
+    </View>
+  );
+}
+
+/**
+ * The photo in a box: whole (contain), or one half of a spread — the image at twice the frame's width
+ * inside a frame of half its aspect ratio, shifted left for the right half.
+ */
+function PhotoImage({ source, item, width, height, label }: {
+  source: { uri: string; headers?: Record<string, string>; cacheKey: string };
+  item: Page; width: number; height: number; label: string;
+}) {
+  if (!item.half) {
+    return <Image source={source} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible />;
+  }
+  const ar = item.width / 2 / item.height;
+  const fw = width / height > ar ? height * ar : width;
+  const fh = fw / ar;
+  return (
+    <View style={{ width: fw, height: fh, overflow: "hidden" }} accessible accessibilityRole="image" accessibilityLabel={`${label}（見開きの${item.half === "left" ? "左" : "右"}）`}>
+      <Image source={source} cachePolicy="memory" style={{ width: fw * 2, height: fh, marginLeft: item.half === "right" ? -fw : 0 }} contentFit="fill" />
     </View>
   );
 }
@@ -177,16 +229,7 @@ export default function PhotobookViewer() {
 function OnlinePhoto({ item, width, height, label, userId }: { item: Page; width: number; height: number; label: string; userId: string | null }) {
   const view = item.online?.view;
   if (!view) return null;
-  return (
-    <Image
-      source={{ uri: view.stream.url, headers: view.stream.headers, cacheKey: `${item.id}:view:${userId ?? ""}` }}
-      cachePolicy="memory"
-      style={{ width, height }}
-      contentFit="contain"
-      accessibilityLabel={label}
-      accessible
-    />
-  );
+  return <PhotoImage source={{ uri: view.stream.url, headers: view.stream.headers, cacheKey: `${item.id}:view:${userId ?? ""}` }} item={item} width={width} height={height} label={label} />;
 }
 
 /** A saved photo, decrypted into memory only while its page is mounted (never the disk cache). */
@@ -205,7 +248,7 @@ function LocalPhoto({ productId, item, width, height, label, userId }: { product
       ? <OnlinePhoto item={item} width={width} height={height} label={label} userId={userId} />
       : <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]}>この写真はオンラインのときに表示できます。</Text>;
   }
-  return <Image source={{ uri, cacheKey: `${item.id}:local:${userId ?? ""}` }} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible />;
+  return <PhotoImage source={{ uri, cacheKey: `${item.id}:local:${userId ?? ""}` }} item={item} width={width} height={height} label={label} />;
 }
 
 /** Save on this device / progress / saved state and delete (native app only). */

@@ -667,6 +667,10 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .55); }
 /* the stage fits the viewport so the previous/next controls stay on screen */
 .viewer-stage { position: relative; background: #000; border-radius: var(--radius); min-height: 280px; display: grid; place-items: center; overflow: hidden; }
 .viewer-stage img { max-width: 100%; max-height: max(280px, calc(100svh - 300px)); width: auto; height: auto; display: block; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+/* ADR-0043: one half of a spread on an upright window (the image is twice the frame's width) */
+.viewer-half { position: relative; overflow: hidden; aspect-ratio: var(--ar); width: min(100%, calc(max(280px, 100svh - 300px) * var(--arn))); }
+.viewer-half img { position: absolute; top: 0; left: 0; width: 200%; height: 100%; max-width: none; max-height: none; }
+.viewer-half img.right { left: -100%; }
 .viewer-stage .gone { color: var(--sub); padding: 32px; text-align: center; }
 .viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .viewer-bar .pos { font-variant-numeric: tabular-nums; }

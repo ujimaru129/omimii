@@ -64,6 +64,7 @@ import {
   AdminPhotoReview,
   AdminPhotoRightsInput,
   AdminPhotoSample,
+  AdminPhotoSpread,
   AdminPhotoUnblock,
   AdminPhotoUpload,
   AdminBonusBlock,
@@ -316,7 +317,7 @@ async function loadAdminPhotobook(deps: AdminDeps, productId: string, viewer: st
     rights,
     photos: await Promise.all(photos.rows.map(async (ph) => ({
       id: ph.id, position: ph.position, altText: ph.alt_text, state: ph.state, width: ph.width, height: ph.height,
-      masterBytes: Number(ph.master_bytes), approved: ph.approved, reviewedAt: iso(ph.reviewed_at), reviewNote: ph.review_note,
+      masterBytes: Number(ph.master_bytes), approved: ph.approved, spread: ph.spread, reviewedAt: iso(ph.reviewed_at), reviewNote: ph.review_note,
       sampleUrl: ph.sample_key ? `${deps.publicBaseUrl}/${ph.sample_key}` : null,
       blocked: ph.blocked, blockedReason: ph.blocked_reason,
       thumbUrl: await signed(ph.thumb_key), viewUrl: await signed(ph.view_key),
@@ -1349,6 +1350,14 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const b = await readJson(req, AdminPhotoAlt);
         await db.query("select public.admin_set_photo_alt($1,$2,$3)", [user.id, uuid.parse(p.id), b.altText]);
         return json({ ok: true });
+      },
+    },
+    {
+      method: "PUT", pattern: ["photos", ":id", "spread"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.spread");
+        const b = await readJson(req, AdminPhotoSpread);
+        const r = await db.query<{ v: number }>("select public.admin_set_photo_spread($1,$2,$3) as v", [user.id, uuid.parse(p.id), b.spread]);
+        return json({ version: r.rows[0]?.v });
       },
     },
     {

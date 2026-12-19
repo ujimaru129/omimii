@@ -34,6 +34,8 @@ export const AdminPhotoAlt = z.object({ altText: Alt }).strict();
 export const AdminPhotoReview = z.object({ approved: z.boolean(), note: z.string().trim().max(500).optional() }).strict()
   .refine((b) => b.approved || (b.note ?? "").length >= 3, { message: "a reason is required to reject", path: ["note"] });
 export const AdminPhotoSample = z.object({ sample: z.boolean() }).strict();
+/** Mark a landscape photo as a two-page spread (only while the photo set can change). */
+export const AdminPhotoSpread = z.object({ spread: z.boolean() }).strict();
 export const AdminPhotoReorder = z.object({ expectedVersion: z.int().positive().max(2_147_483_647), photoIds: z.array(z.uuid()).min(1).max(PHOTOS_MAX) }).strict();
 export const AdminPhotoBlock = z.object({ basis: z.string().trim().min(10).max(1000) }).strict();
 export const AdminPhotoUnblock = z.object({ note: z.string().trim().min(3).max(1000) }).strict();
@@ -58,6 +60,8 @@ export interface AdminPhoto {
   height: number | null;
   masterBytes: number;
   approved: boolean;
+  /** A two-page spread: split into halves on an upright screen, whole when turned sideways. */
+  spread: boolean;
   reviewedAt: string | null;
   reviewNote: string | null;
   /** Public sample copy, shown on the product page. */
@@ -119,6 +123,11 @@ export const PhotobookPhoto = z.object({
   width: z.int().positive(),
   height: z.int().positive(),
   alt: z.string(),
+  /**
+   * A two-page spread (landscape): shown as its left and right halves, one page each, on an upright
+   * screen, and whole when the device is turned sideways. Defaults to false for data saved before.
+   */
+  spread: z.boolean().default(false),
   /** false: removed for existing buyers (rights / legal), shown as a placeholder. */
   available: z.boolean(),
   view: PhotoSource.nullable(),
@@ -169,6 +178,45 @@ export function formatMarkCode(code: string): string {
 
 /** Milliseconds between polls while a photobook is being prepared. */
 export const PHOTOBOOK_PREPARING_POLL_MS = 4000;
+
+/**
+ * One page of the viewer. A spread (ADR-0043) is one photo but two pages on an upright screen: its
+ * left half, then its right half (the viewer turns pages left to right). Turned sideways, or on a wide
+ * screen, every photo is one page and spreads are shown whole.
+ */
+export interface PhotobookPage {
+  /** Index into the photobook's photos. */
+  photo: number;
+  /** Which half of a spread this page shows; null = the whole photo. */
+  half: "left" | "right" | null;
+}
+
+export function photobookPages(photos: readonly { spread?: boolean; available?: boolean }[], splitSpreads: boolean): PhotobookPage[] {
+  const pages: PhotobookPage[] = [];
+  photos.forEach((ph, i) => {
+    // A photo removed for buyers is one placeholder page either way.
+    if (splitSpreads && ph.spread && ph.available !== false) pages.push({ photo: i, half: "left" }, { photo: i, half: "right" });
+    else pages.push({ photo: i, half: null });
+  });
+  return pages;
+}
+
+/**
+ * The page to show after the layout changes (the device turned): the first page of the same photo,
+ * or the same half when it is still split.
+ */
+export function pageForPhoto(pages: readonly PhotobookPage[], photo: number, half: PhotobookPage["half"] = null): number {
+  const exact = pages.findIndex((p) => p.photo === photo && p.half === half);
+  if (exact >= 0) return exact;
+  const first = pages.findIndex((p) => p.photo === photo);
+  return first >= 0 ? first : 0;
+}
+
+/** Position text for a page: 「12枚目（全40枚）」, with 「・左」「・右」 for the halves of a spread. */
+export function pagePositionLabel(page: PhotobookPage, total: number): string {
+  const base = photoPositionLabel(page.photo, total);
+  return page.half ? base.replace("枚目", `枚目・見開きの${page.half === "left" ? "左" : "右"}`) : base;
+}
 
 /** "12 / 40" style position text, also read by screen readers. */
 export function photoPositionLabel(index: number, total: number): string {

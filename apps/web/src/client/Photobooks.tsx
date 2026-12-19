@@ -1,5 +1,5 @@
 "use client";
-import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
+import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -136,11 +136,24 @@ function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
   return useMemo(() => ({ get, load, prune }), [get, load, prune]);
 }
 
+/** An upright (portrait) window: spreads are shown one half per page (ADR-0043). */
+function useUpright(): boolean {
+  const [upright, setUpright] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-aspect-ratio: 1/1)");
+    const on = () => setUpright(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return upright;
+}
+
 export function PhotobookViewer({ id }: { id: string }) {
   const { ready, signedIn } = useAuth();
   const [book, setBook] = useState<PhotobookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [index, setIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
   const [imgError, setImgError] = useState(false);
   const bookRef = useRef<PhotobookDetail | null>(null);
 
@@ -161,10 +174,29 @@ export function PhotobookViewer({ id }: { id: string }) {
   usePreparingPoll(book?.status === "preparing", book, refresh);
   const images = useTicketedImages(refresh);
 
-  const photos = book?.photos ?? [];
+  const photos = useMemo(() => book?.photos ?? [], [book]);
   const total = photos.length;
+  // ADR-0043: on an upright window a spread is two pages (left half, right half); on a wide one it is whole.
+  const upright = useUpright();
+  const pages = useMemo(() => photobookPages(photos, upright), [photos, upright]);
+  // Keep the reader on the same photo when the window turns (pages are re-counted).
+  const shownPage = useRef<PhotobookPage | null>(null);
+  const prevPages = useRef(pages);
+  if (prevPages.current !== pages) {
+    const was = shownPage.current;
+    prevPages.current = pages;
+    if (was) {
+      const next = pageForPhoto(pages, was.photo, was.half ?? (upright ? "left" : null));
+      if (next !== pageIndex) setPageIndex(next);
+    }
+  }
+  const pageCount = pages.length;
+  const page: PhotobookPage | undefined = pages[Math.min(pageIndex, Math.max(pageCount - 1, 0))];
+  shownPage.current = page ?? null;
+  const index = page?.photo ?? 0;
+  const half = page?.half ?? null;
   const current: PhotobookPhoto | undefined = photos[index];
-  const go = useCallback((d: number) => { setImgError(false); setIndex((i) => Math.min(Math.max(i + d, 0), Math.max(total - 1, 0))); }, [total]);
+  const go = useCallback((d: number) => { setImgError(false); setPageIndex((i) => Math.min(Math.max(i + d, 0), Math.max(pageCount - 1, 0))); }, [pageCount]);
 
   // Current image first, then its neighbours (so next/previous feel instant), then nearby thumbnails.
   useEffect(() => {
@@ -192,12 +224,12 @@ export function PhotobookViewer({ id }: { id: string }) {
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
-      else if (e.key === "Home") { e.preventDefault(); setIndex(0); }
-      else if (e.key === "End") { e.preventDefault(); setIndex(Math.max(total - 1, 0)); }
+      else if (e.key === "Home") { e.preventDefault(); setPageIndex(0); }
+      else if (e.key === "End") { e.preventDefault(); setPageIndex(Math.max(pageCount - 1, 0)); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, total]);
+  }, [go, pageCount]);
 
   if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
   if (!signedIn) {
@@ -219,7 +251,8 @@ export function PhotobookViewer({ id }: { id: string }) {
   if (!book) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
 
   const viewUrl = current ? images.get(`${current.id}:view`) : null;
-  const position = total ? photoPositionLabel(index, total) : "写真はありません";
+  const position = total && page ? pagePositionLabel(page, total) : "写真はありません";
+  const halfAlt = current && half ? `${current.alt}（見開きの${half === "left" ? "左" : "右"}）` : current?.alt ?? "";
   return (
     <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
       <a href="/library" className="back-link">‹ ライブラリ</a>
@@ -243,23 +276,29 @@ export function PhotobookViewer({ id }: { id: string }) {
             <p className="gone" role="alert">写真集の準備に失敗しました。数分おいてから、もう一度開いてください。<br /><button type="button" className="btn ghost small" onClick={() => void refresh()}>もう一度読み込む</button></p>
           ) : imgError ? (
             <p className="gone" role="alert">写真を読み込めませんでした。通信状態を確認して、もう一度お試しください。<br /><button type="button" className="btn ghost small" onClick={() => { setImgError(false); void refresh(); }}>再読み込み</button></p>
+          ) : viewUrl && half ? (
+            // One half of a spread: the whole image, twice as wide, inside a frame of half its width.
+            <div className="viewer-half" style={{ "--ar": `${current.width / 2} / ${current.height}`, "--arn": current.width / 2 / current.height } as React.CSSProperties}>
+              <img src={viewUrl} alt={halfAlt} className={half} draggable={false} />
+            </div>
           ) : viewUrl ? (
             <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />
           ) : <div className="spinner" aria-label="写真を読み込み中" />}
         </div>
         {/* W50: on phones one row of round ‹ / › buttons with the count between them (the words stay for screen readers) */}
         <div className="viewer-bar">
-          <button type="button" className="btn ghost" onClick={() => go(-1)} disabled={index === 0} aria-label="前の写真"><span aria-hidden="true">‹</span><span className="vb-word" aria-hidden="true">前の写真</span></button>
+          <button type="button" className="btn ghost" onClick={() => go(-1)} disabled={pageIndex === 0} aria-label="前の写真"><span aria-hidden="true">‹</span><span className="vb-word" aria-hidden="true">前の写真</span></button>
           <span className="pos" aria-live="polite" aria-atomic="true">{position}</span>
-          <button type="button" className="btn ghost" onClick={() => go(1)} disabled={index >= total - 1} aria-label="次の写真"><span className="vb-word" aria-hidden="true">次の写真</span><span aria-hidden="true">›</span></button>
+          <button type="button" className="btn ghost" onClick={() => go(1)} disabled={pageIndex >= pageCount - 1} aria-label="次の写真"><span className="vb-word" aria-hidden="true">次の写真</span><span aria-hidden="true">›</span></button>
         </div>
         {current?.available ? <p className="viewer-cap">{current.alt}</p> : null}
+        {half ? <p className="viewer-cap">見開きの写真です。画面を横長にすると、1 枚で見られます。</p> : null}
         <ol className="viewer-thumbs" aria-label="写真の一覧">
           {photos.map((ph, i) => {
             const t = images.get(`${ph.id}:thumb`);
             return (
               <li key={ph.id}>
-                <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, total)}：${ph.alt}`} onClick={() => { setImgError(false); setIndex(i); }}>
+                <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, total)}：${ph.alt}`} onClick={() => { setImgError(false); setPageIndex(pageForPhoto(pages, i)); }}>
                   {t ? <img src={t} alt="" draggable={false} /> : <span className="sub" style={{ display: "grid", placeItems: "center", height: "100%" }} aria-hidden="true">{i + 1}</span>}
                 </button>
               </li>

@@ -309,6 +309,35 @@ describe("CMS photo editing (editor; blocking and rights: admin)", () => {
     expect((await cms("DELETE", `photos/${p.photos[2]}`, EDITOR)).status).toBe(409);
     await expect(db.query("delete from photos where id = $1", [p.photos[2]])).rejects.toThrow(/photos_frozen/);
   });
+
+  it("a landscape photo can be marked as a two-page spread while the photo set can change", async () => {
+    const p = await premium();
+    const wide = await processedPhoto(p.id); // 2400 × 1600
+    const tall = await processedPhoto(p.id);
+    await db.query("update photos set width = 1600, height = 2400 where id = $1", [tall]);
+    const v0 = (await db.query<{ version: number }>("select version from products where id = $1", [p.id])).rows[0]!.version;
+    const on = await cms("PUT", `photos/${wide}/spread`, EDITOR, { spread: true });
+    expect(on.status).toBe(200);
+    expect(on.body.version).toBe(v0 + 1); // part of what approvers approve
+    expect((await cms("PUT", `photos/${wide}/spread`, EDITOR, { spread: true })).body.version).toBe(v0 + 1); // no change, no bump
+    const book = (await cms("GET", `products/${p.id}/photobook`, EDITOR)).body;
+    expect(book.photos.map((x: { spread: boolean }) => x.spread)).toEqual([true, false]);
+    // only a processed landscape photo
+    expect((await cms("PUT", `photos/${tall}/spread`, EDITOR, { spread: true })).status).toBe(400);
+    await expect(db.query("update photos set spread = true where id = $1", [tall])).rejects.toThrow(/photos_spread_landscape/);
+    expect((await cms("PUT", `photos/${wide}/spread`, EDITOR, { spread: "yes" })).status).toBe(400);
+    expect((await cms("PUT", `photos/${randomUUID()}/spread`, EDITOR, { spread: true })).status).toBe(404);
+    expect((await cms("PUT", `photos/${wide}/spread`, FINANCE, { spread: false })).status).toBe(403);
+    const audit = (await db.query("select detail from audit_logs where entity_id = $1 and action = 'photo.spread'", [wide])).rows;
+    expect(audit).toEqual([{ detail: { product_id: p.id, spread: true } }]);
+
+    // once on sale the mark is fixed with the rest of the photo set, also for direct updates
+    const sold = await publishedPremium();
+    const r = await cms("PUT", `photos/${sold.photos[1]}/spread`, EDITOR, { spread: true });
+    expect(r.status).toBe(409);
+    expect(r.body.error.reason).toBe("photos_frozen");
+    await expect(db.query("update photos set spread = true where id = $1", [sold.photos[1]])).rejects.toThrow(/photos_frozen/);
+  });
 });
 
 describe("buying and viewing (grants only from apply_verified_purchase)", () => {
@@ -378,6 +407,7 @@ describe("buying and viewing (grants only from apply_verified_purchase)", () => 
     expect(book.status).toBe(200);
     expect(book.body.status).toBe("ready");
     expect(book.body.photos.map((x: { id: string }) => x.id)).toEqual(p.photos);
+    expect(book.body.photos.map((x: { spread: boolean }) => x.spread)).toEqual([false, false, false]);
     const first = book.body.photos[0];
     expect(first).toMatchObject({ position: 1, width: 2400, height: 1600, available: true, alt: "窓辺で笑う横顔（テスト用の説明）" });
     expect(first.view.url).toMatch(/^https:\/\/media\.test\/m\/v1\./);
