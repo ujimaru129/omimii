@@ -30,13 +30,13 @@ export function TrackView({ id }: { id: string }) {
           {t.contentLocked ? (
             <section className="panel" aria-labelledby="upload">
               <h2 id="upload">収録マスターをアップロード</h2>
-              <p className="note">審査中・販売中（または販売停止）の作品に入っているため、音源を差し替えられません。購入者が審査前の音声を聴くことになるためです。差し替えるときは、作品を編集して下書きに戻してから行い、再度 QC・承認・公開します。</p>
+              <p className="note">審査中・販売中（または販売停止）の作品に入っているため、音源を差し替えられません。購入者が審査前の音声を聴くことになるためです。差し替えるときは、作品を編集して下書きに戻してから行い、再度「聴いて確認」・承認・公開します。</p>
             </section>
           ) : <Upload trackId={id} onDone={reload} />}
           <section className="panel" aria-labelledby="versions">
-            <h2 id="versions">音源の版と QC</h2>
+            <h2 id="versions">音源と聴いて確認</h2>
             <Help lead="配信用と試聴をそれぞれ聴いて、問題がなければ「合格」を押します（QC＝品質確認）。">
-              「版」は音源を差し替えるたびに増える番号（v1, v2…）です。ノイズ・音切れ・音量・試聴の切り出し位置を確かめます。
+              「v1」「v2」は、音源を差し替えるたびに増える番号です。ノイズ・音切れ・音量・試聴の切り出し位置を確かめます。
             </Help>
             {versions.length === 0 ? <p className="empty">まだ音源がありません。</p> : versions.map((v) => (
               <Version key={v} version={v} latest={v === versions[0]} assets={t.assets.filter((a) => a.version === v)} jobs={t.jobs.filter((j) => j.sourceVersion === v)} onChanged={reload} />
@@ -46,7 +46,10 @@ export function TrackView({ id }: { id: string }) {
         <div className="stack">
           <Meta t={t} locked={locked} onSaved={reload} />
           <ChaptersPanel key={JSON.stringify(t.chapters)} t={t} locked={locked} onSaved={reload} />
-          <section className="panel"><h2>ジャケット画像</h2><ImageField target="track" id={id} url={t.artworkUrl} approved={t.artworkApproved} onChanged={reload} /></section>
+          <section className="panel" aria-labelledby="artwork">
+            <h2 id="artwork">このトラックのジャケット画像</h2>
+            <ImageField target="track" id={id} url={t.artworkUrl} approved={t.artworkApproved} hideLabel onChanged={reload} />
+          </section>
           {t.products.some((p) => p.status === "published" || p.status === "delisted") || t.playbackBlocked ? <Playback t={t} onChanged={reload} /> : null}
         </div>
       </div>
@@ -172,13 +175,23 @@ function Qc({ asset, recut, onChanged }: { asset: AdminAsset; recut: AdminJob | 
   useEffect(() => setSrc(null), [asset.id, asset.qcAt]);
   const label = asset.kind === "delivery" ? "配信用（購入者が聴く本編）" : "試聴（ストアで公開）";
   const reviewed = asset.qcAt != null;
+  const reviewForm = (
+    <div className="form">
+      <div className="field"><label htmlFor={`note-${asset.id}`}>メモ（差し戻し理由など）</label><input id={`note-${asset.id}`} className="input sm" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <div className="btn-row">
+        {asset.qcPassed ? null : <button type="button" className="btn small" disabled={busy != null || asset.state !== "ready" || src == null} onClick={() => run("pass", async () => { await adm("POST", `assets/${asset.id}/review`, { passed: true, ...(note ? { note } : {}) }); setNote(""); await onChanged(); }, "合格にしました")}>合格</button>}
+        <button type="button" className="btn danger small" disabled={busy != null || asset.state !== "ready"} onClick={() => { if (asset.qcPassed && !window.confirm("合格を取り消して差し戻しますか？")) return; void run("fail", async () => { await adm("POST", `assets/${asset.id}/review`, { passed: false, ...(note ? { note } : {}) }); setNote(""); await onChanged(); }, "差し戻しました"); }}>差し戻し</button>
+        {src == null && !asset.qcPassed ? <span className="hint">合格は聴いてから押せます。</span> : null}
+      </div>
+    </div>
+  );
   return (
     <div className="qc" id={`qc-${asset.id}`}>
       <div className="qc-head">
         <b>{label}</b>
         <span className="btn-row">
           <span className="sub">{fmtDur(asset.durationMs)}・{asset.codec?.toUpperCase()} {asset.channels === 2 ? "ステレオ" : `${asset.channels}ch`}・{fmtBytes(asset.bytes)}</span>
-          <Status s={asset.qcPassed ? "ok" : reviewed ? "ng" : "review"} label={asset.qcPassed ? "QC 合格" : reviewed ? "差し戻し" : "QC 待ち"} />
+          <Status s={asset.qcPassed ? "ok" : reviewed ? "ng" : "review"} label={asset.qcPassed ? "確認済み（合格）" : reviewed ? "差し戻し" : "確認待ち"} />
         </span>
       </div>
       {asset.kind === "preview" ? <p className="hint">{asset.bucket === "public" ? "公開中の試聴です。" : "合格にするまで公開されません。"}</p> : null}
@@ -190,15 +203,18 @@ function Qc({ asset, recut, onChanged }: { asset: AdminAsset; recut: AdminJob | 
           聴いて確認する
         </button>
       )}
-      <p className="hint">左右の定位（L/R）、途切れ・ノイズ、冒頭と末尾を確認してください。聴いた記録は操作ログに残ります。</p>
-      <div className="form">
-        <div className="field"><label htmlFor={`note-${asset.id}`}>メモ（差し戻し理由など）</label><input id={`note-${asset.id}`} className="input sm" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <div className="btn-row">
-          {asset.qcPassed ? null : <button type="button" className="btn small" disabled={busy != null || asset.state !== "ready" || src == null} onClick={() => run("pass", async () => { await adm("POST", `assets/${asset.id}/review`, { passed: true, ...(note ? { note } : {}) }); setNote(""); await onChanged(); }, "QC 合格にしました")}>合格</button>}
-          <button type="button" className="btn danger small" disabled={busy != null || asset.state !== "ready"} onClick={() => run("fail", async () => { await adm("POST", `assets/${asset.id}/review`, { passed: false, ...(note ? { note } : {}) }); setNote(""); await onChanged(); }, "差し戻しました")}>差し戻し</button>
-          {src == null && !asset.qcPassed ? <span className="hint">合格は聴いてから押せます。</span> : null}
-        </div>
-      </div>
+      {/* M33: a passed (and often public) file keeps 「差し戻し」 behind 「問題を報告する」. */}
+      {asset.qcPassed ? (
+        <details>
+          <summary className="sub">問題を報告する（差し戻す）</summary>
+          <div style={{ marginTop: 10 }}>{reviewForm}</div>
+        </details>
+      ) : (
+        <>
+          <p className="hint">左右の定位（L/R）、途切れ・ノイズ、冒頭と末尾を確認してください。聴いた記録は操作ログに残ります。</p>
+          {reviewForm}
+        </>
+      )}
       {recut && recut.state !== "queued" && recut.state !== "processing" ? (
         <details>
           <summary className="sub">試聴の切り出し位置を変える</summary>
@@ -207,7 +223,7 @@ function Qc({ asset, recut, onChanged }: { asset: AdminAsset; recut: AdminJob | 
               <div className="field"><label htmlFor={`cs-${asset.id}`}>開始（秒）</label><input id={`cs-${asset.id}`} className="input sm" type="number" min={0} value={cut.start} onChange={(e) => setCut({ ...cut, start: Number(e.target.value) })} /></div>
               <div className="field"><label htmlFor={`cl-${asset.id}`}>長さ（30〜90 秒）</label><input id={`cl-${asset.id}`} className="input sm" type="number" min={30} max={90} value={cut.seconds} onChange={(e) => setCut({ ...cut, seconds: Number(e.target.value) })} /></div>
             </div>
-            <p className="hint">切り出し直すと、今の試聴はすぐにストアから外れ、新しい試聴の QC が必要になります。</p>
+            <p className="hint">切り出し直すと、今の試聴はすぐにストアから外れ、新しい試聴をもう一度聴いて確認する必要があります。</p>
             <button className="btn ghost small" disabled={busy != null}>切り出し直す</button>
           </form>
         </details>

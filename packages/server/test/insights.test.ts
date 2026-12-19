@@ -212,6 +212,29 @@ describe("sales dashboard", () => {
     expect(r.funnel.purchases).toBe(6);
   });
 
+  it("funnel: download cards stay out of the purchases (they stay in the totals); first recorded day of each step", async () => {
+    const ref = Array.from({ length: 6 }, () => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[Math.floor(Math.random() * 32)]).join("");
+    const batch = (await db.query<{ id: string }>(
+      "insert into card_batches(ref, environment, product_id, label, quantity, unit_price_jpy) values ($1,'production',$2,'流れのテスト',10,1000) returning id",
+      [ref, p1],
+    )).rows[0]!.id;
+    await db.query(
+      "insert into card_sales(environment, batch_id, kind, channel, sold_on, booked_on, quantity, unit_amount_jpy) values ('production',$1,'sale','direct','2031-03-05','2031-03-05',2,1000)",
+      [batch],
+    );
+    const r = await report("from=2031-03-05&to=2031-03-05");
+    expect(r.totals.orders).toBe(2);
+    expect(r.funnel.purchases).toBe(0);
+    expect(r.byProduct.find((p) => p.productId === p1)?.funnel.purchases).toBe(0);
+    // Online purchases still count (03-02..04 above has no card sale).
+    expect((await report("from=2031-03-02&to=2031-03-04")).funnel.purchases).toBe(6);
+    // Every step of the funnel was recorded on or before 2031-03-02 (other files may record earlier days).
+    for (const k of ["views", "previewStarts", "previewCompletes", "checkoutStarts"] as const) {
+      expect(r.funnelSince[k]).not.toBeNull();
+      expect(r.funnelSince[k]! <= "2031-03-02").toBe(true);
+    }
+  });
+
   it("the outside day and the sandbox environment are excluded", async () => {
     const r = await report("from=2031-03-01&to=2031-03-01");
     expect(r.totals.gross).toBe(5000);

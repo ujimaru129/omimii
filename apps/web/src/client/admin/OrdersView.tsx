@@ -19,6 +19,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { Ja } from "../Ja";
+import { setTabParam, Tabs } from "./Tabs";
 import { adm, fmtDate, Help, hasRole, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 const STATE_TONE: Record<OrderState, string> = {
@@ -54,8 +55,9 @@ export function BillingAttentionCards() {
   const { data } = useAdmin<AdminBillingAttention>("billing/attention");
   if (!data) return null;
   // Each card says what the number means and what to do, in plain words (no store jargon needed).
-  const card = (n: number, label: string, help: string, href: string, alert = n > 0) => (
-    <a className={`stat${alert ? " alert" : ""}`} href={href}>
+  // M10: 0 is faint; a to-do is yellow, a stopped notification (an error) red; "wait only" stays plain.
+  const card = (n: number, label: string, help: string, href: string, tone: "alert" | "todo" | "" = "todo") => (
+    <a className={`stat${n === 0 ? " zero" : tone ? ` ${tone}` : ""}`} href={href}>
       <b>{n}</b>
       <span>{label}</span>
       <small>{help}</small>
@@ -64,17 +66,44 @@ export function BillingAttentionCards() {
   return (
     <div className="cards">
       {card(data.needsReview, "要確認の注文", "開いて扱いを決めます", "/admin/orders?review=1")}
-      {card(data.deadEvents, "停止した決済通知", "開いて再実行します", "/admin/orders?tab=events&status=dead")}
+      {card(data.deadEvents, "停止した決済通知", "開いて再実行します", "/admin/orders?tab=events&status=dead", "alert")}
       {card(data.supportEvents, "サポート対応が必要な通知", "内容を見て対応します", "/admin/orders?tab=events&status=support")}
-      {card(data.retryEvents, "再試行待ちの通知", "自動でやり直します（待つだけ）", "/admin/orders?tab=events&status=retry", false)}
-      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "多くは自然に期限切れになります", "/admin/orders?state=pending&provider=stripe", false)}
+      {card(data.retryEvents, "再試行待ちの通知", "自動でやり直します（待つだけ）", "/admin/orders?tab=events&status=retry", "")}
+      {card(data.staleCheckouts, "1時間以上 支払い待ちの Web 注文", "多くは自然に期限切れになります", "/admin/orders?state=pending&provider=stripe", "")}
     </div>
+  );
+}
+
+/**
+ * The same counts as the dashboard tiles, as one line (UI review M52): only what needs doing, each a link to the
+ * list it opens. The orders list starts right below instead of on the second screen of a phone.
+ */
+function BillingAttentionLine() {
+  const { data } = useAdmin<AdminBillingAttention>("billing/attention");
+  if (!data) return null;
+  const items = [
+    { n: data.needsReview, label: "要確認", href: "/admin/orders?review=1", tone: "review" },
+    { n: data.deadEvents, label: "停止した通知", href: "/admin/orders?tab=events&status=dead", tone: "ng" },
+    { n: data.supportEvents, label: "サポート対応", href: "/admin/orders?tab=events&status=support", tone: "review" },
+    { n: data.retryEvents, label: "再試行待ち", href: "/admin/orders?tab=events&status=retry", tone: "draft" },
+    { n: data.staleCheckouts, label: "支払い待ち（1時間以上）", href: "/admin/orders?state=pending&provider=stripe", tone: "draft" },
+  ].filter((x) => x.n > 0);
+  return (
+    <p className="attention-line" role="status">
+      {items.length === 0 ? <span className="sub">対応が必要な注文・通知はありません。</span> : items.map((x) => (
+        <a key={x.label} href={x.href}><Status s={x.tone} label={`${x.label} ${x.n}`} /></a>
+      ))}
+    </p>
   );
 }
 
 export function OrdersView() {
   const params = useSearchParams();
   const [tab, setTab] = useState<"orders" | "events">(params.get("tab") === "events" ? "events" : "orders");
+  const choose = (t: "orders" | "events") => {
+    setTab(t);
+    setTabParam(t, "orders", ["status", "review", "state", "provider", "q"]);
+  };
   return (
     <>
       <PageHead title="注文・返金" />
@@ -82,12 +111,10 @@ export function OrdersView() {
         <p>返金そのものは App Store Connect・Google Play Console・Stripe ダッシュボードで行います。返金の通知が届くと、その注文の権利は自動で止まります（返金済みの注文が復活することはありません）。</p>
         <p>「要確認」は、一部返金などで自動では判断できない注文です。</p>
       </Help>
-      <BillingAttentionCards />
-      <div className="chips" role="group" aria-label="表示">
-        <button type="button" className="chip" aria-pressed={tab === "orders"} onClick={() => setTab("orders")}>注文</button>
-        <button type="button" className="chip" aria-pressed={tab === "events"} onClick={() => setTab("events")}>決済通知（Webhook）</button>
-      </div>
-      {tab === "orders" ? <OrderSearch initial={params} /> : <EventList initialStatus={params.get("status")} />}
+      <BillingAttentionLine />
+      <Tabs label="表示" value={tab} onChange={choose} items={[{ key: "orders", label: "注文" }, { key: "events", label: "決済会社からの通知" }]}>
+        {tab === "orders" ? <OrderSearch initial={params} /> : <EventList initialStatus={params.get("status")} />}
+      </Tabs>
     </>
   );
 }

@@ -65,7 +65,7 @@ export function adminErrorText(e: unknown): string {
   if (/photo_limit/.test(m)) return "写真は 1 冊 120 枚までです。";
   if (/sample_limit/.test(m)) return "見本は 3 枚までです。ほかの見本を外してから選んでください。";
   if (/only approved photos/.test(m)) return "審査済みの写真だけを見本にできます。";
-  if (/composition_frozen/.test(m)) return "SKU 登録済み・審査中以降の作品は収録内容を変更できません。";
+  if (/composition_frozen/.test(m)) return "ストアの販売 ID を登録した作品と、審査中以降の作品は収録内容を変更できません。";
   if (/not_next_month/.test(m)) return "月は順番に確定します。前の月を先に確定してください。";
   if (/month_not_ended/.test(m)) return "月が終わってから確定できます。";
   if (e.reason === "report_duplicate") return "同じファイル（またはすべての行）はすでに取り込み済みです。";
@@ -123,7 +123,7 @@ export function adminErrorText(e: unknown): string {
   if (/expires in the past/.test(m)) return "有効期限は今日以降の日付にしてください。";
   if (e.status === 429) return "操作が続いたため一時的に制限しています。少し待ってからお試しください。";
   if (/agencies_name_unique/.test(m)) return "同じ名前の事務所がすでに登録されています。";
-  if (/already exists/.test(m)) return "同じ ID（スラッグ・SKU）がすでに使われています。";
+  if (/already exists/.test(m)) return "同じ ID（URL 用 ID・販売 ID）がすでに使われています。";
   if (/read-only/.test(m)) return "販売中の作品は編集できません。先に販売停止してください。";
   if (/under review or on sale/.test(m)) return "審査中・販売中の作品に入っているトラックは編集できません。";
   if (/not_uploaded/.test(m)) return "ファイルがまだ保存先に届いていません。アップロードをやり直してください。";

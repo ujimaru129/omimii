@@ -72,7 +72,7 @@ beforeAll(async () => {
 describe("recording card sales", () => {
   it("finance records sales and returns, never more than the cards that can be sold", async () => {
     const b = await issue(5);
-    expect(b).toMatchObject({ sold: 0, soldAmount: 0 });
+    expect(b).toMatchObject({ sold: 0, soldAmount: 0, sellable: 5 });
     expect((await cms("GET", `cards/batches/${b.id}/sales`, sup)).status).toBe(403);
     expect((await sale(b, {}, ed)).status).toBe(403);
     expect((await sale(b, {}, sup)).status).toBe(403);
@@ -88,7 +88,10 @@ describe("recording card sales", () => {
     const card = (await db.query("select id from card_codes where batch_id = $1 and serial = 5", [b.id])).rows[0].id;
     expect((await cms("POST", `cards/${card}/void`, sup, { reason: "印刷ミスのため" })).status).toBe(200);
     expect((await sale(b, { quantity: 2 })).body.error.reason).toBe("more_than_issued");
-    expect((await sale(b, { quantity: 1, channel: "shop", unitAmountJpy: 770, counterparty: "テスト書店" })).status).toBe(201);
+    const last = await sale(b, { quantity: 1, channel: "shop", unitAmountJpy: 770, counterparty: "テスト書店" });
+    expect(last.status).toBe(201);
+    // The batch list says the same as the check: 5 issued − 1 voided = 4 can sell, 4 sold, none left.
+    expect(last.body.batch).toMatchObject({ sellable: 4, sold: 4 });
 
     expect((await sale(b, { kind: "return", quantity: 5 })).body.error.reason).toBe("more_than_sold");
     const ret = await sale(b, { kind: "return", channel: "shop", quantity: 1, unitAmountJpy: 770, counterparty: "テスト書店", note: "売れ残り" });
@@ -132,6 +135,9 @@ describe("recording card sales", () => {
     await sale(b, { quantity: 2, channel: "shop" });
     expect((await cms("POST", `cards/batches/${b.id}/void`, sup, { reason: "盗難のため" })).status).toBe(200);
     expect((await sale(b)).body.error.reason).toBe("batch_void");
+    // Voiding the whole batch voids its unused cards, but they are not "voided one by one": sellable stays 3.
+    const listed = ((await cms("GET", "cards", fin)).body.batches as { id: string; sellable: number; voided: number }[]).find((x) => x.id === b.id);
+    expect(listed).toMatchObject({ sellable: 3, voided: 3 });
     expect((await sale(b, { kind: "return", channel: "shop", quantity: 1 })).status).toBe(201);
   });
 });

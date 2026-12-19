@@ -1,4 +1,6 @@
-import { type CastSummary, type CatalogItem, formatClock, type LibraryItem, type ProductKind } from "@mimii/domain";
+import { type CastSummary, type CatalogItem, formatClock, formatDuration, jacketTone, type LibraryItem, type ProductKind } from "@mimii/domain";
+import { Image as ExpoImage } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -8,23 +10,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WORDMARK from "../../assets/brand/wordmark.png";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { IconButton, ProgressBar } from "../../src/components";
+import { IconButton } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
 import { FONT_JP, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, BeamButton, Chip, EnLabel, ja, PhotoCard, ProductTile, s, SectionHeadEn, StateView } from "../../src/ui";
+import { Artwork, BeamButton, Chip, EnLabel, ja, PHOTO_SCRIM, PHOTO_SCRIM_AT, PHOTO_TEXT_SHADOW, PhotoCard, ProductTile, s, SectionHeadEn, StateView } from "../../src/ui";
 
 /**
  * H01 ホーム (D: C 誌面, ADR-0030): ワードマーク＋VOICE & PHOTO / キャッチコピー（1行） / 種類チップ /
  * 今週の一本（大きな写真カード＋「作品を見る」） / 続きから聴く（ログイン時） / 新着（写真2列） /
- * 10分 / セット / 睡眠 / 写真集 / キャスト. 「今週の一本」is the newest work until the CMS curates one.
+ * 10分で聴ける / セット / 睡眠 / 写真集 / キャスト. 「今週の一本」is the newest work until the CMS curates one.
  * 写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them (FEATURE_PHOTOBOOK_VIEWER).
  * Shelves only render when they have works. 特集 needs editorial curation from the CMS (sprint 2).
  */
 type HomeKind = Exclude<ProductKind, "premium" | "photobook">;
 const FILTERS: { value: HomeKind | null; label: string }[] = [
   { value: null, label: "すべて" },
-  { value: "short", label: "10分" },
+  { value: "short", label: "単品（約10分）" },
   { value: "story", label: "セット" },
   { value: "sleep", label: "睡眠" },
 ];
@@ -172,7 +174,10 @@ function Casts({ casts }: { casts: CastSummary[] }) {
   );
 }
 
-/** Tracks stopped part-way, most recently played first, as a compact 2-column grid. Tap resumes. */
+/**
+ * Tracks stopped part-way, most recently played first (A02): the same 4:5 photo card as the shelves, in
+ * one horizontal row, so one card or six keep the same shape. The card says how much is left; tap resumes.
+ */
 function ContinueGrid() {
   const { signedIn } = useAuth();
   const player = usePlayer();
@@ -191,25 +196,42 @@ function ContinueGrid() {
   return (
     <View style={{ gap: theme.space(1.5) }}>
       <SectionHeadEn title="続きから聴く" en="CONTINUE" />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space(1), paddingHorizontal: theme.space(2.5) }}>
-        {items.map((item) => (
-          <Pressable
-            key={item.trackId}
-            accessibilityRole="button"
-            accessibilityLabel={`${item.title}、${item.cast.name}、${formatClock((item.positionMs ?? 0) / 1000)}から再生`}
-            onPress={() => play(item)}
-            style={({ pressed }) => ({ width: "48.6%", flexGrow: 1, height: 56, flexDirection: "row", alignItems: "center", backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radiusPhoto, overflow: "hidden", opacity: pressed ? 0.7 : 1 })}
-          >
-            <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} style={{ borderRadius: 0 }} />
-            <View style={{ flex: 1, paddingHorizontal: 8 }}>
-              <Text style={{ color: theme.text, fontFamily: FONT_JP, fontSize: 13 }} numberOfLines={2}>{ja(item.title)}</Text>
-            </View>
-            <View style={{ position: "absolute", left: 56, right: 0, bottom: 0 }}>
-              <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} />
-            </View>
-          </Pressable>
-        ))}
-      </View>
+      <FlatList
+        horizontal
+        data={items}
+        keyExtractor={(i) => i.trackId}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: theme.space(1.5), paddingHorizontal: PAD }}
+        renderItem={({ item }) => <ContinueCard item={item} onPress={() => play(item)} />}
+      />
     </View>
+  );
+}
+
+/** One 「続きから聴く」 card: jacket, title, 「残り◯分 · キャスト」 and a thin progress line along the bottom edge. */
+function ContinueCard({ item, onPress, width = 150 }: { item: LibraryItem; onPress: () => void; width?: number }) {
+  const tone = jacketTone(item.title);
+  const photo = Boolean(item.artworkUrl);
+  const pos = item.positionMs ?? 0;
+  // At least 「残り1分」: the list only holds tracks with more than 5 seconds left.
+  const left = formatDuration(Math.max(60_000, item.durationMs - pos));
+  const sub = photo ? "rgba(248,246,239,0.88)" : tone.sub;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}、${item.cast.name}、残り${left}、${formatClock(pos / 1000)}から再生`}
+      onPress={onPress}
+      style={({ pressed }) => ({ width, height: Math.round(width * 1.25), borderRadius: theme.radiusPhoto, overflow: "hidden", backgroundColor: photo ? theme.elevated : tone.bg, opacity: pressed ? 0.82 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+    >
+      {item.artworkUrl ? <ExpoImage source={{ uri: item.artworkUrl }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" /> : null}
+      {photo ? <LinearGradient colors={PHOTO_SCRIM} locations={PHOTO_SCRIM_AT} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+      <View style={{ position: "absolute", left: 12, right: 12, bottom: 14, gap: 2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={[{ fontFamily: FONT_JP, fontSize: 14, lineHeight: 19, color: photo ? theme.onAccent : tone.fg }, photo ? PHOTO_TEXT_SHADOW : null]} numberOfLines={2}>{ja(item.title)}</Text>
+        <Text style={[{ fontFamily: FONT_JP, fontSize: 12, lineHeight: 16, color: sub }, photo ? PHOTO_TEXT_SHADOW : null]} numberOfLines={1}>{`残り${left} · ${ja(item.cast.name)}`}</Text>
+      </View>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: photo ? "rgba(248,246,239,0.3)" : tone.rule }}>
+        <View style={{ width: `${Math.round(Math.min(1, pos / item.durationMs) * 100)}%`, height: 3, backgroundColor: photo ? theme.lime : theme.text }} />
+      </View>
+    </Pressable>
   );
 }

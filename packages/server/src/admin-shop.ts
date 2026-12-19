@@ -89,6 +89,22 @@ async function loadOrders(db: Db, environment: string, filter: z.infer<typeof Fu
   });
 }
 
+/** How many orders each fulfilment filter holds (the CMS shows 「発送待ち（3）」). Same conditions as loadOrders. */
+async function countOrders(db: Db, environment: string, itemId: string | null): Promise<Record<z.infer<typeof FulfilmentFilter>, number>> {
+  const r = await db.query(
+    `select count(*) filter (where o.fulfilment = 'to_ship')::int as to_ship,
+            count(*) filter (where o.fulfilment = 'hold')::int as hold,
+            count(*) filter (where o.fulfilment = 'shipped')::int as shipped,
+            count(*) filter (where o.needs_review)::int as review,
+            count(*) filter (where o.state not in ('created'))::int as "all"
+       from public.shop_orders o
+      where o.environment = $1 and ($2::uuid is null or o.item_id = $2)`,
+    [environment, itemId],
+  );
+  const c = r.rows[0];
+  return { to_ship: c.to_ship, hold: c.hold, shipped: c.shipped, review: c.review, all: c.all };
+}
+
 export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled?: boolean }, staff: Staff): Route[] {
   const db = deps.db;
   const E: StaffRole[] = ["editor"];
@@ -199,7 +215,11 @@ export function shopAdminRoutes(deps: { db: Db; environment: string; shopEnabled
         const item = q.get("item");
         const code = q.get("code");
         if (code !== null && !PHOTOBOOK_MARK_CODE.test(code)) throw new AppError("invalid_input", "purchase code must look like XXXX-XXXX");
-        return json({ orders: await loadOrders(db, deps.environment, filter, item ? uuid.parse(item) : null, code ? code.replace("-", "").toUpperCase() : null) });
+        const itemId = item ? uuid.parse(item) : null;
+        return json({
+          orders: await loadOrders(db, deps.environment, filter, itemId, code ? code.replace("-", "").toUpperCase() : null),
+          counts: await countOrders(db, deps.environment, itemId),
+        });
       },
     },
     {

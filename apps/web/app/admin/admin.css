@@ -335,3 +335,67 @@ table.t tbody th, table.t tfoot th { padding: 10px 12px; color: var(--text); fon
   .adm .payee-table .col-agency { min-width: 11em; }
   .adm .payee-table .col-kind, .adm .payee-table .col-contact-note { white-space: nowrap; }
 }
+
+/* UI review 中 (M09 M10 M21 M25 M28 M29 M31 M39 M42): dashboard, products, tracks, casts, shop. */
+/* M10: an empty tile is faint (no fill, muted number); a to-do is yellow, an error (.stat.alert) red. */
+.adm .stat.zero { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.adm .stat.zero b { color: var(--muted); }
+.adm .stat.todo { box-shadow: inset 3px 0 0 #ffd479; }
+.adm .stat.todo b { color: #ffd479; }
+.adm .stat.alert { box-shadow: inset 3px 0 0 var(--error); }
+.adm a.stat.todo:hover { box-shadow: inset 3px 0 0 #ffd479, inset 0 0 0 1px var(--line-strong); }
+.adm a.stat.alert:hover { box-shadow: inset 3px 0 0 var(--error), inset 0 0 0 1px var(--line-strong); }
+/* M09: phones keep only the 2-3 key columns of long lists; the rest is on the detail screen. */
+@media (max-width: 640px) { .adm :is(table.t, .sub) .ph-hide { display: none; } }
+/* M21: values that cannot be changed are text, not inputs. */
+.adm dd.pre { white-space: pre-wrap; }
+.adm .kv-text { margin: 0; padding: 8px 0 4px; }
+/* M29: on narrow screens the product's state (how it is sold, publish conditions) comes first. */
+@media (max-width: 1100px) { .adm .product-cols > .product-side { order: -1; } }
+/* M25: operations that need care, apart at the bottom of the page. */
+.adm .panel.danger-zone { margin-top: 48px; box-shadow: inset 0 0 0 1px rgba(255,143,134,.45); }
+.adm .danger-zone .stack-sm { display: grid; gap: 8px; }
+.adm .danger-zone h3 { font-size: 15px; margin: 0; }
+@media (max-width: 640px) { .adm .panel.danger-zone { margin-top: 32px; } }
+/* M28: on phones a track row is the title on line 1 and its check tags on line 2. */
+@media (max-width: 640px) {
+  .adm .comp li { grid-template-columns: 28px minmax(0, 1fr); }
+  .adm .comp li > :nth-child(3) { grid-column: 2; }
+}
+/* M31: a breakdown that cannot be edited is a plain list. */
+.adm ol.chapter-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.adm ol.chapter-list li { display: grid; grid-template-columns: 72px 96px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+/* M39: the new contract opens below the list. */
+.adm .form.contract-new { border-top: 1px solid var(--border); padding-top: 16px; }
+.adm .form.contract-new h3 { font-size: 15px; margin: 0; }
+/* M42: short number fields side by side, not the full width. */
+.adm .form .shop-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 220px)); gap: 16px; }
+/* M52 M54 M60 M49 M71 M81-M83 (sales / orders / cards / royalties / audit) */
+/* M54 / M71: switching views of a page is an underlined tab row, unlike the filter chips. */
+.adm .adm-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--border); margin: 16px 0 24px; overflow-x: auto; }
+.adm .adm-tabs [role="tab"] { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 12px 0; min-height: 44px; color: var(--sub); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.adm .adm-tabs [role="tab"][aria-selected="true"] { color: var(--text); border-bottom-color: var(--lime); }
+.adm .adm-tabs [role="tab"]:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.adm .adm-tabpanel { display: grid; gap: 16px; min-width: 0; }
+/* M52: the counts that need a person, as one line of tags above the orders. */
+.adm .attention-line { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.adm .attention-line a { text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; }
+/* M49: phones keep the total and the shape of the daily chart; the numbers are in 「表で見る」. */
+@media (max-width: 640px) { .adm .daily-chart .tick { display: none; } }
+/* M60: the lot's two CSV files behind one 「CSV」 menu; 「無効にする」 apart at the bottom of the lot's panel. */
+.adm .csv-menu { position: relative; }
+/* In the flow (not a floating box): the lot table scrolls sideways on narrow screens and would clip it. */
+.adm .csv-menu > summary { list-style: none; }
+.adm .csv-menu > summary::-webkit-details-marker { display: none; }
+.adm .csv-menu > summary::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.adm .csv-menu-list { display: grid; gap: 4px; margin-top: 4px; padding: 8px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.adm .csv-menu-list .btn-text { justify-content: flex-start; text-align: left; min-height: 44px; white-space: nowrap; }
+.adm .card-void { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* M71: the month's CSV sits at the end of the month row; the rates used are one line with a link. */
+.adm .roy-months .roy-csv { margin-left: auto; }
+.adm .roy-rates-line { margin: 0; }
+/* M81-M83: audit log filters and readable details. */
+.adm .audit-filters .audit-range { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm .audit-detail { max-width: 32em; white-space: normal; }
+.adm .audit-detail details summary { font-size: 12px; font-weight: 400; }
+.adm .audit-detail pre { margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; word-break: break-all; color: var(--sub); }

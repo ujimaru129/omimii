@@ -48,7 +48,22 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
         購入前の作品ページに「セリフ 約15分・環境音 約1時間30分」のように表示され、プレイヤーでは頭出しに使えます。
         {long ? "" : "60〜120 分の音源は長尺として販売できます。"}
       </Help>
-      {locked ? <p className="note">承認・公開済みの作品に入っているため編集できません。</p> : null}
+      {locked ? (
+        /* M31: nothing can be changed, so no inputs and no checks: just what is recorded. */
+        <>
+          <p className="sub">承認・公開済みの作品に入っているため編集できません。</p>
+          {t.chapters?.length ? (
+            <>
+              <ol className="chapter-list">
+                {t.chapters.map((c) => (
+                  <li key={c.startMs}><span className="mono">{formatClock(c.startMs / 1000)}</span><span className="sub">{CHAPTER_KIND_LABEL[c.kind]}</span><span>{c.label}</span></li>
+                ))}
+              </ol>
+              {t.durationMs ? <p className="sub">表示される内訳：{formatBreakdown(t.chapters, t.durationMs)}</p> : null}
+            </>
+          ) : <p className="empty">内訳は登録されていません。</p>}
+        </>
+      ) : (
       <form
         className="form"
         style={{ minWidth: 0 }}
@@ -58,7 +73,7 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
           void run("chapters", async () => { await adm("PATCH", `tracks/${t.id}`, { chapters: parsed.chapters }); await onSaved(); }, "保存しました");
         }}
       >
-        <fieldset disabled={locked || busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10, minWidth: 0 }}>
+        <fieldset disabled={busy != null} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10, minWidth: 0 }}>
           <div className="chapter-rows">
             <div className="chapter-row chapter-head" aria-hidden="true">
               <span className="c-start">開始</span><span className="c-kind">種類</span><span className="c-label">名前（40 文字まで）</span>
@@ -95,6 +110,7 @@ export function ChaptersPanel({ t, locked, onSaved }: { t: AdminTrack; locked: b
           </div>
         </fieldset>
       </form>
+      )}
       {toast.node}
     </section>
   );

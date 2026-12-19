@@ -24,6 +24,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import { apiDownload } from "../api";
+import { setTabParam, Tabs } from "./Tabs";
 import { adm, fmtDate, Help, hasRole, Loading, PageHead, Status, TestEnvNote, useAction, useAdmin, useMe, useToast } from "./ui";
 
 type SortKey = "name" | "agency" | "sales" | "gross" | "net" | "royalty" | "payment";
@@ -66,11 +67,51 @@ function groupKey(g: PayeeGroup, k: SortKey): string | number {
 }
 const cmp = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "ja"));
 
+/**
+ * The month opened first (M69): the newest month not closed yet. That is this month, unless last month is the one
+ * waiting to be closed (months close in order, after they end): then last month, the work at hand.
+ */
+function defaultMonth(d: { firstOpenMonth: string; currentMonth: string }): string {
+  const last = addMonths(d.currentMonth, -1);
+  return d.firstOpenMonth === last ? last : d.currentMonth;
+}
+
+type Tab = "month" | "rates";
+
 export function RoyaltiesView() {
+  const params = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get("tab") === "rates" ? "rates" : "month");
+  const choose = (t: Tab) => { setTab(t); setTabParam(t, "month"); };
+  // Monthly work and the settings that last (rates) are two tabs (M71); old links (?month=) open the month tab.
+  return (
+    <>
+      <PageHead title="ロイヤリティ精算">
+        <a className="btn ghost" href="/admin/payees">支払先・担当者</a>
+      </PageHead>
+      <Tabs label="ロイヤリティ精算の表示" value={tab} onChange={choose} items={[{ key: "month", label: "月ごとの精算" }, { key: "rates", label: "率の設定" }]}>
+        {tab === "month" ? <MonthWork /> : <RatesTab />}
+      </Tabs>
+    </>
+  );
+}
+
+function RatesTab() {
+  const me = useMe();
+  const finance = hasRole(me, "finance");
+  return (
+    <>
+      <Help lead="精算の計算に使う率と、タレントごとのダウンロードカードの料率です。変更は確定していない月に反映されます。" />
+      <SettingsPanel canEdit={finance} onSaved={async () => {}} />
+      {finance ? <CardRatesPanel onSaved={async () => {}} /> : null}
+    </>
+  );
+}
+
+function MonthWork() {
   const me = useMe();
   const params = useSearchParams();
   const months = useAdmin<{ months: RoyaltyMonthSummary[]; firstOpenMonth: string; currentMonth: string }>("royalties/months");
-  const month = params.get("month") ?? (months.data ? addMonths(months.data.currentMonth, -1) : null);
+  const month = params.get("month") ?? (months.data ? defaultMonth(months.data) : null);
   const st = useAdmin<RoyaltyStatement>(month ? `royalties/statement?month=${month}` : null);
   const [q, setQ] = useState("");
   const [view, setView] = useState<View>("payee");
@@ -100,28 +141,27 @@ export function RoyaltiesView() {
     void run("adj-del", async () => { await adm("DELETE", `royalties/adjustments/${a.id}`); await st.reload(); }, "調整を削除しました");
   };
 
+  // An open month before the first month to close is never closed itself (M70): see ClosePanel.
+  const outOfScope = !!s && s.state === "open" && s.month < s.firstOpenMonth;
   return (
     <>
-      <PageHead title="ロイヤリティ精算">
-        <a className="btn ghost" href="/admin/payees">支払先・担当者</a>
-        <button type="button" className="btn" disabled={!s || busy != null || rows.length === 0} onClick={() => void csv(q.trim() ? { q: q.trim() } : {})}>
-          {q.trim() ? `検索結果を CSV（${rows.length}名）` : "CSV を書き出す"}
-        </button>
-      </PageHead>
-
       <nav className="roy-months" aria-label="対象月">
         <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, -1)}`} aria-label="前の月">‹</a>
         <label className="visually-hidden" htmlFor="roy-month">対象月</label>
         <select id="roy-month" className="input sm" value={month} onChange={(e) => { location.href = `/admin/royalties?month=${e.target.value}`; }}>
           {[...new Set([month, ...months.data.months.map((m) => m.month)])].sort().reverse().map((m) => {
             const info = months.data?.months.find((x) => x.month === m);
-            return <option key={m} value={m}>{monthLabel(m)}{info?.state === "closed" ? "（確定）" : ""}</option>;
+            const before = info?.state !== "closed" && months.data && m < months.data.firstOpenMonth;
+            return <option key={m} value={m}>{monthLabel(m)}{info?.state === "closed" ? "（確定）" : before ? "（対象外）" : ""}</option>;
           })}
         </select>
         <a className="btn ghost small" href={`/admin/royalties?month=${addMonths(month, 1)}`} aria-label="次の月">›</a>
         {s ? (s.state === "closed"
           ? <Status s="ok" label={`確定済み（${fmtDate(s.closedAt)}${s.closedByEmail ? `・${s.closedByEmail}` : ""}）`} />
-          : <Status s="review" label="見込み（未確定）" />) : null}
+          : outOfScope ? <Status s="draft" label="確定の対象外" /> : <Status s="review" label="見込み（未確定）" />) : null}
+        <button type="button" className="btn roy-csv" disabled={!s || busy != null || rows.length === 0} onClick={() => void csv(q.trim() ? { q: q.trim() } : {})}>
+          {q.trim() ? `検索結果を CSV（${rows.length}名）` : "CSV を書き出す"}
+        </button>
       </nav>
 
       {!s ? <Loading error={st.error} /> : (
@@ -137,6 +177,8 @@ export function RoyaltiesView() {
           </div>
           {s.state === "closed" ? (
             <Help lead="確定した月の金額は変わりません。">確定後の返金や遅れて届いた注文は、翌月以降の明細で精算します。</Help>
+          ) : outOfScope ? (
+            <Help lead={`この月は確定しません。この月の日付の売上・返金は ${monthLabel(s.firstOpenMonth)}の明細にまとめて入ります。`} />
           ) : (
             <Help lead="見込みです。返金は返金した月に差し引きます。">差し引きで負になったタレントは支払わず、確定時に翌月へ繰り越します。</Help>
           )}
@@ -170,7 +212,7 @@ export function RoyaltiesView() {
                     <Th k="gross" sort={sort} setSort={setSort} num>売上（税込）</Th>
                     <Th k="net" sort={sort} setSort={setSort} num>純売上</Th>
                     <Th k="royalty" sort={sort} setSort={setSort} num>分配額</Th>
-                    <th scope="col" className="num">源泉</th>
+                    <th scope="col" className="num">源泉徴収</th>
                     <Th k="payment" sort={sort} setSort={setSort} num>支払額</Th>
                     <th scope="col"><span className="visually-hidden">操作</span></th>
                   </tr>
@@ -214,11 +256,11 @@ export function RoyaltiesView() {
           )}
 
           {s.canAdjust && hasRole(me, "finance") ? <AdjustPanel s={s} onAdded={st.reload} /> : null}
-          <div className="cols">
-            <ClosePanel s={s} canClose={hasRole(me, "finance")} onClosed={async () => { await st.reload(); await months.reload(); }} />
-            <SettingsPanel s={s} canEdit={hasRole(me, "finance")} onSaved={st.reload} />
-          </div>
-          {hasRole(me, "finance") ? <CardRatesPanel onSaved={st.reload} /> : null}
+          <ClosePanel s={s} canClose={hasRole(me, "finance")} onClosed={async () => { await st.reload(); await months.reload(); }} />
+          <p className="sub roy-rates-line">
+            {s.state === "closed" ? "確定時の率" : "この月の計算に使う率"}：{ratesText(s.settings)}
+            {" "}<a href="/admin/royalties?tab=rates">率の設定</a>
+          </p>
         </>
       )}
       {toast.node}
@@ -284,7 +326,7 @@ function CastRows({ r, s: st, open, onToggle, onCsv, busy, indent, showAgency, c
           {r.review.length ? <span className="st ng roy-flag">要確認</span> : null}
         </th>
         {showAgency ? <td>{r.agencyName ?? <span className="sub">（個人）</span>}</td> : null}
-        <td>{indent ? <span className="sub">{r.withholding ? "源泉あり" : "源泉なし"}</span> : <Contact name={r.payee.contactName} email={r.payee.contactEmail} />}</td>
+        <td>{indent ? <span className="sub">{r.withholding ? "源泉徴収あり" : "源泉徴収なし"}</span> : <Contact name={r.payee.contactName} email={r.payee.contactEmail} />}</td>
         <td className="num">{r.sales}{r.refunds ? <span className="sub">／返{r.refunds}</span> : null}</td>
         <td className="num">{yenS(r.gross)}</td>
         <td className="num">{yenS(r.net)}</td>
@@ -363,8 +405,13 @@ function ClosePanel({ s, canClose, onClosed }: { s: RoyaltyStatement; canClose: 
         <p className="sub">{monthLabel(s.month)}は確定済みです。この月の金額は以後変わりません。</p>
       ) : s.closeBlocked === "not_ended" ? (
         <p className="sub">{monthLabel(s.month)}が終わってから確定できます（日本時間）。</p>
+      ) : s.closeBlocked === "not_next" && s.month < s.firstOpenMonth ? (
+        <p className="sub">
+          この月は確定の対象外です。確定は <a href={`/admin/royalties?month=${s.firstOpenMonth}`}>{monthLabel(s.firstOpenMonth)}</a> から 1 か月ずつ順番に行い、
+          それより前の日付の売上・返金はその月の明細にまとめて入ります。
+        </p>
       ) : s.closeBlocked === "not_next" ? (
-        <p className="sub">月は順番に確定します。先に <a href={`/admin/royalties?month=${s.firstOpenMonth}`}>{monthLabel(s.firstOpenMonth)}</a> を確定してください。</p>
+        <p className="sub">月は古い順に確定します。先に <a href={`/admin/royalties?month=${s.firstOpenMonth}`}>{monthLabel(s.firstOpenMonth)}</a> を確定してください。</p>
       ) : !canClose ? (
         <p className="sub">確定は経理・管理者が行います。</p>
       ) : (
@@ -513,12 +560,17 @@ function CardRatesPanel({ onSaved }: { onSaved: () => Promise<void> }) {
 const toPct = (bps: number) => String(bps / 100);
 const toBps = (v: string) => Math.round(Number(v) * 100);
 
-function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: boolean; onSaved: () => Promise<void> }) {
+/** 「消費税 10%・App Store 15%・…」 */
+function ratesText(r: SettlementSettings): string {
+  return `消費税 ${pct(r.taxRateBps)}・App Store ${pct(r.feeBps.apple)}・Google Play ${pct(r.feeBps.google)}・Web ${pct(r.feeBps.stripe)}・`
+    + `源泉徴収 ${pct(r.withholdingBps)}（${yenS(r.withholdingThreshold)} 超の部分 ${pct(r.withholdingHighBps)}）`;
+}
+
+function SettingsPanel({ canEdit, onSaved }: { canEdit: boolean; onSaved: () => Promise<void> }) {
   const toast = useToast();
   const { busy, run } = useAction(toast);
   const cur = useAdmin<SettlementSettings>("royalties/settings");
   const [f, setF] = useState<Record<string, string> | null>(null);
-  const shown = s.settings;
   const base = cur.data;
   const form = f ?? (base ? {
     tax: toPct(base.taxRateBps), apple: toPct(base.feeBps.apple), google: toPct(base.feeBps.google), stripe: toPct(base.feeBps.stripe),
@@ -533,11 +585,7 @@ function SettingsPanel({ s, canEdit, onSaved }: { s: RoyaltyStatement; canEdit: 
   return (
     <section className="panel" aria-labelledby="roy-settings">
       <h2 id="roy-settings">計算に使う率</h2>
-      <p className="sub">
-        {s.state === "closed" ? "確定時の率：" : "この月の見込みに使っている率："}
-        消費税 {pct(shown.taxRateBps)}・App Store {pct(shown.feeBps.apple)}・Google Play {pct(shown.feeBps.google)}・Web {pct(shown.feeBps.stripe)}・
-        源泉 {pct(shown.withholdingBps)}（{yenS(shown.withholdingThreshold)} 超の部分 {pct(shown.withholdingHighBps)}）
-      </p>
+      <p className="sub">{base ? `今の率：${ratesText(base)}` : "読み込み中…"}</p>
       <Help field lead="変更は未確定の月にだけ反映されます。">
         手数料は概算です。源泉徴収の対象・税率は税理士に確認のうえ設定してください。
       </Help>

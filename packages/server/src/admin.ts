@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   AdminAssetReview,
   type AdminAsset,
-  type AdminAuditEntry,
+  AdminAuditQuery,
   type AdminCast,
   AdminCastCreate,
   type AdminCastDetail,
@@ -84,6 +84,7 @@ import type pg from "pg";
 import { z } from "zod";
 import { requireStaff, requireUser, type AuthUser, type JwtVerifier } from "./auth";
 import { shopAdminRoutes } from "./admin-shop";
+import { loadAuditPage } from "./audit";
 import { cardAdminRoutes } from "./cards";
 import { type Db, withTx } from "./db";
 import { AppError, fromDbError } from "./errors";
@@ -537,19 +538,10 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
     {
       method: "GET", pattern: ["audit"], run: async (req) => {
         await staff(deps, req, ["admin"], "audit.read");
-        const url = new URL(req.url);
-        const before = z.coerce.number().int().positive().optional().parse(url.searchParams.get("before") ?? undefined);
-        const r = await db.query(
-          `select l.id, l.actor, u.email as actor_email, l.action, l.outcome, l.entity_id, l.detail, l.created_at
-             from public.audit_logs l left join auth.users u on u.id = l.actor
-            where ($1::bigint is null or l.id < $1) order by l.id desc limit 100`,
-          [before ?? null],
-        );
-        return json({
-          items: r.rows.map((a) => ({
-            id: Number(a.id), actor: a.actor, actorEmail: a.actor_email ?? null, action: a.action, outcome: a.outcome, entityId: a.entity_id, detail: a.detail, createdAt: iso(a.created_at) as string,
-          }) satisfies AdminAuditEntry),
-        });
+        const params = Object.fromEntries(new URL(req.url).searchParams);
+        const q = AdminAuditQuery.safeParse(params);
+        if (!q.success) throw new AppError("invalid_input", "bad audit query");
+        return json(await loadAuditPage(db, q.data));
       },
     },
 

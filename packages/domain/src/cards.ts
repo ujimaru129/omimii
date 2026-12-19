@@ -150,6 +150,11 @@ export interface AdminCardBatch {
   /** Cards sold (sales minus returns) and the yen received for them, tax included. */
   sold: number;
   soldAmount: number;
+  /**
+   * Cards a sale can be recorded against (admin_record_card_sale): issued minus the cards voided one by one before
+   * any void of the whole batch. Cards left to sell = sellable − sold; none once the batch is voided or expired.
+   */
+  sellable: number;
 }
 
 

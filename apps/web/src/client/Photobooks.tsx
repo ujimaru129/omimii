@@ -3,6 +3,7 @@ import { type PhotobookDetail, type PhotobookPhoto, type PhotobookSummary, photo
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
+import { Ja } from "./Ja";
 import { usePreparingPoll } from "./poll";
 import { LoginPrompt, NoImage } from "./ui";
 
@@ -45,7 +46,7 @@ export function LibraryPhotobooks() {
           <li key={b.productId}>
             <a href={`/library/photobooks/${b.productId}`}>
               {b.coverUrl ? <img src={b.coverUrl} alt="" loading="lazy" /> : <NoImage kind="photo" className="ph" />}
-              <b>{b.title}</b>
+              <b><Ja>{b.title}</Ja></b>
               <span className="sub">{`${b.cast.name}・${b.photoCount}枚`}</span>
             </a>
           </li>
@@ -221,12 +222,19 @@ export function PhotobookViewer({ id }: { id: string }) {
   const position = total ? photoPositionLabel(index, total) : "写真はありません";
   return (
     <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
-      <a href="/library" className="sub">‹ ライブラリ</a>
+      <a href="/library" className="back-link">‹ ライブラリ</a>
       <h1 className="viewer-title">{book.title}</h1>
       <p className="sub" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <section className="viewer" aria-label="写真集ビューア" aria-roledescription="スライド">
-        <div className="viewer-stage">
+        {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
+        <div className="viewer-stage" onClick={(e) => {
+          if (total < 2 || (e.target as HTMLElement).closest("button, a")) return;
+          const r = e.currentTarget.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width;
+          if (x < 0.4) go(-1);
+          else if (x > 0.6) go(1);
+        }}>
           {!current ? <p className="gone">写真はありません。</p> : !current.available ? (
             <p className="gone">{current.alt}</p>
           ) : book.status === "preparing" ? (
@@ -239,10 +247,11 @@ export function PhotobookViewer({ id }: { id: string }) {
             <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />
           ) : <div className="spinner" aria-label="写真を読み込み中" />}
         </div>
+        {/* W50: on phones one row of round ‹ / › buttons with the count between them (the words stay for screen readers) */}
         <div className="viewer-bar">
-          <button type="button" className="btn ghost" onClick={() => go(-1)} disabled={index === 0}><span aria-hidden="true">‹ </span>前の写真</button>
+          <button type="button" className="btn ghost" onClick={() => go(-1)} disabled={index === 0} aria-label="前の写真"><span aria-hidden="true">‹</span><span className="vb-word" aria-hidden="true">前の写真</span></button>
           <span className="pos" aria-live="polite" aria-atomic="true">{position}</span>
-          <button type="button" className="btn ghost" onClick={() => go(1)} disabled={index >= total - 1}>次の写真<span aria-hidden="true"> ›</span></button>
+          <button type="button" className="btn ghost" onClick={() => go(1)} disabled={index >= total - 1} aria-label="次の写真"><span className="vb-word" aria-hidden="true">次の写真</span><span aria-hidden="true">›</span></button>
         </div>
         {current?.available ? <p className="viewer-cap">{current.alt}</p> : null}
         <ol className="viewer-thumbs" aria-label="写真の一覧">

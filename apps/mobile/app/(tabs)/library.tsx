@@ -152,7 +152,7 @@ export default function Library() {
         const dl = downloads.get(item.trackId);
         const offlineNote = !note && !can ? "オフラインでは再生できません" : null;
         return (
-          <View style={[s.row, { alignItems: "center" }]}>
+          <View style={[s.row, { alignItems: "center", gap: theme.space(1) }]}>
             <Pressable
               style={{ flex: 1, flexDirection: "row", gap: theme.space(1.5), alignItems: "center", opacity: can ? 1 : 0.5 }}
               disabled={!can}
@@ -168,16 +168,20 @@ export default function Library() {
                 {/* The playing mark lives on the sub line, so the title keeps its own left edge (A16). */}
                 <Text style={s.sub} numberOfLines={1}>
                   {isCurrent ? <Text style={{ color: theme.text }}>再生中・</Text> : null}
-                  {[ja(item.cast.name), formatDuration(item.durationMs), progress].filter(Boolean).join("・")}
+                  {/* Length first, then the cast (A17): on a narrow screen the cast name is what gets cut. */}
+                  {[formatDuration(item.durationMs), ja(item.cast.name), progress].filter(Boolean).join("・")}
                 </Text>
                 {progress ? <ProgressBar value={(item.positionMs ?? 0) / item.durationMs} height={2} /> : null}
                 {note || offlineNote ? <Text style={[s.sub, { color: note ? theme.error : theme.sub }]}>{ja(note ?? offlineNote ?? "")}</Text> : null}
               </View>
             </Pressable>
-            {playlists.enabled && item.grant === "active" ? (
-              <IconButton icon="mci:playlist-plus" label={`「${item.title}」をプレイリストに追加`} size={44} iconSize={24} onPress={() => setAdding(item)} />
-            ) : null}
-            {item.grant === "active" && item.assetVersion ? <DownloadButton item={item} entry={dl} /> : null}
+            {/* The two row actions sit side by side with no gap, pulled into the edge padding (A17: more room for the text). */}
+            <View style={{ flexDirection: "row", marginRight: -theme.space(1) }}>
+              {playlists.enabled && item.grant === "active" ? (
+                <IconButton icon="mci:playlist-plus" label={`「${item.title}」をプレイリストに追加`} size={44} iconSize={24} onPress={() => setAdding(item)} />
+              ) : null}
+              {item.grant === "active" && item.assetVersion ? <DownloadButton item={item} entry={dl} /> : null}
+            </View>
           </View>
         );
       }}

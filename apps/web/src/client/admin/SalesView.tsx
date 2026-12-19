@@ -79,9 +79,19 @@ export function SalesView() {
   );
 }
 
+/** A funnel step not recorded by the end of the period reads 「記録なし」 (null), not 0 (UI review M46). */
+type FunnelKey = keyof SalesReport["funnelSince"];
+const FUNNEL_KEYS: FunnelKey[] = ["views", "previewStarts", "previewCompletes", "checkoutStarts"];
+
 function Report({ r }: { r: SalesReport }) {
   const t = r.totals;
   const f = r.funnel;
+  const since = r.funnelSince;
+  const val = (k: FunnelKey): number | null => (since[k] != null && (since[k] as string) <= r.to ? f[k] : null);
+  // Recording started inside the period: the days before it are not counted, so rates are rough.
+  const startedLate = FUNNEL_KEYS.map((k) => since[k]).filter((d): d is string => d != null && d > r.from && d <= r.to).sort().at(-1) ?? null;
+  const cardUnits = r.byProvider.find((p) => p.provider === "card")?.orders ?? 0;
+  const previews = val("previewStarts");
   return (
     <>
       {r.environment === "sandbox" ? <TestEnvNote /> : null}
@@ -93,7 +103,10 @@ function Report({ r }: { r: SalesReport }) {
         <div className="stat"><b>{t.orders.toLocaleString("ja-JP")}</b><span>件数・購入者 {t.buyers.toLocaleString("ja-JP")} 人</span></div>
         <div className={`stat${t.refunds ? " alert" : ""}`}><b>{yen(t.refundAmount)}</b><span>返金 {t.refunds} 件（返金率 {rateText(t.refunds, t.orders)}）</span></div>
         <div className="stat"><b>{yen(t.netOfRefunds)}</b><span>返金を差し引いた売上</span></div>
-        <div className="stat"><b>{rateText(f.purchases, f.previewStarts)}</b><span>試聴→購入（{f.purchases} / {f.previewStarts}）</span></div>
+        <div className="stat">
+          <b>{previews == null ? "記録なし" : rateText(f.purchases, previews)}</b>
+          <span>試聴→購入{previews == null ? "" : `（${f.purchases} / ${previews}）`}</span>
+        </div>
       </div>
 
       <section className="panel" aria-labelledby="daily-h">
@@ -105,14 +118,15 @@ function Report({ r }: { r: SalesReport }) {
         <section className="panel" aria-labelledby="funnel-h">
           <div className="panel-head"><h2 id="funnel-h">購入までの流れ</h2></div>
           <ol className="funnel">
-            <Step label="作品ページの表示" n={f.views} />
-            <Step label="試聴を開始" n={f.previewStarts} prev={f.views} />
-            <Step label="試聴を最後まで" n={f.previewCompletes} prev={f.previewStarts} />
-            <Step label="購入手続きへ" n={f.checkoutStarts} prev={f.previewStarts} prevLabel="試聴開始から" />
-            <Step label="購入が確定" n={f.purchases} prev={f.checkoutStarts} />
+            <Step label="作品ページの表示" n={val("views")} />
+            <Step label="試聴を開始" n={previews} prev={val("views")} />
+            <Step label="試聴を最後まで" n={val("previewCompletes")} prev={previews} />
+            <Step label="購入手続きへ" n={val("checkoutStarts")} prev={previews} prevLabel="試聴開始から" />
+            <Step label="購入が確定（アプリ・Web）" n={f.purchases} prev={val("checkoutStarts")} />
           </ol>
-          <Help field lead="記録を始める前の期間は 0 になります。">
-            表示・試聴・購入手続きは、個人を特定しない日ごとの合計だけを記録しています（アプリとWeb）。購入の確定はサーバーで確認した注文の数です。
+          {startedLate ? <p className="hint">表示・試聴の記録は {fmtDay(startedLate)} から始まりました。それより前の日は数えていないため、割合は目安です。</p> : null}
+          <Help field lead={`ダウンロードカード${cardUnits ? `（${cardUnits.toLocaleString("ja-JP")}枚）` : ""}はお店・イベントで買うため、この流れに入れていません（売上には入ります）。`}>
+            表示・試聴・購入手続きは、個人を特定しない日ごとの合計だけを記録しています（アプリとWeb）。購入の確定はサーバーで確認したアプリ・Web の注文の数です。記録を始める前の段階は「記録なし」と出します。
           </Help>
         </section>
         <section className="panel" aria-labelledby="prov-h">
@@ -185,12 +199,12 @@ function Report({ r }: { r: SalesReport }) {
   );
 }
 
-function Step({ label, n, prev, prevLabel = "前の段階から" }: { label: string; n: number; prev?: number; prevLabel?: string }) {
+function Step({ label, n, prev, prevLabel = "前の段階から" }: { label: string; n: number | null; prev?: number | null; prevLabel?: string }) {
   return (
     <li>
       <span>{label}</span>
-      <b>{n.toLocaleString("ja-JP")}</b>
-      <span className="sub">{prev === undefined ? "" : `${prevLabel} ${rateText(n, prev)}`}</span>
+      {n == null ? <b className="sub">記録なし</b> : <b>{n.toLocaleString("ja-JP")}</b>}
+      <span className="sub">{prev === undefined || prev == null || n == null ? "" : `${prevLabel} ${rateText(n, prev)}`}</span>
     </li>
   );
 }
@@ -223,7 +237,7 @@ function DailyChart({ days }: { days: SalesDay[] }) {
   return (
     <>
       <div className="chart-head">
-        <span className="sub">{days.length} 日間・合計 {yen(total)}</span>
+        <span className="sub">{days.length ? `${fmtDay(days[0]?.day ?? null)}〜${fmtDay(days[days.length - 1]?.day ?? null)}・` : ""}{days.length}日間・合計 {yen(total)}</span>
         <button type="button" className="btn ghost small" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>{asTable ? "グラフで見る" : "表で見る"}</button>
       </div>
       {asTable ? (
@@ -238,7 +252,7 @@ function DailyChart({ days }: { days: SalesDay[] }) {
           </table>
         </div>
       ) : (
-        <div className="chart" onMouseLeave={() => setHover(null)}>
+        <div className="chart daily-chart" onMouseLeave={() => setHover(null)}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`日別の売上。${fmtDay(days[0]?.day ?? null)} から ${fmtDay(days[days.length - 1]?.day ?? null)}、合計 ${yen(total)}。数値は「表で見る」で確認できます。`}>
             {[0, 0.5, 1].map((f) => (
               <g key={f}>

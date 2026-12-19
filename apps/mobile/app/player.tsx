@@ -48,6 +48,15 @@ export default function PlayerScreen() {
         ? `${formatRemaining(p.sleep.remainingMs)}で停止`
         : "タイマー作動中"
     : "スリープタイマー";
+  // On the button: the moon and a short word or the time left, so it never gets cut at 360 wide (A30).
+  // The full wording stays in the spoken label.
+  const timerShort = p.sleep
+    ? p.sleep.choice.kind === "endOfTrack"
+      ? "曲の終わり"
+      : p.sleep.remainingMs !== null
+        ? formatRemaining(p.sleep.remainingMs)
+        : "作動中"
+    : "タイマー";
 
   const chapters = p.current.chapters ?? null;
   const chapterIdx = chapters ? chapterIndexAt(chapters, pos * 1000) : -1;
@@ -156,7 +165,7 @@ export default function PlayerScreen() {
             style={pill}
           >
             <Ionicons name="moon-outline" size={17} color={p.sleep ? night.lime : night.text} accessibilityElementsHidden importantForAccessibility="no" />
-            <Text style={[s.sub, { color: p.sleep ? night.lime : night.text }]} numberOfLines={1}>{timerLabel}</Text>
+            <Text style={[s.sub, { color: p.sleep ? night.lime : night.text }]} numberOfLines={1}>{timerShort}</Text>
           </Pressable>
         </View>
 

@@ -32,12 +32,13 @@ export function OverviewView() {
       <PageHead title="ダッシュボード">
         <a className="btn" href="/admin/products?new=1">作品を追加</a>
       </PageHead>
+      {/* M10: tiles with nothing in them are faint; only the ones that need someone to act are coloured. */}
       <div className="cards">
-        <a className="stat" href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>お客さんにはまだ見えません</small></a>
-        <a className="stat" href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>公開の操作を待っています</small></a>
-        <a className="stat" href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売しています</small></a>
-        <a className={`stat${data.pendingQc.length ? " alert" : ""}`} href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認（QC）待ちの音源</span><small>下の一覧から聴いて確認</small></a>
-        <a className={`stat${data.failedJobs.length ? " alert" : ""}`} href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>下の一覧から開いて再実行</small></a>
+        <a className={`stat${p.draft ? "" : " zero"}`} href="/admin/products?status=draft"><b>{p.draft}</b><span>下書き</span><small>お客さんにはまだ見えません</small></a>
+        <a className={`stat${p.review ? " todo" : " zero"}`} href="/admin/products?status=review"><b>{p.review}</b><span>承認済み・公開待ち</span><small>公開の操作を待っています</small></a>
+        <a className={`stat${p.published ? "" : " zero"}`} href="/admin/products?status=published"><b>{p.published}</b><span>公開中</span><small>いま販売しています</small></a>
+        <a className={`stat${data.pendingQc.length ? " todo" : " zero"}`} href="#qc"><b>{data.pendingQc.length}</b><span>聴いて確認待ちの音源</span><small>下の一覧から聴いて確認</small></a>
+        <a className={`stat${data.failedJobs.length ? " alert" : " zero"}`} href="#failed"><b>{data.failedJobs.length}</b><span>処理に失敗した音源</span><small>下の一覧から開いて再実行</small></a>
       </div>
       {seesBilling ? <BillingAttentionCards /> : null}
       {hasRole(me, "finance") ? (
@@ -68,15 +69,15 @@ export function OverviewView() {
 
       <div className="cols">
         <section className="panel" id="qc">
-          <div className="panel-head"><h2>聴いて確認（QC）待ち</h2></div>
-          <Help lead="QC（品質確認）は、音源を耳で聴いて確かめることです。">
+          <div className="panel-head"><h2>聴いて確認待ち</h2></div>
+          <Help lead="アップロードした音源を、公開の前に耳で聴いて確かめます（QC＝品質確認）。">
             ノイズ・音切れ・音量・試聴の切り出し位置を耳で確かめ、問題なければ合格にします。
           </Help>
           {data.pendingQc.length === 0 ? (
             <p className="empty">確認待ちの音源はありません。</p>
           ) : (
             <table className="t">
-              <thead><tr><th>トラック</th><th>種類</th><th title="音源を差し替えるたびに増える番号（v1, v2…）">版</th><th /></tr></thead>
+              <thead><tr><th>トラック</th><th>種類</th><th title="音源を差し替えるたびに増える番号（v1, v2…）">何回目の音源</th><th /></tr></thead>
               <tbody>
                 {data.pendingQc.map((a) => (
                   <tr key={a.assetId}>

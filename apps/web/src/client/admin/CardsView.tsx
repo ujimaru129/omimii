@@ -6,13 +6,13 @@ import {
 import { Fragment, useEffect, useId, useState } from "react";
 import { apiDownload } from "../api";
 import { Ja } from "../Ja";
-import { adm, fmtDate, fmtDay, Help, hasRole, KIND_LABEL, Loading, PageHead, useAction, useAdmin, useMe, useToast, yen } from "./ui";
+import { adm, fmtDate, fmtDay, Help, hasRole, KIND_LABEL, Loading, PageHead, Status, useAction, useAdmin, useMe, useToast, yen } from "./ui";
 
 /** Download cards (ADR-0040): a card is sold offline; the buyer redeems its code on the Web. */
 interface CardsData { enabled: boolean; configured: boolean; batches: AdminCardBatch[]; redeemPageUrl: string | null }
 interface CardProduct { id: string; title: string; kind: string; status: string; priceJpy: number; castName: string; cardOnly: boolean }
 
-const CARD_STATE: Record<string, string> = { active: "未使用", redeemed: "使用済み", voided: "無効", revoked: "取り消し" };
+const CARD_STATE: Record<string, string> = { active: "未使用", redeemed: "受け取り済み", voided: "無効", revoked: "取り消し" };
 const PRODUCT_STATUS: Record<string, string> = { draft: "下書き", review: "公開待ち", published: "販売中", delisted: "販売停止" };
 
 const dateInput = (d: Date) => {
@@ -26,11 +26,17 @@ export function CardsView() {
   const me = useMe();
   const finance = hasRole(me, "finance");
   const cards = useAdmin<CardsData>("cards");
+  const [issuing, setIssuing] = useState<boolean | null>(null);
   if (!cards.data) return <Loading error={cards.error} />;
   const d = cards.data;
+  // Issuing is occasional (M59): behind a button, the lot list first. Open by itself before the first lot.
+  const canIssue = finance && d.configured;
+  const issueOpen = canIssue && (issuing ?? d.batches.length === 0);
   return (
     <>
-      <PageHead title="ダウンロードカード" />
+      <PageHead title="ダウンロードカード">
+        {canIssue && !issueOpen ? <button type="button" className="btn" onClick={() => setIssuing(true)}>＋カードを発行</button> : null}
+      </PageHead>
       <Help lead="カードやチェキに印刷するシリアルコードを発行し、売れた枚数を記録します。">
         <p>買った人は Web の受け取りページでシリアルコードを入れると、作品がライブラリに入ります（アプリでも見られます）。</p>
         <p>アプリにはシリアルコードの入力もカードの案内も出しません。</p>
@@ -41,14 +47,16 @@ export function CardsView() {
         <p className="note">引き換えページはまだ公開していません（FEATURE_DOWNLOAD_CARDS がオフ）。発行と CSV の書き出しはできます。</p>
       ) : null}
 
-      {finance && d.configured ? <IssuePanel onIssued={cards.reload} /> : null}
+      {issueOpen ? (
+        <IssuePanel onIssued={async () => { setIssuing(false); await cards.reload(); }} onCancel={d.batches.length ? () => setIssuing(false) : null} />
+      ) : null}
 
       <section className="panel" aria-labelledby="card-batches">
         <h2 id="card-batches">発行したロット</h2>
         {finance && d.configured && d.batches.length > 0 ? (
           <>
-            <Help lead="「入稿用 CSV」は印刷会社に渡す差し込み用、「一覧 CSV」は確認用です。">
-              <p>「入稿用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、英数字だけで書き出します。カードに差し込むのは「code」の列（シリアルコード）だけです。</p>
+            <Help lead="各ロットの「CSV」から、印刷会社に渡す「印刷会社用 CSV」と確認用の「一覧 CSV」を書き出せます。">
+              <p>「印刷会社用 CSV」は印刷会社のデータ差し込み（バリアブル印刷）用です。未使用のカードだけを 1 行 1 枚で、英数字だけで書き出します。カードに差し込むのは「code」の列（シリアルコード）だけです。</p>
               <p>「一覧 CSV」は作品名や使用状況も入った確認用です。</p>
             </Help>
             {d.redeemPageUrl ? (
@@ -63,7 +71,7 @@ export function CardsView() {
               <thead>
                 <tr>
                   <th scope="col">ロット</th><th scope="col">作品</th><th scope="col" className="num">枚数</th>
-                  <th scope="col" className="num">売れた枚数</th><th scope="col" className="num">使用済み</th><th scope="col">有効期限</th>
+                  <th scope="col" className="num">売れた枚数</th><th scope="col" className="num">残り</th><th scope="col" className="num">受け取り済み</th><th scope="col">有効期限</th>
                   <th scope="col"><span className="visually-hidden">操作</span></th>
                 </tr>
               </thead>
@@ -82,7 +90,7 @@ export function CardsView() {
   );
 }
 
-function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
+function IssuePanel({ onIssued, onCancel }: { onIssued: () => Promise<void>; onCancel: (() => void) | null }) {
   const products = useAdmin<{ items: CardProduct[] }>("cards/products");
   const toast = useToast();
   const { busy, run } = useAction(toast);
@@ -106,7 +114,7 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
     });
     setLabel("");
     await onIssued();
-  }, `${qty} 枚を発行しました。一覧の「入稿用 CSV」から印刷会社に渡すリストを書き出せます。`);
+  }, `${qty} 枚を発行しました。一覧の「印刷会社用 CSV」から印刷会社に渡すリストを書き出せます。`);
 
   return (
     <section className="panel" aria-labelledby={`${id}-h`}>
@@ -163,6 +171,7 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
           </div>
           <div className="btn-row">
             <button className="btn" disabled={!valid || busy != null}>{busy ? "発行中…" : "発行する"}</button>
+            {onCancel ? <button type="button" className="btn ghost" onClick={onCancel}>やめる</button> : null}
           </div>
         </form>
       )}
@@ -173,16 +182,17 @@ function IssuePanel({ onIssued }: { onIssued: () => Promise<void> }) {
 function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; finance: boolean; configured: boolean; onChanged: () => Promise<void> }) {
   const toast = useToast();
   const { busy, run } = useAction(toast);
-  const [voiding, setVoiding] = useState(false);
-  const [selling, setSelling] = useState(false);
-  const [reason, setReason] = useState("");
+  const [open, setOpen] = useState(false);
   const id = useId();
   const expired = b.expiresAt != null && new Date(b.expiresAt).getTime() <= Date.now();
-  const voidBatch = () => run("void", async () => {
-    await adm("POST", `cards/batches/${b.id}/void`, { reason: reason.trim() });
-    setVoiding(false);
-    await onChanged();
-  }, "未使用のカードを無効にしました");
+  // Cards left to sell, counted as the server checks a sale (M61). An expired lot's unsold cards were never delivered.
+  const left = Math.max(b.sellable - b.sold, 0);
+  const canVoid = !b.voidedAt; // support or finance; the server checks the role
+  // The 「CSV」 menu (M60): download, then close the menu.
+  const download = (e: { currentTarget: HTMLElement }, path: string, file: string, ok: string) => {
+    e.currentTarget.closest("details")?.removeAttribute("open");
+    void run("csv", () => apiDownload(path, file), ok);
+  };
   return (
     <>
       <tr>
@@ -200,61 +210,90 @@ function BatchRow({ b, finance, configured, onChanged }: { b: AdminCardBatch; fi
           {b.sold.toLocaleString("ja-JP")}{b.sold ? <div className="sub">{yen(b.soldAmount)}</div> : null}
         </td>
         <td className="num">
+          {b.voidedAt ? <span className="sub">— 無効</span>
+            : expired ? <><span className="sub">— 未納品</span>{left ? <div className="sub">売れ残り {left.toLocaleString("ja-JP")}枚</div> : null}</>
+            : left.toLocaleString("ja-JP")}
+        </td>
+        <td className="num">
           {b.redeemed.toLocaleString("ja-JP")}
           {b.voided || b.revoked ? <div className="sub">無効 {b.voided}{b.revoked ? `・取り消し ${b.revoked}` : ""}</div> : null}
         </td>
-        <td className="nowrap">{b.expiresAt ? <>{fmtDay(b.expiresAt)}{expired ? <div className="sub">期限切れ（売れ残りは未納品扱い）</div> : null}</> : "期限なし"}</td>
+        <td className="nowrap">
+          {b.expiresAt ? <>{fmtDay(b.expiresAt)}{expired ? <div><Status s="review" label="期限切れ" /></div> : null}</> : "期限なし"}
+        </td>
         <td>
           {toast.node}
           <div className="btn-row">
             {finance && configured ? (
-              <button type="button" className="btn ghost small" disabled={busy != null}
-                onClick={() => void run("csv", () => apiDownload(`/v1/admin/cards/batches/${b.id}/csv`, `cards-${b.ref}.csv`), "CSV を書き出しました")}>
-                一覧 CSV
-              </button>
+              <details className="csv-menu">
+                <summary className="btn ghost small">CSV</summary>
+                <div className="csv-menu-list" role="group" aria-label={`${b.ref} の CSV`}>
+                  <button type="button" className="btn-text" disabled={busy != null}
+                    onClick={(e) => download(e, `/v1/admin/cards/batches/${b.id}/csv`, `cards-${b.ref}.csv`, "CSV を書き出しました")}>
+                    一覧 CSV（確認用）
+                  </button>
+                  {!b.voidedAt ? (
+                    <button type="button" className="btn-text" disabled={busy != null}
+                      onClick={(e) => download(e, `/v1/admin/cards/batches/${b.id}/csv?format=print`, `cards-${b.ref}-print.csv`, "印刷会社用 CSV を書き出しました")}>
+                      印刷会社用 CSV
+                    </button>
+                  ) : null}
+                </div>
+              </details>
             ) : null}
-            {finance && configured && !b.voidedAt ? (
-              <button type="button" className="btn ghost small" disabled={busy != null}
-                onClick={() => void run("print", () => apiDownload(`/v1/admin/cards/batches/${b.id}/csv?format=print`, `cards-${b.ref}-print.csv`), "入稿用 CSV を書き出しました")}>
-                入稿用 CSV
-              </button>
-            ) : null}
-            {finance ? (
-              <button type="button" className="btn ghost small" aria-expanded={selling} aria-controls={`${id}-s`} onClick={() => setSelling(!selling)}>
-                販売
-              </button>
-            ) : null}
-            {!b.voidedAt ? (
-              <button type="button" className="btn danger small" aria-expanded={voiding} aria-controls={`${id}-v`} onClick={() => setVoiding(!voiding)}>
-                無効にする
+            {finance || canVoid ? (
+              <button type="button" className="btn ghost small" aria-expanded={open} aria-controls={`${id}-s`} onClick={() => setOpen(!open)}>
+                {finance ? "販売" : "ロットの操作"}
               </button>
             ) : null}
           </div>
         </td>
       </tr>
-      {selling ? (
+      {open ? (
         <tr id={`${id}-s`}>
-          <td colSpan={7}><SalesPanel b={b} onChanged={onChanged} /></td>
-        </tr>
-      ) : null}
-      {voiding ? (
-        <tr id={`${id}-v`}>
-          <td colSpan={7}>
-            <form className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void voidBatch(); }}>
-              <p className="note caution">このロットの未使用のカードをすべて使えなくします（元に戻せません）。引き換え済みのカードはそのままです。</p>
-              <div className="field">
-                <label htmlFor={`${id}-r`}>理由（5 文字以上・記録されます）</label>
-                <input id={`${id}-r`} className="input" maxLength={300} value={reason} placeholder="例：印刷ミスで刷り直し" onChange={(e) => setReason(e.target.value)} />
-              </div>
-              <div className="btn-row">
-                <button className="btn danger" disabled={reason.trim().length < 5 || busy != null}>無効にする</button>
-                <button type="button" className="btn ghost" onClick={() => setVoiding(false)}>やめる</button>
-              </div>
-            </form>
+          <td colSpan={8}>
+            {finance ? <SalesPanel b={b} onChanged={onChanged} /> : null}
+            {canVoid ? <VoidBatch b={b} onChanged={onChanged} /> : null}
           </td>
         </tr>
       ) : null}
     </>
+  );
+}
+
+/** 「無効にする」 at the bottom of the lot's panel (M60), away from the everyday buttons; a reason confirms it. */
+function VoidBatch({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Promise<void> }) {
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const id = useId();
+  const voidBatch = () => run("void", async () => {
+    await adm("POST", `cards/batches/${b.id}/void`, { reason: reason.trim() });
+    setVoiding(false);
+    await onChanged();
+  }, "未使用のカードを無効にしました");
+  return (
+    <div className="card-void">
+      {toast.node}
+      {!voiding ? (
+        <div className="btn-row">
+          <button type="button" className="btn danger small" aria-expanded={false} aria-controls={`${id}-v`} onClick={() => setVoiding(true)}>このロットを無効にする</button>
+        </div>
+      ) : (
+        <form id={`${id}-v`} className="form" onSubmit={(e) => { e.preventDefault(); if (reason.trim().length >= 5) void voidBatch(); }}>
+          <p className="note caution">このロットの未使用のカードをすべて使えなくします（元に戻せません）。受け取り済みのカードはそのままです。</p>
+          <div className="field">
+            <label htmlFor={`${id}-r`}>理由（5 文字以上・記録されます）</label>
+            <input id={`${id}-r`} className="input" maxLength={300} value={reason} placeholder="例：印刷ミスで刷り直し" onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <div className="btn-row">
+            <button className="btn danger" disabled={reason.trim().length < 5 || busy != null}>無効にする</button>
+            <button type="button" className="btn ghost" onClick={() => setVoiding(false)}>やめる</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -290,7 +329,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
   const r = sales.data?.rate;
   const talentBps = r ? (r.cardRoyaltyBps ?? r.royaltyBps) : null;
   const unitValue = Number(unit);
-  const sellable = b.quantity - b.voided - b.revoked;
+  const sellable = b.sellable;
   // The last day a card of this batch could sell: an expired card left unsold was never delivered.
   const lastSaleDay = b.expiresAt ? jstDay(b.expiresAt) : null;
   const expired = b.expiresAt != null && new Date(b.expiresAt).getTime() <= Date.now();
@@ -328,7 +367,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
         お客さんが受け取ったときには数えません。売上の画面も同じ枚数と定価で数えます。
       </Help>
       <p className="sub">
-        売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から無効・取り消しを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
+        売れた {b.sold.toLocaleString("ja-JP")} 枚／売れるカード {sellable.toLocaleString("ja-JP")} 枚（発行 {b.quantity.toLocaleString("ja-JP")} 枚から、1 枚ずつ無効にしたカードを除く）・受け取り済み {b.redeemed.toLocaleString("ja-JP")} 枚
       </p>
       {expired && b.expiresAt ? (
         <p className="note caution">
@@ -398,7 +437,7 @@ function SalesPanel({ b, onChanged }: { b: AdminCardBatch; onChanged: () => Prom
                 placeholder={talentBps == null ? "契約の料率" : `空欄＝${talentBps / 100}`} onChange={(e) => setRatePct(e.target.value)} />%
             </span>
             <Help field lead={`空欄のときはタレントのカードの料率${talentBps == null ? "" : `（${talentBps / 100}%）`}を使います。`}>
-              卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties">ロイヤリティ精算</a> で変えられます。
+              卸値が違うお店の分だけ変えるときに入れます。タレントごとの料率は <a href="/admin/royalties?tab=rates">ロイヤリティ精算の「率の設定」</a> で変えられます。
             </Help>
         </div>
         <div className="btn-row">

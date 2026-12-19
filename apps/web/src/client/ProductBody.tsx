@@ -35,15 +35,16 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
                 </>
               )}
             </p>
+            {/* W18: preview, price and purchase sit with the title (no gap across the page on PC) */}
+            <ProductActions
+              product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, previewUrl: p.previewUrl, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }}
+              gift={gift}
+            />
           </div>
         </div>
       </section>
 
       <div className="body-wash">
-        <ProductActions
-          product={{ id: p.id, slug: p.slug, title: p.title, kind: p.kind, previewUrl: p.previewUrl, purchasable: p.purchasable, price: p.webPrice?.amount ?? null, trackIds: p.tracks.map((t) => t.id) }}
-          gift={gift}
-        />
         <main className="wrap" style={{ paddingTop: 24 }}>
           {p.description || tags.length ? (
             <section className="section" style={{ maxWidth: 720 }}>

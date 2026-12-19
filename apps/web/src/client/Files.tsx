@@ -127,9 +127,13 @@ export function FileDownloads({ id }: { id: string }) {
   const photoCount = data.photos.items.filter((p) => p.available).length;
   return (
     // W49: one rhythm (16px inside, 32px before each block) and one width (760px) for the note and the lists
-    <main className="wrap files-page">
-      <p className="sub"><a href={`/products/${data.slug}`}>{data.title}</a></p>
-      <h1>ファイルの保存</h1>
+    <main className="wrap files-page" style={{ paddingTop: 16 }}>
+      {/* W46: the way back to the library, in the same place as on the photobook page */}
+      <div className="page-head">
+        <a href="/library" className="back-link">‹ ライブラリ</a>
+        <p className="sub"><a href={`/products/${data.slug}`}>{data.title}</a></p>
+        <h1>ファイルの保存</h1>
+      </div>
       {!data.audio.allowed && !data.photos.allowed ? (
         <p className="empty">この作品はファイルの保存に対応していません。ライブラリで再生・閲覧できます。</p>
       ) : (

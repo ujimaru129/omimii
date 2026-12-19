@@ -50,17 +50,17 @@ export function ProductsView() {
         <section className="panel">
           <table className="t">
             <thead>
-              <tr><th>作品</th><th>種類</th><th>トラック</th><th>参考価格</th><th>状態</th><th>更新</th></tr>
+              <tr><th>作品</th><th className="ph-hide">種類</th><th className="ph-hide">トラック</th><th>参考価格</th><th>状態</th><th className="ph-hide">更新</th></tr>
             </thead>
             <tbody>
               {items.map((p) => (
                 <tr key={p.id}>
-                  <td className="col-title"><a className="title" href={`/admin/products/${p.id}`}><Ja>{p.title}</Ja></a><div className="sub">{p.castName}・/{p.slug}{p.cardOnly ? "・カード限定" : ""}</div></td>
-                  <td>{KIND_LABEL[p.kind]}</td>
-                  <td className="num">{p.trackCount}</td>
+                  <td className="col-title"><a className="title" href={`/admin/products/${p.id}`}><Ja>{p.title}</Ja></a><div className="sub">{p.castName}<span className="ph-hide">・/{p.slug}</span></div></td>
+                  <td className="ph-hide">{KIND_LABEL[p.kind]}</td>
+                  <td className="num ph-hide">{p.trackCount}</td>
                   <td className="num">{yen(p.priceJpy)}</td>
-                  <td><Status s={p.status} /></td>
-                  <td className="num sub nowrap">{fmtDate(p.updatedAt)}</td>
+                  <td><span className="stack-inline"><Status s={p.status} />{p.cardOnly ? <span className="st review">カード限定</span> : null}</span></td>
+                  <td className="num sub nowrap ph-hide">{fmtDate(p.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -98,7 +98,7 @@ function NewProduct({ onClose }: { onClose: () => void }) {
             <input id="np-title" className="input" required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
           </div>
           <div className="field">
-            <label htmlFor="np-slug">URL 用 ID（スラッグ）</label>
+            <label htmlFor="np-slug">URL 用 ID</label>
             <input id="np-slug" className="input" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => setF({ ...f, slug: e.target.value.toLowerCase() })} />
             <span className="hint">半角英小文字・数字・ハイフン。公開後は変更できません（Web の URL になります）。</span>
           </div>

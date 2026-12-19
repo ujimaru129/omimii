@@ -28,9 +28,10 @@ export default async function Home() {
   const empty = !latest.items.length && !casts.length;
   return (
     <>
-      <section className="hero">
+      <section className="hero home-hero">
         <div className="hero-in" style={{ display: "grid", gap: 16 }}>
-          {/* the tagline stays on one line (brand rule): no <Ja>; the English label sits beside it, or below when narrow */}
+          {/* the tagline stays on one line (brand rule): no <Ja>; the English label sits beside it, or below when narrow.
+              W13: on phones it is sized to fill the column (globals.css, .home-hero), with more room around it */}
           <div className="title-row">
             <h1 className="tagline">{brand.tagline}</h1>
             <span className="en" aria-hidden="true">Voice &amp; Photo</span>

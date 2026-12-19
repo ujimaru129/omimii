@@ -7,13 +7,15 @@ import { adm, Status, useAction, useToast } from "./ui";
 /** Upload → server checks the file signature → a reviewer approves before it is shown anywhere. */
 const LABEL: Record<ImageTarget, string> = { cast: "キャスト画像", track: "ジャケット画像", shop_item: "商品画像", prize: "賞の画像" };
 
-export function ImageField({ target, id, url, approved, round, label: labelOverride, onChanged }: {
+export function ImageField({ target, id, url, approved, round, label: labelOverride, hideLabel, onChanged }: {
   target: ImageTarget;
   label?: string;
   id: string;
   url: string | null;
   approved: boolean;
   round?: boolean;
+  /** The panel heading already names the image (M32): show only its state here. */
+  hideLabel?: boolean;
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
@@ -39,7 +41,7 @@ export function ImageField({ target, id, url, approved, round, label: labelOverr
       {url ? <img className={`thumb${round ? " round-art" : ""}`} src={url} alt={label} /> : <div className={`thumb${round ? " round-art" : ""}`} aria-hidden="true" />}
       <div style={{ display: "grid", gap: 8, minWidth: 220 }}>
         <div className="btn-row">
-          <b>{label}</b>
+          {hideLabel ? null : <b>{label}</b>}
           {url ? <Status s={approved ? "ok" : "review"} label={approved ? "審査済み" : "未審査（非表示）"} /> : <Status s="draft" label="未設定" />}
         </div>
         <span className="hint">JPEG / PNG / WebP、5MB まで。審査で承認するまでストアには表示されません。</span>

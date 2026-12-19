@@ -152,6 +152,9 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
             count(cc.*) filter (where cc.state = 'redeemed')::int as redeemed,
             count(cc.*) filter (where cc.state = 'voided')::int as voided,
             count(cc.*) filter (where cc.state = 'revoked')::int as revoked,
+            -- The same count admin_record_card_sale() checks a sale against: cards voided one by one before any batch void.
+            count(cc.*) filter (where cc.state = 'voided' and cc.voided_at is not null
+                                  and (b.voided_at is null or cc.voided_at < b.voided_at))::int as voided_before_batch,
             (select coalesce(sum(case when s.kind = 'sale' then s.quantity else -s.quantity end), 0)::int
                from public.card_sales s where s.batch_id = b.id) as sold,
             (select coalesce(sum(case when s.kind = 'sale' then 1 else -1 end * s.quantity::bigint * s.unit_amount_jpy), 0)::bigint
@@ -171,7 +174,7 @@ async function loadBatches(db: Db, env: string, id: string | null = null): Promi
     quantity: b.quantity, unitPriceJpy: b.unit_price_jpy, expiresAt: iso(b.expires_at), createdAt: iso(b.created_at) as string,
     createdByEmail: b.created_by_email ?? null, voidedAt: iso(b.voided_at), voidReason: b.void_reason,
     redeemed: b.redeemed, voided: b.voided, revoked: b.revoked,
-    sold: b.sold, soldAmount: Number(b.sold_amount),
+    sold: b.sold, soldAmount: Number(b.sold_amount), sellable: b.quantity - b.voided_before_batch,
   }));
 }
 

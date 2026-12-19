@@ -943,7 +943,13 @@ describe("shop: fulfilment and personal data", () => {
     const list = await call(SUPPORT, "GET", `shop/orders?filter=to_ship&item=${item}`);
     expect(list.status).toBe(200);
     expect(list.body.orders[0]).toMatchObject({ id: r.body.orderId, shipping: SHIP, fulfilment: "to_ship" });
+    // Each filter's count (the CMS chips read 「発送待ち（1）」), scoped like the list.
+    expect(list.body.counts).toEqual({ to_ship: 1, hold: 0, shipped: 0, review: 0, all: 1 });
+    expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/hold`, { hold: true })).status).toBe(200);
+    expect((await call(SUPPORT, "GET", `shop/orders?filter=hold&item=${item}`)).body.counts).toEqual({ to_ship: 0, hold: 1, shipped: 0, review: 1, all: 1 }); // a hold also asks for review
+    expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/hold`, { hold: false })).status).toBe(200);
     expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/ship`, {})).status).toBe(200);
+    expect((await call(SUPPORT, "GET", `shop/orders?filter=to_ship&item=${item}`)).body.counts).toEqual({ to_ship: 0, hold: 0, shipped: 1, review: 0, all: 1 });
     expect((await call(SUPPORT, "POST", `shop/orders/${r.body.orderId}/ship`, {})).status).toBe(409);
     const audit = await db.query("select count(*)::int n from audit_logs where action = 'shop.shipped' and entity_id = $1", [r.body.orderId]);
     expect(audit.rows[0].n).toBe(1);

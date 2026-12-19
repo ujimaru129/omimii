@@ -124,7 +124,8 @@ p { margin: 0; }
   .cart-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 420px) {
-  .account-link:not(.login-link) { padding-inline: 10px; }
+  /* W02: `.btn.small` (declared later) must not win back its 18px sides */
+  .header-right .account-link.btn:not(.login-link) { padding-inline: 10px; }
   .account-link:not(.login-link) .account-icon { display: block; }
   .account-link:not(.login-link) .account-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
@@ -136,7 +137,7 @@ p { margin: 0; }
   .cart-icon { width: 16px; height: 16px; }
   .cart-count { min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
   .header-right { gap: 4px; }
-  .account-link { padding-inline: 8px; }
+  .header-right .account-link.btn { padding-inline: 8px; }
   .login-link .account-icon { display: block; }
   .login-link .account-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
@@ -398,7 +399,7 @@ label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); align-items: center; gap: 16px;
   /* listening is always night (ADR-0030) */
   --bg: #0E0E10; --text: #F8F6EF; --sub: #ADABA6; --muted: #ADABA6; --surface: #1C1C1F; --surface-2: #232326; --hover: #2A2A2D; --border: #2A2A2D;
-  --accent: #F8F6EF; --accent-hi: #FFFFFF; --on-accent: #0E0E10; --playing: var(--lime);
+  --accent: #F8F6EF; --accent-hi: #FFFFFF; --on-accent: #0E0E10; --playing: var(--red);
   background: var(--bg); color: var(--text); border-top: 1px solid var(--border); color-scheme: dark;
 }
 .player .now { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; min-width: 0; }
@@ -409,7 +410,8 @@ label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
 .player .seek { display: grid; grid-template-columns: 44px 1fr 44px; gap: 8px; align-items: center; width: 100%; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
 .player .seek span:last-child { text-align: left; }
 .player .seek span:first-child { text-align: right; }
-.player input[type="range"] { width: 100%; accent-color: var(--lime); height: 4px; }
+/* W44: the position thumb and the played part in the brand red (the "playing" colour of the store), not lime */
+.player input[type="range"] { width: 100%; accent-color: var(--red); height: 4px; }
 .player .right { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .player .mini-progress { display: none; }
 @media (max-width: 720px) {
@@ -418,11 +420,11 @@ label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-
   .player .now .art { width: 48px; }
   .player .btns { gap: 4px; }
   .player .seek, .player .right, .player .wide { display: none; }
-  .player .mini-progress { display: block; position: absolute; left: 0; bottom: 0; height: 2px; background: var(--lime); }
+  .player .mini-progress { display: block; position: absolute; left: 0; bottom: 0; height: 2px; background: var(--red); }
 }
 
 @media (max-width: 360px) {
-  .header { padding: 0 12px; gap: 4px; }
+  /* (W02: the header's own 320-360px sizes are set with the header rules above; not repeated here) */
   .wrap { padding: 16px; }
   .hero-in, .actions { padding-left: 16px; padding-right: 16px; }
   .panel, .panel.roomy { padding: 18px; }
@@ -551,3 +553,50 @@ dialog.sheet::backdrop { background: rgba(14, 14, 16, .45); }
 .login-prompt h2 { font-size: 21px; }
 /* procedure pages (login, purchase, gifts, cards, cart, orders, account): heading and content 16px apart */
 .wrap.proc { gap: var(--space-3); }
+
+/* ---- web store review W02 W13 W18 W40 W45 W46 W50 (W44 is in the player bar rules) ---- */
+/* W02: the header never pushes the page sideways (320px, signed in, with the cart badge); the wordmark keeps its size */
+.header { overflow-x: clip; }
+.brand { flex: none; }
+/* W13: the tagline stays on one line; on phones it gets more room around it, a short ink rule above, and
+   no letter-spacing, so it can be a little larger (16 characters fill the width of the column) */
+@media (max-width: 520px) {
+  .home-hero { padding: var(--space-6) 0 var(--space-5); }
+  .home-hero .hero-in::before { content: ""; width: 32px; height: 2px; background: var(--text); }
+  .home-hero .tagline { letter-spacing: 0; font-size: calc((100vw - 48px) / 16.2); }
+}
+@media (max-width: 360px) { .home-hero .tagline { font-size: calc((100vw - 32px) / 16.2); } }
+/* W18: the action row sits under the title and the meta line, inside the hero (not across the page) */
+.hero-meta .actions { max-width: none; margin: 0; padding: var(--space-2) 0 0; }
+.hero-meta .actions .buy { margin-left: 0; }
+@media (max-width: 720px) { .hero-meta { align-self: stretch; } }
+/* W40: on phones the library's photobooks are a sideways shelf of small covers, so the tracks stay close */
+.photobooks b { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 640px) {
+  .photobooks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(120px, 36%); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--space-2); scrollbar-width: thin; }
+  .photobooks li { scroll-snap-align: start; min-width: 0; }
+}
+/* W45: bonus / prize voice and video play with the library player's look (night bar, round button, red position) */
+.bonus-media { display: grid; gap: var(--space-2); min-width: 0; }
+.media-bar {
+  --bg: #1A1A1C; --text: #F8F6EF; --sub: #ADABA6; --hover: #2A2A2D; --accent: #F8F6EF; --accent-hi: #FFFFFF; --on-accent: #0E0E10;
+  display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: var(--radius); background: var(--bg); color: var(--text); color-scheme: dark; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.media-bar .round { width: 44px; height: 44px; }
+.media-bar .t { color: var(--sub); white-space: nowrap; flex: none; }
+.media-bar input[type="range"] { flex: 1 1 auto; min-width: 0; height: 24px; accent-color: var(--red); }
+.media-bar .icon-btn { flex: none; margin-right: calc(-1 * var(--space-2)); }
+.bonus-video { cursor: pointer; display: block; }
+.bonus-media:fullscreen { background: #000; padding: var(--space-3); grid-template-rows: minmax(0, 1fr) auto; }
+.bonus-media:fullscreen .bonus-video { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; }
+/* W46: "‹ ライブラリ" at the top of the photobook, bonus and file pages (44px to tap, drawn small) */
+.page-head { display: grid; gap: var(--space-2); justify-items: start; }
+.back-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--space-2)); justify-self: start; width: fit-content; color: var(--sub); font-size: 13px; white-space: nowrap; }
+/* W50: phones: ‹ count › in one row of round buttons (a tap on the photo's sides also turns the page) */
+@media (max-width: 520px) {
+  .viewer-bar { flex-wrap: nowrap; }
+  .viewer-bar .btn { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; font-size: 22px; letter-spacing: 0; flex: none; }
+  .viewer-bar .vb-word { display: none; }
+  .viewer-bar .pos { flex: 1 1 auto; text-align: center; white-space: nowrap; }
+}

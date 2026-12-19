@@ -128,10 +128,11 @@ export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQ
       where x.environment = $1 and x.day between $2::date and $3::date and ${castCond} group by 1`;
 
   const byProduct = await db.query(
-    `with s as (select o.product_id, sum(o.amount) as gross, sum(o.units) as orders from ${S} group by 1),
+    `with s as (select o.product_id, sum(o.amount) as gross, sum(o.units) as orders,
+                       count(*) filter (where o.provider <> 'card') as online from ${S} group by 1),
           r as (select o.product_id, sum(o.amount) as amount, sum(o.units) as n from ${R} group by 1),
           f as (${funnelSql})
-     select p.id, p.title, p.kind, c.name as cast_name, coalesce(s.gross, 0) as gross, coalesce(s.orders, 0) as orders,
+     select p.id, p.title, p.kind, c.name as cast_name, coalesce(s.gross, 0) as gross, coalesce(s.orders, 0) as orders, coalesce(s.online, 0) as online,
             coalesce(r.amount, 0) as refund_amount, coalesce(r.n, 0) as refunds,
             coalesce(f.views, 0) as views, coalesce(f.preview_starts, 0) as preview_starts, coalesce(f.preview_completes, 0) as preview_completes,
             coalesce(f.checkout_starts, 0) as checkout_starts
@@ -171,6 +172,19 @@ export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQ
     )
   ).rows[0] as Row;
 
+  // The first day each funnel event was ever recorded (this environment, any cast): a stage with no record up
+  // to the period's end reads 「記録なし」, not 0.
+  const since = await db.query<{ event: string; day: string }>(
+    `select event, to_char(min(day), 'YYYY-MM-DD') as day from public.analytics_daily
+      where environment = $1 and event in ('view_product','preview_start','preview_complete','checkout_start') group by 1`,
+    [env],
+  );
+  const firstDay = (event: string) => since.rows.find((x) => x.event === event)?.day ?? null;
+  // Online purchases only: a download card is bought at a shop or event, never after the funnel's steps.
+  const online = n(
+    (await db.query(`select count(*) as n from ${S} and o.provider <> 'card' and o.currency = 'JPY'`, base)).rows[0]?.n,
+  );
+
   const products = byProduct.rows.map((r) => ({
     productId: r.id as string,
     title: r.title as string,
@@ -180,7 +194,7 @@ export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQ
     orders: n(r.orders),
     refundAmount: n(r.refund_amount),
     refunds: n(r.refunds),
-    funnel: { views: n(r.views), previewStarts: n(r.preview_starts), previewCompletes: n(r.preview_completes), checkoutStarts: n(r.checkout_starts), purchases: n(r.orders) },
+    funnel: { views: n(r.views), previewStarts: n(r.preview_starts), previewCompletes: n(r.preview_completes), checkoutStarts: n(r.checkout_starts), purchases: n(r.online) },
   }));
   const funnel = products.reduce<SalesFunnel>(
     (a, p) => ({
@@ -190,7 +204,7 @@ export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQ
       checkoutStarts: a.checkoutStarts + p.funnel.checkoutStarts,
       purchases: a.purchases,
     }),
-    { views: 0, previewStarts: 0, previewCompletes: 0, checkoutStarts: 0, purchases: n(totals.orders) },
+    { views: 0, previewStarts: 0, previewCompletes: 0, checkoutStarts: 0, purchases: online },
   );
   return {
     environment: env,
@@ -208,6 +222,10 @@ export async function loadSalesReport(db: Db, env: BillingEnvironment, q: SalesQ
       unknownAmountOrders: n(totals.unknown_amount),
     },
     funnel,
+    funnelSince: {
+      views: firstDay("view_product"), previewStarts: firstDay("preview_start"),
+      previewCompletes: firstDay("preview_complete"), checkoutStarts: firstDay("checkout_start"),
+    },
     daily: daily.rows.map((r) => ({ day: r.day as string, gross: n(r.gross), orders: n(r.orders), refundAmount: n(r.refund_amount), previewStarts: n(r.previews) })),
     byProvider: byProvider.rows.map((r) => ({ provider: r.provider as "apple" | "google" | "stripe", gross: n(r.gross), orders: n(r.orders) })),
     byProduct: products,

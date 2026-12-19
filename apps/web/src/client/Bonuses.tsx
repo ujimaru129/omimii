@@ -1,6 +1,7 @@
 "use client";
-import { BONUS_KIND_LABEL, type BonusItem, type BonusListResponse, bonusFileName } from "@mimii/domain";
+import { BONUS_KIND_LABEL, type BonusItem, type BonusListResponse, bonusFileName, formatClock } from "@mimii/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { usePreparingPoll } from "./poll";
@@ -72,9 +73,13 @@ export function BonusViewer({ id }: { id: string }) {
   }
   if (!data) return <main className="wrap"><p className="sub" aria-live="polite">読み込み中…</p></main>;
   return (
-    <main className="wrap">
-      <p className="sub"><a href={`/products/${data.slug}`}>{data.title}</a></p>
-      <h1>購入特典</h1>
+    <main className="wrap" style={{ paddingTop: 16 }}>
+      {/* W46: the way back to the library, in the same place as on the photobook page */}
+      <div className="page-head">
+        <a href="/library" className="back-link">‹ ライブラリ</a>
+        <p className="sub"><a href={`/products/${data.slug}`}>{data.title}</a></p>
+        <h1>購入特典</h1>
+      </div>
       {data.status === "preparing" ? <p className="note" aria-live="polite">あなた専用の壁紙を用意しています。数秒で表示されます。</p> : null}
       {data.status === "failed" ? <p className="note warn" role="alert">壁紙の準備に失敗しました。時間をおいて開き直してください。続く場合はお問い合わせください。</p> : null}
       {data.items.length === 0 ? <p className="empty">この作品の特典はまだありません。</p> : (
@@ -153,10 +158,18 @@ function Wallpaper({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
 /**
  * Voice / video. When the ticket expires mid-play (the media server answers 403), the list is
  * fetched again and playback resumes at the same point.
+ * W45: the same look as the library's player bar (night bar, round play button, red position bar)
+ * instead of the browser's grey controls. A video goes full screen with its bar (the wrapper), or
+ * with the system player on iPhone (no element full screen there).
  */
 function Player({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
   const el = useRef<HTMLMediaElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
   const [src, setSrc] = useState(b.media?.url ?? null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState((b.durationMs ?? 0) / 1000);
+  const [failed, setFailed] = useState(false);
   const resumeAt = useRef<number | null>(null);
   const retried = useRef(0);
   const onError = async () => {
@@ -173,23 +186,67 @@ function Player({ b, refresh }: { b: BonusItem; refresh: Refresh }) {
     }
   };
   const onLoaded = () => {
-    if (el.current && resumeAt.current != null) {
-      el.current.currentTime = resumeAt.current;
+    const m = el.current;
+    if (m && Number.isFinite(m.duration) && m.duration > 0) setDuration(m.duration);
+    if (m && resumeAt.current != null) {
+      m.currentTime = resumeAt.current;
       resumeAt.current = null;
     }
     retried.current = 0;
   };
+  const toggle = () => {
+    const m = el.current;
+    if (!m) return;
+    setFailed(false);
+    if (m.paused) {
+      m.play().catch((e: unknown) => {
+        // interrupted by a new source (ticket renewal) is not a failure
+        if (!(e instanceof DOMException && e.name === "AbortError")) setFailed(true);
+      });
+    } else m.pause();
+  };
+  const seek = (sec: number) => { if (el.current) el.current.currentTime = Math.max(0, Math.min(sec, duration || sec)); };
+  const fullscreen = () => {
+    const v = el.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    const w = box.current;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else if (w?.requestFullscreen) void w.requestFullscreen().catch(() => v?.webkitEnterFullscreen?.());
+    else v?.webkitEnterFullscreen?.();
+  };
   if (!src) return null;
   const common = {
-    src, controls: true, preload: "metadata" as const, controlsList: "nodownload noplaybackrate", disableRemotePlayback: true,
+    src, preload: "metadata" as const, controlsList: "nodownload noplaybackrate", disableRemotePlayback: true,
     onError: () => void onError(), onLoadedMetadata: onLoaded, onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onPlay: () => setPlaying(true), onPause: () => setPlaying(false), onEnded: () => setPlaying(false),
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLMediaElement>) => setTime(e.currentTarget.currentTime),
   };
-  return b.kind === "video" ? (
-    <video
-      ref={(v) => { el.current = v; }} {...common} playsInline className="bonus-video"
-      poster={b.thumb?.url} width={b.width ?? undefined} height={b.height ?? undefined} aria-label={b.title}
-    />
-  ) : (
-    <audio ref={(a) => { el.current = a; }} {...common} className="bonus-audio" aria-label={b.title} />
+  const video = b.kind === "video";
+  const bar = (
+    <div className="media-bar" role="group" aria-label={`${b.title}の再生`}>
+      <button className="round light" type="button" aria-label={playing ? "一時停止" : "再生"} onClick={toggle}>
+        <Icon name={playing ? "pause" : "play"} size={20} />
+      </button>
+      <span className="t">{formatClock(time)}</span>
+      <input
+        type="range" min={0} max={Math.max(1, Math.floor(duration))} step={1} value={Math.floor(time)}
+        onChange={(e) => seek(Number(e.target.value))} aria-label="再生位置" aria-valuetext={`${formatClock(time)} / ${formatClock(duration)}`}
+      />
+      <span className="t">{formatClock(duration)}</span>
+      {video ? <button className="icon-btn" type="button" aria-label="全画面で見る" onClick={fullscreen}><Icon name="fullscreen" /></button> : null}
+    </div>
+  );
+  return (
+    <div className="bonus-media" ref={box}>
+      {video ? (
+        <video
+          ref={(v) => { el.current = v; }} {...common} playsInline className="bonus-video" onClick={toggle}
+          poster={b.thumb?.url} width={b.width ?? undefined} height={b.height ?? undefined} aria-label={b.title}
+        />
+      ) : (
+        <audio ref={(a) => { el.current = a; }} {...common} className="bonus-audio" aria-label={b.title} />
+      )}
+      {bar}
+      {failed ? <p className="sub" role="alert">再生を開始できませんでした。もう一度押してください。</p> : null}
+    </div>
   );
 }

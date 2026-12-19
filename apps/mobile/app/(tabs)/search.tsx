@@ -14,8 +14,9 @@ import { Chip, ProductRow, s, StateView, Sub } from "../../src/ui";
  * The sound-tag list is fixed for Phase1 (matches the CMS tag vocabulary); make it server-driven
  * when editors start adding tags.
  */
+// Length is filtered only by 尺 (A07): a 単品 runs about 10 minutes, so 「15分以内」 finds them, and
+// ジャンル no longer repeats it as 「10分」.
 const KINDS: { value: ProductKind; label: string }[] = [
-  { value: "short", label: "10分" },
   { value: "story", label: "セット" },
   { value: "sleep", label: "睡眠" },
 ];
@@ -49,7 +50,9 @@ export default function Search() {
   const filtered = Boolean(q || kind || tag || cast || duration);
 
   const browse = [
-    ...KINDS.map((k) => ({ key: `k:${k.value}`, label: k.label === "10分" ? "10分で聴ける" : k.label, on: () => setKind(k.value) })),
+    // 単品（約10分）opens the 尺 「15分以内」 filter, so the chip that is on matches the tile.
+    { key: "d:lte15", label: "単品（約10分）", on: () => setDuration("lte15") },
+    ...KINDS.map((k) => ({ key: `k:${k.value}`, label: k.label, on: () => setKind(k.value) })),
     ...SOUND_TAGS.map((t) => ({ key: `t:${t}`, label: t, on: () => setTag(t) })),
   ];
 

@@ -60,9 +60,15 @@ export interface SalesFunnel {
   previewStarts: number;
   previewCompletes: number;
   checkoutStarts: number;
-  /** Server-confirmed purchases (paid in the period, refunded later or not). */
+  /**
+   * Server-confirmed purchases (paid in the period, refunded later or not), yen orders only. Download cards are
+   * left out of the funnel (bought at a shop or event, not after viewing / previewing); they stay in the totals.
+   */
   purchases: number;
 }
+
+/** First day (JST, YYYY-MM-DD) each funnel step was ever recorded in the environment; null = never recorded. */
+export type SalesFunnelSince = Record<"views" | "previewStarts" | "previewCompletes" | "checkoutStarts", string | null>;
 
 export interface SalesTotals {
   /** Sales (税込, JPY) of orders paid in the period. */
@@ -118,6 +124,7 @@ export interface SalesReport {
   castId: string | null;
   totals: SalesTotals;
   funnel: SalesFunnel;
+  funnelSince: SalesFunnelSince;
   daily: SalesDay[];
   byProvider: { provider: "apple" | "google" | "stripe" | "card"; gross: number; orders: number }[];
   byProduct: SalesProductRow[];

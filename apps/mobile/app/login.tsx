@@ -5,7 +5,7 @@ import { authConfigured, sendCode, verifyCode } from "../src/auth";
 import { Banner } from "../src/components";
 import { previewMode } from "../src/preview/mode";
 import { FONT_JP, theme } from "../src/theme";
-import { Body, Button, H1, s, Sub, TextButton } from "../src/ui";
+import { Body, Button, H1, ja, s, Sub, TextButton } from "../src/ui";
 
 /**
  * A01 ログイン: email OTP (Supabase Auth). Apple / Google sign-in can be added later without
@@ -68,6 +68,11 @@ export default function Login() {
     );
   }
 
+  // The error sits right under the field it is about (A36), pulled up to it from the screen's 16px gap.
+  const errorText = error ? (
+    <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body, lineHeight: 22, marginTop: -theme.space(1) }} accessibilityLiveRegion="assertive">{ja(error)}</Text>
+  ) : null;
+
   return (
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={s.pad} keyboardShouldPersistTaps="handled">
@@ -87,8 +92,9 @@ export default function Login() {
               textContentType="emailAddress"
               returnKeyType="send"
               onSubmitEditing={() => void send()}
-              style={s.input}
+              style={[s.input, error ? { borderColor: theme.error } : null]}
             />
+            {errorText}
             <Button label="コードを送信" onPress={() => void send()} busy={busy} />
           </>
         ) : (
@@ -97,7 +103,7 @@ export default function Login() {
             <TextInput
               value={code}
               onChangeText={(t) => setCode(t.replace(/\D/g, ""))}
-              placeholder="123456"
+              placeholder="6桁の数字"
               placeholderTextColor={theme.sub}
               accessibilityLabel="確認コード"
               keyboardType="number-pad"
@@ -106,8 +112,9 @@ export default function Login() {
               maxLength={10}
               returnKeyType="done"
               onSubmitEditing={() => void verify()}
-              style={s.input}
+              style={[s.input, error ? { borderColor: theme.error } : null]}
             />
+            {errorText}
             <Button label="ログイン" onPress={() => void verify()} busy={busy} />
             {/* Small actions as text buttons; the waiting resend stays readable (A38). */}
             <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: theme.space(3) }}>
@@ -120,7 +127,6 @@ export default function Login() {
             </View>
           </>
         )}
-        {error ? <Text style={{ color: theme.error, fontFamily: FONT_JP, fontSize: theme.font.body }} accessibilityLiveRegion="assertive">{error}</Text> : null}
         <Sub>ログインすると利用規約とプライバシーポリシーに同意したものとみなします。</Sub>
         <View style={{ flexDirection: "row", gap: theme.space(2) }}>
           <Pressable accessibilityRole="link" onPress={() => router.push("/legal/terms")} style={{ minHeight: 44, justifyContent: "center" }}><Text style={[s.sub, { color: theme.text, textDecorationLine: "underline" }]}>利用規約</Text></Pressable>

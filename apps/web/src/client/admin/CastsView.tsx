@@ -31,16 +31,16 @@ export function CastsView() {
       {!data ? <Loading error={error} /> : (
         <section className="panel">
           <table className="t">
-            <thead><tr><th /><th>キャスト</th><th>契約</th><th>成人確認</th><th>画像</th><th>作品</th><th>状態</th></tr></thead>
+            <thead><tr><th className="ph-hide" /><th>キャスト</th><th>契約</th><th className="ph-hide">成人確認</th><th className="ph-hide">画像</th><th className="ph-hide">作品</th><th>状態</th></tr></thead>
             <tbody>
               {data.items.map((c) => (
                 <tr key={c.id}>
-                  <td style={{ width: 56 }}>{c.imageUrl ? <img src={c.imageUrl} alt="" className="thumb round-art" style={{ width: 40, height: 40 }} /> : <div className="thumb round-art" style={{ width: 40, height: 40 }} />}</td>
-                  <td><a className="title" href={`/admin/casts/${c.id}`}>{c.name}</a><div className="sub">/{c.slug}</div></td>
+                  <td className="ph-hide" style={{ width: 56 }}>{c.imageUrl ? <img src={c.imageUrl} alt="" className="thumb round-art" style={{ width: 40, height: 40 }} /> : <div className="thumb round-art" style={{ width: 40, height: 40 }} />}</td>
+                  <td><a className="title" href={`/admin/casts/${c.id}`}>{c.name}</a><div className="sub ph-hide">/{c.slug}</div></td>
                   <td><Status s={c.contractActive ? "ok" : "ng"} label={c.contractActive ? "有効" : "なし／期間外"} /></td>
-                  <td><Status s={c.adultVerified ? "ok" : "ng"} label={c.adultVerified ? "済" : "未"} /></td>
-                  <td><Status s={c.imageApproved ? "ok" : c.imageUrl ? "review" : "draft"} label={c.imageApproved ? "審査済み" : c.imageUrl ? "未審査" : "未設定"} /></td>
-                  <td className="num">{c.productCount}</td>
+                  <td className="ph-hide"><Status s={c.adultVerified ? "ok" : "ng"} label={c.adultVerified ? "済" : "未"} /></td>
+                  <td className="ph-hide">{c.imageUrl ? <Status s={c.imageApproved ? "ok" : "review"} label={c.imageApproved ? "審査済み" : "未審査"} /> : <Status s="draft" label="未設定" />}</td>
+                  <td className="num ph-hide">{c.productCount}</td>
                   <td><Status s={c.published ? "published" : "draft"} label={c.published ? "公開中" : "非公開"} /></td>
                 </tr>
               ))}
@@ -87,14 +87,14 @@ export function CastView({ id }: { id: string }) {
             <h2>トラック</h2>
             {c.tracks.length ? (
               <table className="t">
-                <thead><tr><th>タイトル</th><th>長さ</th><th>配信用</th><th>試聴</th><th>状態</th></tr></thead>
+                <thead><tr><th>タイトル</th><th>長さ</th><th title="聴いて確認（QC）したか">配信用</th><th title="聴いて確認（QC）したか">試聴</th><th>状態</th></tr></thead>
                 <tbody>
                   {c.tracks.map((x) => (
                     <tr key={x.id}>
                       <td className="col-title"><a className="title" href={`/admin/tracks/${x.id}`}>{x.title}</a></td>
                       <td className="num">{fmtDur(x.durationMs)}</td>
-                      <td><Status s={x.deliveryReady ? "ok" : "ng"} label={x.deliveryReady ? "QC済" : "未"} /></td>
-                      <td><Status s={x.previewReady ? "ok" : "ng"} label={x.previewReady ? "QC済" : "未"} /></td>
+                      <td><Status s={x.deliveryReady ? "ok" : "ng"} label={x.deliveryReady ? "確認済み" : "未確認"} /></td>
+                      <td><Status s={x.previewReady ? "ok" : "ng"} label={x.previewReady ? "確認済み" : "未確認"} /></td>
                       <td><Status s={x.status} /></td>
                     </tr>
                   ))}
@@ -132,6 +132,8 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
   const agencies = useAdmin<{ items: AdminAgency[] }>(canEdit ? "agencies" : null);
   const blank = { adultVerified: false, startsAt: "", endsAt: "", continuingAccess: true, termsRef: "", agencyId: "", royaltyPct: "", royaltyMonths: "", royaltyBase: "net" as RoyaltyBase, withholding: false, cardPct: "" };
   const [f, setF] = useState(blank);
+  // M39: the new-contract form opens only on request, so it is clear that it adds one (nothing is overwritten).
+  const [adding, setAdding] = useState(false);
   return (
     <section className="panel" aria-labelledby="contracts">
       <h2 id="contracts">契約</h2>
@@ -153,7 +155,7 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
                 <dt>ロイヤリティ</dt>
                 <dd>
                   {k.royaltyBps == null ? <Status s="ng" label="料率未設定" /> : pct(k.royaltyBps)}
-                  {"・"}{k.royaltyMonths ? `各作品の公開から${k.royaltyMonths}ヶ月` : "期間の定めなし"}・{k.royaltyBase === "gross" ? "税抜売上" : "純売上"}に対して{k.withholding ? "・源泉あり" : ""}
+                  {"・"}{k.royaltyMonths ? `各作品の公開から${k.royaltyMonths}ヶ月` : "期間の定めなし"}・{k.royaltyBase === "gross" ? "税抜売上" : "純売上（税・手数料を引いた額）"}に対して{k.withholding ? "・源泉徴収あり" : ""}
                 </dd>
                 <dt>ダウンロードカード</dt>
                 <dd>定価（税抜）の {k.cardRoyaltyBps == null ? `${k.royaltyBps == null ? "—" : pct(k.royaltyBps)}（契約の料率と同じ）` : pct(k.cardRoyaltyBps)}</dd>
@@ -164,8 +166,11 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
           ))}
         </ul>
       )}
-      {canEdit ? (
-        <form className="form" onSubmit={(e) => {
+      {canEdit && !adding ? (
+        <div className="btn-row"><button type="button" className="btn ghost" onClick={() => setAdding(true)}>新しい契約を追加</button></div>
+      ) : null}
+      {canEdit && adding ? (
+        <form className="form contract-new" aria-labelledby="contract-new" onSubmit={(e) => {
           e.preventDefault();
           void run("contract", async () => {
             await adm("POST", "contracts", {
@@ -176,9 +181,12 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
               cardRoyaltyBps: f.cardPct === "" ? null : Math.round(Number(f.cardPct) * 100),
             });
             setF(blank);
+            setAdding(false);
             await onSaved();
           }, "契約を追加しました");
         }}>
+          <h3 id="contract-new">新しい契約</h3>
+          <p className="hint">登録済みの契約は書き換わらず、新しい契約として追加されます。</p>
           <div className="two">
             <div className="field"><label htmlFor="k-start">販売開始日</label><input id="k-start" className="input sm" type="date" required value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} /></div>
             <div className="field"><label htmlFor="k-end">販売終了日（空欄＝定めなし）</label><input id="k-end" className="input sm" type="date" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} /></div>
@@ -201,21 +209,25 @@ function Contracts({ castId, contracts, canEdit, onSaved }: { castId: string; co
           </Help>
           <div className="field">
             <label htmlFor="k-base">料率をかける金額</label>
-            <select id="k-base" className="input sm" value={f.royaltyBase} onChange={(e) => setF({ ...f, royaltyBase: e.target.value as RoyaltyBase })}>
-              <option value="net">純売上（税込売上 − 消費税 − ストア・決済手数料）</option>
-              <option value="gross">税抜売上（手数料を引かない）</option>
+            <select id="k-base" className="input sm" value={f.royaltyBase} aria-describedby="k-base-help" onChange={(e) => setF({ ...f, royaltyBase: e.target.value as RoyaltyBase })}>
+              <option value="net">純売上（税・手数料を引いた額）</option>
+              <option value="gross">税抜売上（手数料は引かない）</option>
             </select>
+            <Help field id="k-base-help" lead="純売上＝税込売上 − 消費税 − ストア・決済の手数料。税抜売上＝税込売上 − 消費税。" />
           </div>
           <div className="field">
             <label htmlFor="k-card">ダウンロードカードの料率（%）</label>
             <input id="k-card" className="input sm" inputMode="decimal" pattern="^\d{1,3}(\.\d{1,2})?$" placeholder="空欄＝上の料率と同じ" value={f.cardPct} onChange={(e) => setF({ ...f, cardPct: e.target.value })} />
-            <Help field lead="カード（フィジカル）は定価（税抜）にこの料率をかけます。">あとから <a href="/admin/royalties">ロイヤリティ精算</a> でも変えられます。</Help>
+            <Help field lead="カード（フィジカル）は定価（税抜）にこの料率をかけます。">あとから <a href="/admin/royalties?tab=rates">ロイヤリティ精算の「率の設定」</a> でも変えられます。</Help>
           </div>
-          <label className="toggle"><input type="checkbox" checked={f.withholding} onChange={(e) => setF({ ...f, withholding: e.target.checked })} />支払時に源泉徴収する（個人への支払）</label>
+          <label className="toggle"><input type="checkbox" checked={f.withholding} onChange={(e) => setF({ ...f, withholding: e.target.checked })} />支払うときに源泉徴収（所得税の天引き）をする（個人への支払）</label>
           <label className="toggle"><input type="checkbox" checked={f.adultVerified} onChange={(e) => setF({ ...f, adultVerified: e.target.checked })} />本人確認書類で成人であることを確認した</label>
           <label className="toggle"><input type="checkbox" checked={f.continuingAccess} onChange={(e) => setF({ ...f, continuingAccess: e.target.checked })} />契約終了後も購入者の再生を認める</label>
           <p className="hint">音声の AI 学習・複製への利用は全契約で禁止です（変更不可）。</p>
-          <div className="btn-row"><button className="btn ghost" disabled={busy != null}>契約を追加</button></div>
+          <div className="btn-row">
+            <button className="btn ghost" disabled={busy != null}>契約を追加</button>
+            <button type="button" className="btn ghost" onClick={() => { setAdding(false); setF(blank); }}>やめる</button>
+          </div>
         </form>
       ) : null}
       {toast.node}

@@ -4,13 +4,14 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Image } from "expo-image";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { track } from "../../src/analytics";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import { storePriceFor, storeSkuFor } from "../../src/billing";
 import { ChapterList } from "../../src/chapters";
 import { Banner, IconButton } from "../../src/components";
 import { useAsync } from "../../src/hooks";
@@ -24,7 +25,8 @@ import { BeamButton, Body, Button, EnLabel, FROSTED_HEADER_H, ja, PHOTO_SCRIM, P
  * it, cast link, tags, description, photobook / bonuses, numbered track list; a frosted bottom bar holds
  * the primary action (ink pill, lime arrow) and the free preview (running-light edge).
  * - The preview is the independent short file from the public bucket; full audio is never used here.
- * - App prices come from the store SDK on B01, never from our API.
+ * - App prices come from the store SDK (the same lookup as B01), never from our API: once the store
+ *   answers, the price is the purchase button's sub text (A25); until then 「価格は次の画面で確認できます」.
  */
 function queueOf(p: ProductDetail, owned: Set<string>): QueueItem[] {
   return p.tracks
@@ -34,10 +36,11 @@ function queueOf(p: ProductDetail, owned: Set<string>): QueueItem[] {
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { signedIn } = useAuth();
+  const { signedIn, userId } = useAuth();
   const data = useAsync(() => api.product(String(id)), [id, signedIn]);
   useFocusEffect(useCallback(() => data.reload(), [data.reload]));
   const p = data.data;
+  const price = useStorePrice(signedIn ? userId : null, p ? storeSkuFor(p.skuIds) : null);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const player = usePlayer();
@@ -218,7 +221,7 @@ export default function ProductScreen() {
           ) : !signedIn ? (
             <PrimaryCta label="ログインして購入" en="SIGN IN" onPress={() => router.push("/login")} accessibilityHint="購入にはログインが必要です" />
           ) : (
-            <PrimaryCta label="購入へ進む" en="PURCHASE" sub="買い切り · 価格は次の画面で確認できます" onPress={() => router.push(`/purchase/${p.id}`)} accessibilityHint="価格を確認してから購入します" />
+            <PrimaryCta label="購入へ進む" en="PURCHASE" sub={price ? `買い切り · ${price}（税込）` : "買い切り · 価格は次の画面で確認できます"} onPress={() => router.push(`/purchase/${p.id}`)} accessibilityHint={price ? `${price}、税込。次の画面で確認してから購入します` : "価格を確認してから購入します"} />
           )}
           {showPreview ? (
             <BeamButton
@@ -234,6 +237,26 @@ export default function ProductScreen() {
       </View>
     </View>
   );
+}
+
+/**
+ * The store's localized price for this platform's SKU (signed in only, as on B01), or null while it
+ * loads or when the store has none. Never a web price.
+ */
+function useStorePrice(userId: string | null, sku: string | null): string | null {
+  const [price, setPrice] = useState<{ sku: string; text: string | null } | null>(null);
+  useEffect(() => {
+    if (!userId || !sku) return;
+    let alive = true;
+    storePriceFor(userId, sku).then(
+      (text) => { if (alive) setPrice({ sku, text }); },
+      () => { if (alive) setPrice({ sku, text: null }); },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [userId, sku]);
+  return userId && price?.sku === sku ? price.text : null;
 }
 
 /** One heading form for the sections of this page (A28): Japanese title, quiet English label on its right. */

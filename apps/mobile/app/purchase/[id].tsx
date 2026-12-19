@@ -2,11 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { formatDuration, isPhotobookKind, KIND_LABEL, type ProductDetail } from "@mimii/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
-import { confirmWithServer, previewPurchase, purchase, storeAvailable, storePriceFor, supportId, type PurchaseOutcome } from "../../src/billing";
+import { confirmWithServer, previewPurchase, purchase, storeAvailable, storePriceFor, storeSkuFor as storeSku, supportId, type PurchaseOutcome } from "../../src/billing";
 import { Banner } from "../../src/components";
 import { errorMessage } from "../../src/hooks";
 import { usePlayer } from "../../src/player";
@@ -28,13 +28,6 @@ type Phase =
   | { kind: "payment_pending" }
   | { kind: "unconfirmed"; supportId: string }
   | { kind: "failed"; message: string };
-
-/** This platform's store product only: an Apple id never goes to Google Play (and the other way round). */
-function storeSku(ids: { apple: string | null; google: string | null }): string | null {
-  if (Platform.OS === "ios") return ids.apple;
-  if (Platform.OS === "android") return ids.google;
-  return ids.apple ?? ids.google; // browser preview (no store)
-}
 
 export default function PurchaseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

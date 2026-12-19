@@ -51,6 +51,13 @@ onSignOut(async () => {
 
 export const storeAvailable = previewMode || (Platform.OS !== "web" && Boolean(config.revenueCatKey));
 
+/** This platform's store product only: an Apple id never goes to Google Play (and the other way round). */
+export function storeSkuFor(ids: { apple: string | null; google: string | null }): string | null {
+  if (Platform.OS === "ios") return ids.apple;
+  if (Platform.OS === "android") return ids.google;
+  return ids.apple ?? ids.google; // browser preview (no store)
+}
+
 /** Store-formatted price for a SKU, or null when the store does not offer it. */
 export async function storePriceFor(userId: string | null, sku: string | null): Promise<string | null> {
   if (!sku) return null;

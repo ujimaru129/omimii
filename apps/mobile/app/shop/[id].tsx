@@ -30,6 +30,12 @@ export default function ShopItemScreen() {
   }
   const photo = Math.min(width - theme.space(4), 420);
   const lottery = item.kind === "lottery";
+  const notes = item.notes ? (
+    <View style={{ gap: 6 }}>
+      <Text style={s.h2} accessibilityRole="header">{lottery ? "くじのルール・注意事項" : "注意事項"}</Text>
+      <Body>{item.notes}</Body>
+    </View>
+  ) : null;
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: theme.space(2), gap: theme.space(3), paddingBottom: insets.bottom + theme.space(6) }}>
       <Stack.Screen options={{ title: "" }} />
@@ -50,13 +56,10 @@ export default function ShopItemScreen() {
           <PrizeTable item={item} />
         </View>
       ) : null}
+      {/* Lotteries: the rules come before the 「確認しました」 switch, so they are read first (A50). */}
+      {lottery ? notes : null}
       <Buy item={item} onChanged={st.reload} />
-      {item.notes ? (
-        <View style={{ gap: 6 }}>
-          <Text style={s.h2} accessibilityRole="header">{lottery ? "くじのルール・注意事項" : "注意事項"}</Text>
-          <Body>{item.notes}</Body>
-        </View>
-      ) : null}
+      {lottery ? null : notes}
       <View style={{ gap: 6 }}>
         <Text style={s.h2} accessibilityRole="header">お届けと返品</Text>
         {item.lotteryMode === "digital" ? (

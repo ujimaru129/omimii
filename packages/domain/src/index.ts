@@ -30,6 +30,7 @@ export * from "./notifications";
 export * from "./shop";
 export * from "./gifts";
 export * from "./cards";
+export * from "./audit";
 export * from "./email";
 export * from "./auth-email";
 export * from "./phrase/phrase";

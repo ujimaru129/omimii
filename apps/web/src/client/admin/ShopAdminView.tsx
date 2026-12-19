@@ -61,18 +61,18 @@ export function ShopItemsView() {
         <section className="panel">
           <table className="t">
             <thead>
-              <tr><th>商品</th><th>種類</th><th>価格</th><th>残り / 総数</th><th>売上数</th><th>状態</th><th>販売期間</th></tr>
+              <tr><th>商品</th><th className="ph-hide">種類</th><th className="ph-hide">価格</th><th>残り / 総数</th><th className="ph-hide">売上数</th><th>状態</th><th className="ph-hide">販売期間</th></tr>
             </thead>
             <tbody>
               {data.items.map((i) => (
                 <tr key={i.id}>
                   <td className="col-title"><a className="title" href={`/admin/shop/${i.id}`}><Ja>{i.title}</Ja></a><div className="sub">/{i.slug}</div></td>
-                  <td>{KIND_TEXT(i)}</td>
-                  <td className="num">{yen(i.priceJpy)}{i.kind === "lottery" ? " / 回" : ""}</td>
+                  <td className="ph-hide">{KIND_TEXT(i)}</td>
+                  <td className="num ph-hide">{yen(i.priceJpy)}{i.kind === "lottery" ? " / 回" : ""}</td>
                   <td className="num">{i.stockLeft} / {i.stockTotal}{i.heldUnits ? <div className="sub">決済中 {i.heldUnits}</div> : null}</td>
-                  <td className="num">{i.soldUnits}</td>
+                  <td className="num ph-hide">{i.soldUnits}</td>
                   <td><Status s={ITEM_STATUS[i.status].s} label={ITEM_STATUS[i.status].label} /></td>
-                  <td className="sub">{fmtDate(i.saleStartsAt)} 〜 {i.saleEndsAt ? fmtDate(i.saleEndsAt) : ""}</td>
+                  <td className="sub ph-hide">{fmtDate(i.saleStartsAt)} 〜 {i.saleEndsAt ? fmtDate(i.saleEndsAt) : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -138,7 +138,7 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
       <form className="form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <div className="field">
           <label htmlFor={`kind-${id}`}>種類</label>
-          <select id={`kind-${id}`} className="input sm" value={f.kind === "goods" ? "goods" : f.lotteryMode} disabled={live}
+          <select id={`kind-${id}`} className="input sm" value={f.kind === "goods" ? "goods" : f.lotteryMode} disabled={live} aria-describedby={`where-${id}`}
             onChange={(e) => {
               const v = e.target.value;
               if (v === "goods") set("kind", "goods");
@@ -148,56 +148,83 @@ function ItemForm({ item, onDone, onClose }: { item: AdminShopItem | null; onDon
             <option value="physical">くじ・グッズが当たる（ボックス式・ハズレなし）</option>
             <option value="digital">くじ・デジタル特典が当たる（ボックス式・ハズレなし）</option>
           </select>
+          {/* M43: where the prizes are registered and where it is sold (ADR-0031 §5; shop.ts shopSellable). */}
+          <Help field id={`where-${id}`} lead={
+            f.kind === "goods"
+              ? `${item ? "" : "下書きを作ったあと、この商品の画面で在庫数と画像を登録します。"}販売先：Web とアプリ。`
+              : `${item ? "" : "下書きを作ったあと、この商品の画面で賞（景品）を登録します。"}販売先：Web。アプリはくじを有効にしたときだけ${digital ? "（アプリ内課金）" : ""}。`
+          }>
+            {f.kind === "goods" ? (
+              <p>アプリでも、お支払いはブラウザの決済画面です（物品はアプリ内課金で売れないため）。</p>
+            ) : (
+              <>
+                <p>アプリにくじを出すのは、アプリのくじを有効にしたとき（FEATURE_SHOP_LOTTERY_IN_APP）だけです。オフのあいだは Web だけで売られます。</p>
+                {digital
+                  ? <p>アプリではアプリ内課金で売るため、公開後に管理者が「アプリ内課金の商品」に App Store・Google Play の商品 ID を登録します。賞は、関連する作品の「くじ専用」の購入特典から選びます。</p>
+                  : <p>アプリでも、お支払いはブラウザの決済画面です（物品はアプリ内課金で売れないため）。</p>}
+              </>
+            )}
+          </Help>
         </div>
-        <div className="field">
-          <label htmlFor={`title-${id}`}>商品名</label>
-          <input id={`title-${id}`} className="input" required maxLength={80} value={f.title} onChange={(e) => set("title", e.target.value)} />
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`title-${id}`}>商品名</label>
+            <input id={`title-${id}`} className="input" required maxLength={80} value={f.title} onChange={(e) => set("title", e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor={`slug-${id}`}>URL 用 ID（半角英数とハイフン）</label>
+            <input id={`slug-${id}`} className="input sm" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => set("slug", e.target.value)} />
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor={`slug-${id}`}>URL 用 ID（半角英数とハイフン）</label>
-          <input id={`slug-${id}`} className="input sm" required pattern="[a-z0-9][a-z0-9\-]{1,62}" value={f.slug} onChange={(e) => set("slug", e.target.value)} />
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`cast-${id}`}>キャスト（任意）</label>
+            <select id={`cast-${id}`} className="input sm" value={f.castId} onChange={(e) => set("castId", e.target.value)}>
+              <option value="">指定しない</option>
+              {casts.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`prod-${id}`}>関連する作品{digital ? "（必須）" : "（任意）"}</label>
+            <select id={`prod-${id}`} className="input sm" value={f.productId} required={digital} disabled={live && digital} onChange={(e) => set("productId", e.target.value)}>
+              <option value="">指定しない</option>
+              {products.data?.items.map((p) => <option key={p.id} value={p.id}>{p.title}（{p.castName}）</option>)}
+            </select>
+            {digital ? <span className="hint">賞はこの作品の「くじ専用」特典から選びます。</span> : null}
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor={`cast-${id}`}>キャスト（任意）</label>
-          <select id={`cast-${id}`} className="input sm" value={f.castId} onChange={(e) => set("castId", e.target.value)}>
-            <option value="">指定しない</option>
-            {casts.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`prod-${id}`}>関連する作品{digital ? "（必須：賞はこの作品の「くじ専用」特典から選びます）" : "（任意）"}</label>
-          <select id={`prod-${id}`} className="input sm" value={f.productId} required={digital} disabled={live && digital} onChange={(e) => set("productId", e.target.value)}>
-            <option value="">指定しない</option>
-            {products.data?.items.map((p) => <option key={p.id} value={p.id}>{p.title}（{p.castName}）</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor={`price-${id}`}>{f.kind === "lottery" ? "1 回の価格（税込・円）" : "価格（税込・円）"}</label>
-          <input id={`price-${id}`} className="input sm" type="number" min={100} max={100000} required disabled={live} value={f.priceJpy} onChange={(e) => set("priceJpy", Number(e.target.value))} />
-        </div>
-        {!digital ? (
-          <>
+        {/* M42: short numbers side by side with short fields (not the full width). */}
+        <div className="shop-nums">
+          <div className="field">
+            <label htmlFor={`price-${id}`}>{f.kind === "lottery" ? "1 回の価格（税込・円）" : "価格（税込・円）"}</label>
+            <input id={`price-${id}`} className="input sm" type="number" min={100} max={100000} required disabled={live} value={f.priceJpy} onChange={(e) => set("priceJpy", Number(e.target.value))} />
+          </div>
+          {!digital ? (
             <div className="field">
               <label htmlFor={`ship-${id}`}>送料（1 注文・税込・円）</label>
               <input id={`ship-${id}`} className="input sm" type="number" min={0} max={10000} disabled={live} value={f.shippingJpy} onChange={(e) => set("shippingJpy", Number(e.target.value))} />
             </div>
-            <div className="field">
-              <label htmlFor={`sn-${id}`}>発送目安（例：ご注文から 14 日以内に発送）</label>
-              <input id={`sn-${id}`} className="input" maxLength={200} value={f.shipsNote} onChange={(e) => set("shipsNote", e.target.value)} />
-            </div>
-          </>
+          ) : null}
+          <div className="field">
+            <label htmlFor={`max-${id}`}>{f.kind === "lottery" ? "1 回の注文で引ける上限" : "1 回の注文の個数上限"}</label>
+            <input id={`max-${id}`} className="input sm" type="number" min={1} max={50} disabled={live} value={f.maxPerOrder} onChange={(e) => set("maxPerOrder", Number(e.target.value))} />
+          </div>
+        </div>
+        {!digital ? (
+          <div className="field">
+            <label htmlFor={`sn-${id}`}>発送目安（例：ご注文から 14 日以内に発送）</label>
+            <input id={`sn-${id}`} className="input" maxLength={200} value={f.shipsNote} onChange={(e) => set("shipsNote", e.target.value)} />
+          </div>
         ) : null}
-        <div className="field">
-          <label htmlFor={`max-${id}`}>{f.kind === "lottery" ? "1 回の注文で引ける上限" : "1 回の注文の個数上限"}</label>
-          <input id={`max-${id}`} className="input sm" type="number" min={1} max={50} disabled={live} value={f.maxPerOrder} onChange={(e) => set("maxPerOrder", Number(e.target.value))} />
-        </div>
-        <div className="field">
-          <label htmlFor={`start-${id}`}>販売開始（空欄なら公開と同時）</label>
-          <input id={`start-${id}`} className="input sm" type="datetime-local" disabled={live} value={f.saleStartsAt} onChange={(e) => set("saleStartsAt", e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor={`end-${id}`}>販売終了（空欄なら在庫がなくなるまで）</label>
-          <input id={`end-${id}`} className="input sm" type="datetime-local" value={f.saleEndsAt} onChange={(e) => set("saleEndsAt", e.target.value)} />
+        <div className="two">
+          <div className="field">
+            <label htmlFor={`start-${id}`}>販売開始（空欄なら公開と同時）</label>
+            <input id={`start-${id}`} className="input sm" type="datetime-local" disabled={live} value={f.saleStartsAt} onChange={(e) => set("saleStartsAt", e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor={`end-${id}`}>販売終了（空欄なら在庫がなくなるまで）</label>
+            <input id={`end-${id}`} className="input sm" type="datetime-local" value={f.saleEndsAt} onChange={(e) => set("saleEndsAt", e.target.value)} />
+          </div>
         </div>
         <div className="field">
           <label htmlFor={`desc-${id}`}>説明</label>
@@ -564,13 +591,14 @@ const FILTERS = [
   { v: "review", label: "要確認" },
   { v: "shipped", label: "発送済み" },
   { v: "all", label: "すべて" },
-];
+] as const;
+type FilterCounts = Record<(typeof FILTERS)[number]["v"], number>;
 
 export function ShopOrdersView() {
   const params = useSearchParams();
   const code = params.get("code");
   const filter = code ? "all" : params.get("filter") ?? "to_ship";
-  const { data, error, reload } = useAdmin<{ orders: AdminShopOrder[] }>(`shop/orders?filter=${encodeURIComponent(filter)}${code ? `&code=${encodeURIComponent(code)}` : ""}`);
+  const { data, error, reload } = useAdmin<{ orders: AdminShopOrder[]; counts?: FilterCounts }>(`shop/orders?filter=${encodeURIComponent(filter)}${code ? `&code=${encodeURIComponent(code)}` : ""}`);
   const copyAll = () => {
     if (!data) return;
     const rows = data.orders.filter((o) => o.shipping).map((o) => [o.id, o.itemTitle, o.quantity, ...(o.shipping ? shipCells(o.shipping) : [])].join("\t"));
@@ -586,9 +614,12 @@ export function ShopOrdersView() {
       </Help>
       <nav className="chips" aria-label="状態で絞り込み">
         {FILTERS.map((t) => (
-          <a key={t.v} className="chip" aria-current={!code && filter === t.v ? "page" : undefined} href={`/admin/shop/orders?filter=${t.v}`}>{t.label}</a>
+          <a key={t.v} className="chip" aria-current={!code && filter === t.v ? "page" : undefined} href={`/admin/shop/orders?filter=${t.v}`}>
+            {t.label}{data?.counts ? `（${data.counts[t.v]}）` : ""}
+          </a>
         ))}
       </nav>
+      <p className="hint">「保留」は発送を止めている注文、「要確認」は判断が要る注文です（保留中の注文と、支払額の不一致など自動で決められなかった注文）。</p>
       <form className="btn-row" method="get" action="/admin/shop/orders" role="search" aria-label="購入コードで検索">
         <label htmlFor="shop-code">購入コード</label>
         <input id="shop-code" name="code" className="input sm mono" style={{ width: 140 }} placeholder="XXXX-XXXX" pattern="[0-9A-Za-z]{4}-[0-9A-Za-z]{4}"

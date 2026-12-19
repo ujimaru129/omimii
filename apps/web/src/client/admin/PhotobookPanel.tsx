@@ -125,7 +125,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
           >
             並び順を保存
           </button>
-          {dirty ? <span className="hint">保存すると版が上がり、承認はやり直しになります。</span> : null}
+          {dirty ? <span className="hint">保存すると、承認はやり直しになります。</span> : null}
         </div>
       ) : null}
       {toast.node}
