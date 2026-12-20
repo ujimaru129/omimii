@@ -61,6 +61,13 @@ export function adminErrorText(e: unknown): string {
   if (/not_locked/.test(m)) return "下書き・公開待ちの作品は、作品情報の「保存」で編集してください。";
   if (/version_conflict/.test(m)) return "ほかの人が先に更新しました。画面を読み込み直してから操作してください。";
   if (/publish_blocked/.test(m)) return "公開条件を満たしていません。チェックリストを確認してください。";
+  // scene photos of 写真集＋ボイス (ADR-0045)
+  if (/scene starts outside the track/.test(m)) return "シーンの開始時刻は、トラックの長さより前にしてください。";
+  if (/scenes must start at different times/.test(m)) return "同じ開始時刻のシーンが 2 つあります。時刻を変えてください。";
+  if (/scene photo must be/.test(m)) return "この作品の、変換が終わった写真を選んでください。画面を読み込み直してからお試しください。";
+  if (/at most 100 scenes/.test(m)) return "シーンは 1 トラックに 100 個までです。";
+  if (/track in this work/.test(m)) return "このトラックは作品の収録内容に入っていません。画面を読み込み直してください。";
+  if (/scene photos are for/.test(m)) return "シーンの写真は「写真集＋ボイス」の作品だけで使えます。";
   if (e.reason === "photos_frozen" || /photos_frozen/.test(m)) return "注文があるか審査中以降の写真集は、写真の追加・削除・並べ替えができません。";
   if (/photo_limit/.test(m)) return "写真は 1 冊 120 枚までです。";
   if (/sample_limit/.test(m)) return "見本は 3 枚までです。ほかの見本を外してから選んでください。";

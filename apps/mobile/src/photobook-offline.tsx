@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   base64Decode, base64Encode, downloadPreflight, evaluatePhotobookLicense, looksLikeJpeg, openPhoto,
-  type PhotobookDetail, type PhotobookLicenseResponse, photobookSaveBytes, SEAL_KEY_BYTES, SEAL_NONCE_BYTES, sealPhoto,
+  type PhotobookDetail, type PhotobookLicenseResponse, type PhotoScene, photobookSaveBytes, SEAL_KEY_BYTES, SEAL_NONCE_BYTES, sealPhoto,
 } from "@mimii/domain";
 import { getRandomBytes } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
@@ -43,6 +43,11 @@ export interface SavedBook {
   savedAt: number;
   /** Last time the photo list was compared with the server (photos withdrawn → files deleted). */
   syncedAt: number;
+  /**
+   * 写真集＋ボイス: scene photos of its voice tracks (ADR-0045), so the player can follow them offline.
+   * Missing in copies saved before scenes existed: read as none.
+   */
+  scenes?: PhotoScene[];
 }
 
 export const photobookOfflineSupported = Platform.OS !== "web" && !previewMode;
@@ -70,7 +75,7 @@ interface PhotobookOfflineApi {
   licenseState: (productId: string) => Promise<LicenseState>;
   /** A decrypted photo as a data URI (memory only), or null when it is not saved / does not open. */
   photo: (productId: string, photoId: string) => Promise<string | null>;
-  /** The viewer fetched the photobook online: apply withdrawn photos and new titles to the saved copy. */
+  /** The photobook was fetched online (viewer / player): apply withdrawn photos, new titles and scenes to the saved copy. */
   reconcile: (detail: PhotobookDetail) => Promise<void>;
   usedBytes: number;
   lastError: string | null;
@@ -179,6 +184,7 @@ export function PhotobookOfflineProvider({ children }: { children: ReactNode }) 
       const entry: SavedBook = {
         productId, slug: detail.slug, title: detail.title, castName: detail.cast.name,
         photos: detail.photos.map(({ id, position, width, height, alt, available, spread }) => ({ id, position, width, height, alt, available, spread })),
+        scenes: detail.scenes,
         status: "saving", progress: 0, bytes: 0, error: null, licenseExpiresAt: null, savedAt: Date.now(), syncedAt: Date.now(),
       };
       update(productId, null, entry);
@@ -281,6 +287,8 @@ export function PhotobookOfflineProvider({ children }: { children: ReactNode }) 
     update(detail.productId, {
       title: detail.title, slug: detail.slug, castName: detail.cast.name, syncedAt: Date.now(),
       photos: detail.photos.map(({ id, position, width, height, alt, available, spread }) => ({ id, position, width, height, alt, available, spread })),
+      // Scenes may change after the sale (ADR-0045): keep the saved copy in step.
+      scenes: detail.scenes,
     });
   }, [userId, update]);
 

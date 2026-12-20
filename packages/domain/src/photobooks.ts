@@ -92,6 +92,8 @@ export interface AdminPhotobook {
   /** Published or delisted: review and samples are read-only; only alt text and blocking remain. */
   readOnly: boolean;
   photos: AdminPhoto[];
+  /** 写真集＋ボイス: scene photos of every voice track (ADR-0045); empty for 写真集のみ. */
+  scenes: PhotoScene[];
   rightsActive: boolean;
   /** Agreement details: admin / finance only (null for other roles), like cast contracts. */
   rights: AdminPhotoRights[] | null;
@@ -149,6 +151,36 @@ export type PhotobookSummary = z.infer<typeof PhotobookSummary>;
 export const PhotobookListResponse = z.object({ items: z.array(PhotobookSummary) });
 export type PhotobookListResponse = z.infer<typeof PhotobookListResponse>;
 
+/**
+ * Scene photos (ADR-0045): in a 写真集＋ボイス work, from `startMs` of a voice track the player shows
+ * this photo of the work's photobook, until the next scene. Set per track in the CMS; before the
+ * first scene (or with none) the player shows the work's cover as before.
+ */
+export const PHOTO_SCENES_MAX = 100;
+export const PhotoScene = z.object({ trackId: z.uuid(), startMs: z.int().nonnegative(), photoId: z.uuid() });
+export type PhotoScene = z.infer<typeof PhotoScene>;
+/** PUT /admin/products/:id/tracks/:trackId/scenes — replaces that track's scenes. */
+export const AdminTrackScenes = z.object({
+  scenes: z.array(z.object({ startMs: z.int().nonnegative().max(2_147_483_647), photoId: z.uuid() }).strict()).max(PHOTO_SCENES_MAX)
+    .refine((a) => new Set(a.map((x) => x.startMs)).size === a.length, "scenes must start at different times"),
+}).strict();
+
+/**
+ * GET /v1/photobooks/scene-book?trackId= — the 写真集＋ボイス work the caller owns whose scene photos
+ * cover this voice track (ADR-0045), so a player opens only that book. null when there is none.
+ */
+export const SceneBookQuery = z.object({ trackId: z.uuid() }).strict();
+export const SceneBookResponse = z.object({ productId: z.uuid().nullable() });
+export type SceneBookResponse = z.infer<typeof SceneBookResponse>;
+
+/** The photo shown at `positionMs` of a track: the last scene that has started, or null (cover). */
+export function sceneAt(scenes: readonly Pick<PhotoScene, "startMs" | "photoId">[], positionMs: number): string | null {
+  let photo: string | null = null;
+  let best = -1;
+  for (const s of scenes) if (s.startMs <= positionMs && s.startMs > best) { best = s.startMs; photo = s.photoId; }
+  return photo;
+}
+
 export const PhotobookDetail = z.object({
   productId: z.uuid(),
   slug: z.string(),
@@ -162,6 +194,8 @@ export const PhotobookDetail = z.object({
   status: z.enum(["ready", "preparing", "failed"]),
   /** Tickets expire at this time; fetch the photobook again for new ones. */
   expiresAt: z.iso.datetime(),
+  /** 写真集＋ボイス: scene photos of its voice tracks (ADR-0045). Empty when none are set. */
+  scenes: z.array(PhotoScene).default([]),
 });
 export type PhotobookDetail = z.infer<typeof PhotobookDetail>;
 

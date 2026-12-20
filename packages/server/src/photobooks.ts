@@ -1,5 +1,5 @@
 import {
-  type PhotobookDetail, PhotobookLicenseRequest, type PhotobookPhoto, type PhotobookSummary, type PhotoSource, signMediaTicket,
+  type PhotobookDetail, PhotobookLicenseRequest, type PhotobookPhoto, type PhotobookSummary, type PhotoSource, SceneBookQuery, type SceneBookResponse, signMediaTicket,
   signPhotobookLicense,
 } from "@mimii/domain";
 import { z } from "zod";
@@ -52,6 +52,28 @@ export function listPhotobooks(deps: PhotobookDeps): Handler {
       purchasedAt: x.purchased_at.toISOString(),
     }));
     return json({ items });
+  }, deps.log);
+}
+
+/**
+ * GET /v1/photobooks/scene-book?trackId= (ADR-0045): which owned 写真集＋ボイス work has scene photos
+ * for this track. Lets the players open one book instead of every book the buyer owns (opening a
+ * book queues the buyer's watermarked copies). Answers null, never 403, for a track the caller does
+ * not own: the answer only ever names a book the caller can already open.
+ */
+export function getSceneBook(deps: PhotobookDeps): Handler {
+  return handle(async (req) => {
+    enabled(deps);
+    const user = await requireUser(req, deps.verifyJwt);
+    const q = SceneBookQuery.parse(Object.fromEntries(new URL(req.url).searchParams));
+    const r = await deps.db.query<{ product_id: string }>(
+      `select s.product_id from public.photo_scenes s
+        where s.track_id = $2 and public.has_photobook_access($1, s.product_id, $3)
+        group by s.product_id order by s.product_id limit 1`,
+      [user.id, q.trackId, deps.environment],
+    );
+    const body: SceneBookResponse = { productId: r.rows[0]?.product_id ?? null };
+    return json(body);
   }, deps.log);
 }
 
@@ -128,6 +150,12 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
           thumb: available ? await source(ph.id, ph.thumb_key) : null,
         });
       }
+      // Scene photos (ADR-0045): only those whose photo the buyer can see.
+      const usable = new Set(items.filter((x) => x.available).map((x) => x.id));
+      const scenes = (await deps.db.query<{ track_id: string; start_ms: number; photo_id: string }>(
+        "select track_id, start_ms, photo_id from public.photo_scenes where product_id = $1 order by track_id, start_ms",
+        [productId],
+      )).rows.filter((r) => usable.has(r.photo_id)).map((r) => ({ trackId: r.track_id, startMs: r.start_ms, photoId: r.photo_id }));
       const body: PhotobookDetail = {
         productId,
         slug: p.slug,
@@ -136,6 +164,7 @@ export function getPhotobook(deps: PhotobookDeps): (req: Request, productId: str
         photos: items,
         status,
         expiresAt: expiresAt.toISOString(),
+        scenes,
       };
       return json(body);
     }, deps.log)(req);

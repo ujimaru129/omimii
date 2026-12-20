@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verifyMediaTicket } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
-import { adminApi, type AdminDeps, checkout, createFileStore, getPhotobook, getProduct, listCatalog, listPhotobooks, loadProduct } from "../src/index";
+import { adminApi, type AdminDeps, checkout, createFileStore, getPhotobook, getProduct, getSceneBook, listCatalog, listPhotobooks, loadProduct } from "../src/index";
 import { db, makeDeps, newUser, post, tokenFor } from "./helpers";
 
 // Phase2 P2-5: PREMIUM = photobook + voice (ADR-0018). Synthetic data only; no real people or photos.
@@ -511,5 +511,96 @@ describe("database posture", () => {
     await expect(db.query("update photos set approved = true, sample_key = 'artwork/other.jpg' where id = $1", [ph])).rejects.toThrow();
     // ready needs every processed size
     await expect(db.query("update photos set thumb_key = null where id = $1", [ph])).rejects.toThrow();
+  });
+});
+
+describe("scene photos in 写真集＋ボイス (ADR-0045)", () => {
+  const scenesOf = async (product: string) => (await cms("GET", `products/${product}/photobook`, EDITOR)).body.scenes;
+
+  it("an editor sets a track's scenes by time; the CMS shows them; bad scenes are refused; every change is audited", async () => {
+    const p = await premium();
+    const [a, b] = [await processedPhoto(p.id), await processedPhoto(p.id)];
+    const put = (user: string, scenes: unknown, track = p.track, product = p.id) => cms("PUT", `products/${product}/tracks/${track}/scenes`, user, { scenes });
+    const r = await put(EDITOR, [{ startMs: 150_000, photoId: b }, { startMs: 0, photoId: a }]);
+    expect(r).toEqual({ status: 200, body: { count: 2 } });
+    expect(await scenesOf(p.id)).toEqual([
+      { trackId: p.track, startMs: 0, photoId: a },
+      { trackId: p.track, startMs: 150_000, photoId: b },
+    ]);
+    // a save replaces the track's scenes
+    expect((await put(EDITOR, [{ startMs: 30_000, photoId: b }])).status).toBe(200);
+    expect(await scenesOf(p.id)).toEqual([{ trackId: p.track, startMs: 30_000, photoId: b }]);
+    // outside the track (600 s), the same time twice, another work's photo, an unknown track
+    expect((await put(EDITOR, [{ startMs: 600_000, photoId: a }])).status).toBe(400);
+    expect((await put(EDITOR, [{ startMs: 1, photoId: a }, { startMs: 1, photoId: b }])).status).toBe(400);
+    const other = await premium();
+    const foreign = await processedPhoto(other.id);
+    expect((await put(EDITOR, [{ startMs: 0, photoId: foreign }])).status).toBe(400);
+    expect((await put(EDITOR, [{ startMs: 0, photoId: a }], other.track)).status).toBe(404);
+    expect((await put(EDITOR, [{ startMs: -1, photoId: a }])).status).toBe(400);
+    // 写真集のみ has no voice: no scenes
+    const only = randomUUID();
+    await db.query("insert into products(id, slug, title, cast_id, kind, price_jpy, status) values ($1,$2,'写真集のみテスト',$3,'photobook',1980,'draft')", [only, `pbo-${only.slice(0, 8)}`, CAST]);
+    expect((await put(EDITOR, [], p.track, only)).status).toBe(400);
+    // roles
+    expect((await put(FINANCE, [])).status).toBe(403);
+    expect(await scenesOf(p.id)).toEqual([{ trackId: p.track, startMs: 30_000, photoId: b }]);
+    const audit = (await db.query("select detail from audit_logs where entity_id = $1 and action = 'photo.scenes' order by created_at", [p.id])).rows;
+    expect(audit).toEqual([{ detail: { track_id: p.track, count: 2 } }, { detail: { track_id: p.track, count: 1 } }]);
+    // the DB keeps a scene inside its own work, also for direct writes
+    await expect(db.query("insert into photo_scenes(product_id, track_id, start_ms, photo_id) values ($1,$2,5,$3)", [p.id, p.track, foreign])).rejects.toThrow(/same work/);
+    // clearing
+    expect((await put(EDITOR, [])).body.count).toBe(0);
+    expect(await scenesOf(p.id)).toEqual([]);
+  });
+
+  it("buyers get the scenes with the photobook, after release too, without photos that were stopped", async () => {
+    const p = await publishedPremium();
+    // changing scenes does not change what was sold: allowed on sale
+    const r = await cms("PUT", `products/${p.id}/tracks/${p.track}/scenes`, EDITOR, {
+      scenes: [{ startMs: 0, photoId: p.photos[0] }, { startMs: 60_000, photoId: p.photos[1] }, { startMs: 120_000, photoId: p.photos[2] }],
+    });
+    expect(r.status).toBe(200);
+    const u = await newUser();
+    expect((await openBook(u, p.id)).status).toBe(403); // not bought: nothing, scenes included
+    await buy(u, p.slug);
+    await makeCopies(p.id);
+    const book = await openBook(u, p.id);
+    expect(book.body.scenes).toEqual([
+      { trackId: p.track, startMs: 0, photoId: p.photos[0] },
+      { trackId: p.track, startMs: 60_000, photoId: p.photos[1] },
+      { trackId: p.track, startMs: 120_000, photoId: p.photos[2] },
+    ]);
+    expect((await cms("POST", `photos/${p.photos[1]}/block`, ADMIN, { basis: "契約の終了により掲載を止める（テスト）" })).status).toBe(200);
+    const after = await openBook(u, p.id);
+    expect(after.body.scenes.map((s: { photoId: string }) => s.photoId)).toEqual([p.photos[0], p.photos[2]]);
+  });
+
+  it("scene-book names only an owned work with scenes for the track; refund and the flag close it", async () => {
+    const p = await publishedPremium();
+    const which = (user: string, trackId: string, d = deps) =>
+      get(getSceneBook(d), `/v1/photobooks/scene-book?trackId=${encodeURIComponent(trackId)}`, user);
+    const u = await newUser();
+    const tx = await buy(u, p.slug);
+    expect((await which(u, p.track)).body).toEqual({ productId: null }); // no scenes yet
+    expect((await cms("PUT", `products/${p.id}/tracks/${p.track}/scenes`, EDITOR, { scenes: [{ startMs: 0, photoId: p.photos[0] }] })).status).toBe(200);
+    expect((await which(u, p.track)).body).toEqual({ productId: p.id });
+    // a stranger learns nothing (same answer as a track without scenes)
+    expect((await which(await newUser(), p.track)).body).toEqual({ productId: null });
+    expect((await which(u, randomUUID())).body).toEqual({ productId: null });
+    expect((await which(u, "not-a-uuid")).status).toBe(400);
+    expect((await which(u, p.track, off)).status).toBe(404);
+    expect((await get(getSceneBook(deps), `/v1/photobooks/scene-book?trackId=${p.track}`)).status).toBe(401);
+    await db.query("select * from apply_refund('apple','sandbox',$1,'full','refund')", [tx]);
+    expect((await which(u, p.track)).body).toEqual({ productId: null });
+  });
+
+  it("photo_scenes is not reachable by client roles", async () => {
+    const r = await db.query<{ rls: boolean; force: boolean }>("select relrowsecurity as rls, relforcerowsecurity as force from pg_class where relname = 'photo_scenes'");
+    expect(r.rows[0]).toEqual({ rls: true, force: true });
+    for (const role of ["anon", "authenticated"]) {
+      expect((await db.query<{ ok: boolean }>("select has_table_privilege($1, 'public.photo_scenes', 'select') as ok", [role])).rows[0]?.ok).toBe(false);
+      expect((await db.query<{ ok: boolean }>("select has_function_privilege($1, 'public.admin_set_track_scenes(uuid,uuid,uuid,jsonb)', 'execute') as ok", [role])).rows[0]?.ok).toBe(false);
+    }
   });
 });

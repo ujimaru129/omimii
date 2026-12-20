@@ -14,6 +14,7 @@ import {
   NotificationSettings,
   type NotificationSettingsUpdate,
   PhotobookDetail,
+  SceneBookResponse,
   PhotobookLicenseResponse,
   BonusLicenseResponse,
   BonusListResponse,
@@ -111,6 +112,8 @@ const realApi = {
   /** Phase2 PREMIUM photobooks (ADR-0018). 404 + reason feature_disabled while the server flag is off. */
   photobooks: () => call("GET", "/v1/photobooks", undefined, PhotobookListResponse),
   photobook: (productId: string) => call("GET", `/v1/photobooks/${encodeURIComponent(productId)}`, undefined, PhotobookDetail),
+  /** Scene photos (ADR-0045): the owned 写真集＋ボイス work whose scenes cover this track, or null. */
+  sceneBook: (trackId: string) => call("GET", `/v1/photobooks/scene-book?trackId=${encodeURIComponent(trackId)}`, undefined, SceneBookResponse),
   /** Offline viewing on this device (ADR-0026): 7 days, renewed online; 409 not_ready / device_limit, 403 when not owned. */
   photobookLicense: (productId: string, deviceId: string) =>
     call("POST", `/v1/photobooks/${encodeURIComponent(productId)}/license`, { deviceId }, PhotobookLicenseResponse),

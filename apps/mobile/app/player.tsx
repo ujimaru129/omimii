@@ -10,6 +10,7 @@ import { ChapterList } from "../src/chapters";
 import { Banner, formatRemaining, IconButton, Sheet } from "../src/components";
 import { Glass, glassStyle, Glow, glowColorFor } from "../src/glass";
 import { type RepeatMode, usePlayer } from "../src/player";
+import { SceneArtwork, useSceneBook } from "../src/scene-photos";
 import { FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, FONT_NUM_SEMIBOLD, theme } from "../src/theme";
 import { Artwork, Button, ja, s, Sub } from "../src/ui";
 
@@ -19,6 +20,8 @@ import { Artwork, Button, ja, s, Sub } from "../src/ui";
  * overlapping its bottom (title, accent progress, glass ±15 s, white play / pause pill, previous / next),
  * glass pills for repeat and the sleep timer, glass panels for chapters and the queue. The work's colour
  * glows behind it all.
+ * 写真集＋ボイス with scenes (ADR-0045): the artwork shows the scene photo of the position and can be
+ * swiped through (src/scene-photos.tsx). The lock screen keeps the cover (src/player.tsx).
  * "画質ではなく音質": no quality switch in Phase1 (single 256 kbps AAC rendition).
  */
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "off" };
@@ -31,6 +34,8 @@ export default function PlayerScreen() {
   const [timerOpen, setTimerOpen] = useState(false);
   const [scrub, setScrub] = useState<number | null>(null);
   const art = Math.min(width - theme.space(3), 520);
+  // 写真集＋ボイス (ADR-0045): the scene photo of the current position instead of the cover.
+  const sceneBook = useSceneBook(p.current?.trackId ?? null);
 
   if (!p.current) {
     return (
@@ -71,8 +76,22 @@ export default function PlayerScreen() {
       <Glow color={glow} x={-width * 0.4} y={width * 0.6} width={width * 1.8} height={width * 1.6} opacity={0.3} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: theme.space(1.5), paddingTop: theme.space(1), paddingBottom: theme.space(4) + insets.bottom, gap: 10 }}>
         <View style={{ width: art, height: art, borderRadius: theme.radiusArt.player, overflow: "hidden", alignSelf: "center" }}>
-          <Artwork uri={p.current.artworkUrl} size={art} label={`${p.current.title}のジャケット`} seed={p.current.title} style={{ borderRadius: theme.radiusArt.player }} />
-          <View style={{ position: "absolute", top: theme.space(2), left: theme.space(2), right: theme.space(2), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          {sceneBook ? (
+            <SceneArtwork
+              book={sceneBook}
+              trackId={p.current.trackId}
+              positionMs={pos * 1000}
+              size={art}
+              coverUri={p.current.artworkUrl}
+              coverLabel={`${p.current.title}のジャケット`}
+              seed={p.current.title}
+              topInset={theme.space(2) + 44 + theme.space(1)}
+              bottomInset={Math.round(art * 0.26)}
+            />
+          ) : (
+            <Artwork uri={p.current.artworkUrl} size={art} label={`${p.current.title}のジャケット`} seed={p.current.title} style={{ borderRadius: theme.radiusArt.player }} />
+          )}
+          <View pointerEvents="box-none" style={{ position: "absolute", top: theme.space(2), left: theme.space(2), right: theme.space(2), flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <IconButton icon="chevron-down" label="プレイヤーを閉じる" onPress={() => router.back()} size={44} iconSize={22} color="#FFFFFF" style={onArt} />
             <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "center" }}>
               <Text style={{ color: "#FFFFFF", fontFamily: FONT_JP_MEDIUM, fontSize: 11 }} numberOfLines={1}>

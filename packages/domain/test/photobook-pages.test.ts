@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageForPhoto, pagePositionLabel, photobookPages, PhotobookPhoto } from "../src/index";
+import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPages, PhotobookPhoto, sceneAt } from "../src/index";
 
 const photos = [{ spread: false }, { spread: true }, { spread: true, available: false }, {}];
 
@@ -38,5 +38,28 @@ describe("photobook pages (spreads, ADR-0043)", () => {
   it("photos saved before spreads existed read as not spread", () => {
     const ph = PhotobookPhoto.parse({ id: "00000000-0000-4000-8000-000000000001", position: 1, width: 2560, height: 1707, alt: "テスト", available: true, view: null, thumb: null });
     expect(ph.spread).toBe(false);
+  });
+});
+
+describe("scene photos (ADR-0045)", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  it("the photo at a time is the last scene that has started; before the first, none (cover)", () => {
+    const scenes = [{ startMs: 60_000, photoId: B }, { startMs: 5_000, photoId: A }];
+    expect(sceneAt(scenes, 0)).toBeNull();
+    expect(sceneAt(scenes, 5_000)).toBe(A);
+    expect(sceneAt(scenes, 59_999)).toBe(A);
+    expect(sceneAt(scenes, 60_000)).toBe(B);
+    expect(sceneAt([], 10)).toBeNull();
+  });
+  it("CMS input: different start times, at most 100; detail saved before scenes existed reads as none", () => {
+    expect(AdminTrackScenes.safeParse({ scenes: [{ startMs: 0, photoId: A }, { startMs: 0, photoId: B }] }).success).toBe(false);
+    expect(AdminTrackScenes.safeParse({ scenes: Array.from({ length: 101 }, (_, i) => ({ startMs: i, photoId: A })) }).success).toBe(false);
+    expect(AdminTrackScenes.safeParse({ scenes: [{ startMs: 1.5, photoId: A }] }).success).toBe(false);
+    expect(AdminTrackScenes.safeParse({ scenes: [{ startMs: 0, photoId: A }] }).success).toBe(true);
+    const old = PhotobookDetail.parse({
+      productId: A, slug: "s", title: "t", cast: { slug: "c", name: "n" }, photos: [], status: "ready", expiresAt: "2026-12-20T00:00:00.000Z",
+    });
+    expect(old.scenes).toEqual([]);
   });
 });

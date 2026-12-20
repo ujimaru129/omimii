@@ -27,7 +27,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "photobook.read": "写真集を表示", "photo_rights.upsert": "写真の権利情報を登録",
   "photo.upload_begin": "写真のアップロード開始", "photo.upload_complete": "写真のアップロード完了", "photo.review": "写真の確認結果を登録",
   "photo.retry": "写真の処理を再実行", "photo.reorder": "写真の並び替え", "photo.delete": "写真を削除", "photo.alt": "写真の説明文を変更",
-  "photo.sample": "見本の写真を変更", "photo.spread": "見開きの設定を変更", "photo.block": "写真の表示を停止", "photo.unblock": "写真の表示停止を解除",
+  "photo.sample": "見本の写真を変更", "photo.spread": "見開きの設定を変更", "photo.scenes": "シーンの写真を変更", "photo.block": "写真の表示を停止", "photo.unblock": "写真の表示停止を解除",
   // 購入特典・ダウンロード
   "bonus.read": "購入特典を表示", "bonus.upload_begin": "特典のアップロード開始", "bonus.upload_complete": "特典のアップロード完了",
   "bonus.review": "特典の確認結果を登録", "bonus.retry": "特典の処理を再実行", "bonus.reorder": "特典の並び替え", "bonus.delete": "特典を削除",

@@ -65,6 +65,7 @@ import {
   AdminPhotoRightsInput,
   AdminPhotoSample,
   AdminPhotoSpread,
+  AdminTrackScenes,
   AdminPhotoUnblock,
   AdminPhotoUpload,
   AdminBonusBlock,
@@ -308,9 +309,14 @@ async function loadAdminPhotobook(deps: AdminDeps, productId: string, viewer: st
       }))
     : null;
   const signed = (key: string | null) => (key ? deps.store.presignGet("private", key, LISTEN_TTL) : Promise.resolve(null));
+  const scenes = await deps.db.query<{ track_id: string; start_ms: number; photo_id: string }>(
+    "select track_id, start_ms, photo_id from public.photo_scenes where product_id = $1 order by track_id, start_ms",
+    [productId],
+  );
   return {
     productId,
     version: p.version,
+    scenes: scenes.rows.map((r) => ({ trackId: r.track_id, startMs: r.start_ms, photoId: r.photo_id })),
     locked: p.locked,
     readOnly: p.status === "published" || p.status === "delisted",
     rightsActive: p.rights_active,
@@ -1358,6 +1364,17 @@ export function adminApi(deps: AdminDeps): (req: Request, path: string[]) => Pro
         const b = await readJson(req, AdminPhotoSpread);
         const r = await db.query<{ v: number }>("select public.admin_set_photo_spread($1,$2,$3) as v", [user.id, uuid.parse(p.id), b.spread]);
         return json({ version: r.rows[0]?.v });
+      },
+    },
+    {
+      // Scene photos of one voice track of a 写真集＋ボイス work (ADR-0045). Allowed after release too.
+      method: "PUT", pattern: ["products", ":id", "tracks", ":trackId", "scenes"], run: async (req, p) => {
+        const user = await staff(deps, req, E, "photo.scenes");
+        const b = await readJson(req, AdminTrackScenes);
+        const r = await db.query<{ n: number }>("select public.admin_set_track_scenes($1,$2,$3,$4::jsonb) as n", [
+          user.id, uuid.parse(p.id), uuid.parse(p.trackId), JSON.stringify(b.scenes),
+        ]);
+        return json({ count: r.rows[0]?.n ?? 0 });
       },
     },
     {

@@ -1,9 +1,9 @@
-import { type CastDetail, isPhotobookKind, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
+import { type CastDetail, isPhotobookKind, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail, type SceneBookResponse,
   type PhotobookLicenseResponse,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
-import { casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
+import { casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleBookScenes, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
 import type { SampleMedia } from "./sample-media";
 import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
@@ -292,10 +292,23 @@ export const previewApi = {
     if (!p) throw new ApiError(404, "not_found", "no such photobook");
     if (!previewState.photobooks.has(p.id)) throw new ApiError(403, "forbidden", "photobook not purchased");
     const cast = casts[p.castIndex];
+    const photos = samplePhotos(p.id, m);
+    // Scene photos (ADR-0045), mapped from page indexes to the photo ids above.
+    const scenes = sampleBookScenes(p.id).flatMap((x) => {
+      const photo = photos[x.page];
+      return photo ? [{ trackId: x.trackId, startMs: x.startMs, photoId: photo.id }] : [];
+    });
     return {
       productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
-      status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos: samplePhotos(p.id, m),
+      status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos, scenes,
     };
+  },
+  /** Scene photos (ADR-0045): the bought sample work whose scenes cover this track. */
+  async sceneBook(trackId: string): Promise<SceneBookResponse> {
+    await wait();
+    requireSession();
+    const p = products.find((x) => previewState.photobooks.has(x.id) && sampleBookScenes(x.id).some((sc) => sc.trackId === trackId));
+    return { productId: p?.id ?? null };
   },
   async photobookLicense(_productId: string, _deviceId: string): Promise<PhotobookLicenseResponse> {
     await wait();

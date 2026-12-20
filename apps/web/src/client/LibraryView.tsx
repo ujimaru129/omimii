@@ -8,6 +8,7 @@ import { ChapterList } from "./ChapterList";
 import { AddToPlaylistDialog, PlaylistsTab, usePlaylists } from "./Playlists";
 import { LibraryFiles } from "./Files";
 import { LibraryPhotobooks } from "./Photobooks";
+import { ScenePhotos } from "./ScenePhotos";
 import { useAuth } from "./auth";
 import { track } from "./track";
 import { EmptyState, LoginPrompt } from "./ui";
@@ -84,6 +85,8 @@ export function LibraryView() {
         </div>
       </section>
       <main className="wrap" style={{ paddingTop: 8 }}>
+        {/* ADR-0045: 写真集＋ボイス tracks with scenes show the photo of the moment (nothing for other tracks) */}
+        <ScenePhotos item={player.current} timeSec={player.time} />
         {tab === "playlists" && playlists.enabled ? (
           <PlaylistsTab
             state={playlists}

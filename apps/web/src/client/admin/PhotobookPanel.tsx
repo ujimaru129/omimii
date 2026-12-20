@@ -1,11 +1,12 @@
 "use client";
 import {
   type AdminPhoto, type AdminPhotobook, type AdminPhotoRights, type AdminProductDetail,
-  PHOTO_ALT_MAX, PHOTO_CONTENT_TYPES, PHOTO_MASTER_MAX_BYTES, PHOTO_SAMPLES_MAX, type PhotoContentType, PHOTOS_MAX,
+  PHOTO_ALT_MAX, PHOTO_SCENES_MAX, PHOTO_CONTENT_TYPES, PHOTO_MASTER_MAX_BYTES, PHOTO_SAMPLES_MAX, type PhotoContentType, PHOTOS_MAX,
 } from "@mimii/domain";
 import { useEffect, useRef, useState } from "react";
 import { putSigned, sha256OfFile } from "./upload";
-import { adm, fmtBytes, fmtDate, Help, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
+import { Ja } from "../Ja";
+import { adm, fmtBytes, fmtDate, fmtDur, Help, hasRole, Loading, Status, useAction, useAdmin, useMe, useToast } from "./ui";
 
 const toLocalInput = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
@@ -22,6 +23,7 @@ export function PhotobookPanel({ p, onProductChanged }: { p: AdminProductDetail;
   return (
     <>
       <Photos book={book} productId={p.id} refresh={refresh} />
+      {p.kind === "premium" ? <Scenes book={book} p={p} refresh={reload} /> : null}
       <Rights book={book} productId={p.id} refresh={refresh} />
     </>
   );
@@ -257,6 +259,158 @@ function PhotoRow({ ph, index, total, book, samples, refresh, onMove }: {
       </div>
       {toast.node}
     </li>
+  );
+}
+
+// ------------------------------------------------------------------------------ scene photos
+/** 「2:30」「1:02:30」 (and full-width digits / colon typed with a Japanese keyboard) → ms; null if not a time. */
+function parseClock(v: string): number | null {
+  const t = v.trim().replace(/[\uFF10-\uFF19\uFF1A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const m = /^(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)$/.exec(t);
+  if (!m) return null;
+  return ((Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000;
+}
+
+type SceneRow = { key: number; time: string; photoId: string | null };
+let sceneKey = 0;
+const toRows = (scenes: AdminPhotobook["scenes"], trackId: string): SceneRow[] =>
+  scenes.filter((s) => s.trackId === trackId).sort((a, b) => a.startMs - b.startMs).map((s) => ({ key: ++sceneKey, time: fmtDur(s.startMs), photoId: s.photoId }));
+
+/**
+ * 写真集＋ボイス (ADR-0045): per voice track, "from this time show this photo" while the buyer listens.
+ * How the photos are shown, not what was sold: editable after release and while the photo set is fixed.
+ * The server checks the role, the times and the photos; the checks here only give earlier, clearer messages.
+ */
+function Scenes({ book, p, refresh }: { book: AdminPhotobook; p: AdminProductDetail; refresh: () => Promise<void> }) {
+  const photos = book.photos.filter((x) => x.state === "ready");
+  return (
+    <section className="panel" aria-labelledby="scenes">
+      <div className="panel-head"><h2 id="scenes">シーンの写真</h2></div>
+      <p className="sub">再生中、この時刻からこの写真に切り替わります。最初のシーンより前は表紙が出ます。販売後も変えられます。</p>
+      {p.tracks.length === 0 ? <p className="empty">収録内容にトラックを入れると設定できます。</p>
+        : photos.length === 0 ? <p className="empty">変換が終わった写真がまだありません。写真を登録すると設定できます。</p>
+        : p.tracks.map((t, i) => <TrackScenes key={t.id} n={i + 1} track={t} book={book} photos={photos} productId={p.id} refresh={refresh} />)}
+    </section>
+  );
+}
+
+function TrackScenes({ n, track, book, photos, productId, refresh }: {
+  n: number; track: AdminProductDetail["tracks"][number]; book: AdminPhotobook; photos: AdminPhoto[]; productId: string; refresh: () => Promise<void>;
+}) {
+  const me = useMe();
+  const canEdit = hasRole(me, "editor");
+  const toast = useToast();
+  const { busy, run } = useAction(toast);
+  const server = book.scenes.filter((s) => s.trackId === track.id).map((s) => `${s.startMs}@${s.photoId}`).sort().join();
+  const [rows, setRows] = useState<SceneRow[]>(() => toRows(book.scenes, track.id));
+  const [open, setOpen] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // A new answer from the server (after saving, or someone else's change) replaces the rows; the same
+  // answer again (the panel polls while photos are converting) does not.
+  const scenesRef = useRef(book.scenes);
+  scenesRef.current = book.scenes;
+  useEffect(() => { setRows(toRows(scenesRef.current, track.id)); setProblem(null); }, [server, track.id]);
+  const order = new Map(book.photos.map((x, i) => [x.id, i + 1]));
+  const byId = new Map(photos.map((x) => [x.id, x]));
+  const current = rows.map((r) => `${parseClock(r.time) ?? r.time}@${r.photoId ?? ""}`).sort().join();
+  const dirty = current !== server;
+  const duration = track.durationMs;
+  const label = `${n}. ${track.title}`;
+
+  const add = () => {
+    const last = rows.at(-1);
+    const lastMs = last ? parseClock(last.time) : null;
+    const nextMs = lastMs == null ? (last ? null : 0) : lastMs + 30_000;
+    const lastIdx = last?.photoId ? photos.findIndex((x) => x.id === last.photoId) : -1;
+    const photo = photos[lastIdx + 1] ?? photos[0];
+    const key = ++sceneKey;
+    setRows([...rows, { key, time: nextMs != null && (duration == null || nextMs < duration) ? fmtDur(nextMs) : "", photoId: photo?.id ?? null }]);
+    setOpen(null);
+    setProblem(null);
+  };
+  const change = (key: number, patch: Partial<SceneRow>) => { setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r))); setProblem(null); };
+
+  const save = () => {
+    const parsed = rows.map((r, i) => ({ r, i, ms: parseClock(r.time) }));
+    const bad = parsed.find((x) => x.ms == null);
+    if (bad) return setProblem(`${bad.i + 1}行目の開始時刻を「分:秒」で入れてください（例：2:30）。`);
+    const noPhoto = parsed.find((x) => !x.r.photoId);
+    if (noPhoto) return setProblem(`${noPhoto.i + 1}行目の写真を選んでください。`);
+    const late = duration == null ? undefined : parsed.find((x) => (x.ms ?? 0) >= duration);
+    if (late) return setProblem(`${late.i + 1}行目の開始時刻がトラックの長さ（${fmtDur(duration)}）を過ぎています。`);
+    const dup = parsed.find((x, i) => parsed.findIndex((y) => y.ms === x.ms) !== i);
+    if (dup) return setProblem(`開始時刻 ${fmtDur(dup.ms)} のシーンが 2 つあります。時刻を変えてください。`);
+    const sorted = [...parsed].sort((a, b) => (a.ms ?? 0) - (b.ms ?? 0));
+    setRows(sorted.map((x) => ({ ...x.r, time: fmtDur(x.ms) })));
+    setOpen(null);
+    void run("scenes", async () => {
+      await adm("PUT", `products/${productId}/tracks/${track.id}/scenes`, { scenes: sorted.map((x) => ({ startMs: x.ms, photoId: x.r.photoId })) });
+      await refresh();
+    }, sorted.length ? `「${track.title}」のシーンを保存しました（${sorted.length}個）` : `「${track.title}」のシーンをなくしました（表紙だけを表示します）`);
+  };
+
+  return (
+    <div className="scene-track">
+      <h3 className="scene-track-head"><Ja>{label}</Ja> <span className="sub">{fmtDur(duration)}</span></h3>
+      {duration == null ? <p className="hint">音声の変換が終わると設定できます（長さがまだ分かりません）。</p> : null}
+      {rows.length === 0 ? <p className="hint">シーンはありません。再生中は表紙を表示します。</p> : (
+        <ol className="scene-rows" aria-label={`${track.title}のシーン`}>
+          {rows.map((r, i) => {
+            const ph = r.photoId ? byId.get(r.photoId) : undefined;
+            const no = r.photoId ? order.get(r.photoId) : undefined;
+            const name = `${i + 1}行目`;
+            const ms = parseClock(r.time);
+            const invalid = r.time !== "" && (ms == null || (duration != null && ms >= duration));
+            return (
+              <li key={r.key} className="scene-row">
+                <label className="visually-hidden" htmlFor={`sc-${r.key}`}>{`${name}の開始時刻（分:秒）`}</label>
+                <input
+                  id={`sc-${r.key}`} className="input sm scene-time" inputMode="text" autoComplete="off" placeholder="0:00" maxLength={8}
+                  value={r.time} disabled={!canEdit || busy != null} aria-invalid={invalid || undefined}
+                  onChange={(e) => change(r.key, { time: e.target.value })}
+                />
+                <button
+                  type="button" className="scene-pick" aria-expanded={open === r.key} aria-controls={`scg-${r.key}`} disabled={!canEdit || busy != null}
+                  aria-label={`${name}の写真：${no ? `${no}枚目${ph?.altText ? `（${ph.altText}）` : ""}` : "未選択"}。選び直す`}
+                  onClick={() => setOpen(open === r.key ? null : r.key)}
+                >
+                  {ph?.thumbUrl ? <img src={ph.thumbUrl} alt="" /> : <span className="scene-ph" aria-hidden="true" />}
+                  <span>{no ? `${no}枚目` : "写真を選ぶ"}</span>
+                  {ph?.blocked ? <Status s="ng" label="掲載停止" /> : ph && !ph.approved ? <Status s="review" label="未審査" /> : null}
+                </button>
+                <button type="button" className="btn danger small" disabled={!canEdit || busy != null} aria-label={`${name}（${r.time || "時刻なし"}）を削除`} onClick={() => { setRows(rows.filter((x) => x.key !== r.key)); setProblem(null); }}>削除</button>
+                {open === r.key ? (
+                  <div className="scene-grid" id={`scg-${r.key}`} role="radiogroup" aria-label={`${name}の写真`}>
+                    {photos.map((x) => {
+                      const k = order.get(x.id) ?? 0;
+                      return (
+                        <button
+                          key={x.id} type="button" role="radio" aria-checked={x.id === r.photoId} className={x.blocked ? "off" : undefined}
+                          aria-label={`${k}枚目${x.altText ? `：${x.altText}` : ""}${x.blocked ? "（掲載停止中）" : !x.approved ? "（未審査）" : ""}`}
+                          onClick={() => { change(r.key, { photoId: x.id }); setOpen(null); }}
+                        >
+                          {x.thumbUrl ? <img src={x.thumbUrl} alt="" loading="lazy" /> : null}
+                          <span className="n" aria-hidden="true">{k}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {problem ? <p className="error" role="alert">{problem}</p> : null}
+      {canEdit ? (
+        <div className="btn-row">
+          <button type="button" className="btn ghost small" disabled={busy != null || duration == null || rows.length >= PHOTO_SCENES_MAX} onClick={add}>＋ シーンを追加</button>
+          <button type="button" className="btn small" disabled={busy != null || !dirty || duration == null} onClick={save}>保存</button>
+          {dirty ? <span className="hint">保存すると時刻の順に並びます。</span> : null}
+        </div>
+      ) : null}
+      {toast.node}
+    </div>
   );
 }
 

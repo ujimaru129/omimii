@@ -62,7 +62,7 @@ export function LibraryPhotobooks() {
  * are revoked (`prune`), and everything is revoked on unmount, including loads that finish later.
  * Saving or screenshots cannot be prevented by a browser; this only avoids handing out reusable links.
  */
-function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
+export function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
   const cache = useRef(new Map<string, string>());
   const pending = useRef(new Map<string, Promise<string>>());
   const failedAt = useRef(new Map<string, number>());

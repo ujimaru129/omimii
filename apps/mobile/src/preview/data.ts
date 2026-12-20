@@ -212,6 +212,22 @@ if (process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1") {
   );
 }
 
+/**
+ * Scene photos of the sample 写真集＋ボイス (ADR-0045): per voice track, [start in seconds, page index
+ * in `order`], about every 30 seconds for the first few minutes, the spread (page 3) included. Voice 1
+ * starts on a photo; voice 2 shows the cover for its first 15 seconds. The 写真集のみ has none.
+ */
+const SAMPLE_SCENES: Record<string, Record<string, [number, number][]>> = {
+  [SAMPLE_BOOK_VOICE_ID]: {
+    "5a3b1e00-0000-4000-8000-000000000201": [[0, 1], [30, 3], [60, 2], [90, 4], [120, 5], [150, 0], [180, 2], [210, 3]],
+    "5a3b1e00-0000-4000-8000-000000000202": [[15, 3], [45, 2], [75, 5], [105, 0], [135, 4], [165, 1], [195, 2]],
+  },
+};
+/** The scenes of a sample photobook work, with the page index the photo is at (見本アプリ only). */
+export function sampleBookScenes(productId: string): { trackId: string; startMs: number; page: number }[] {
+  return Object.entries(SAMPLE_SCENES[productId] ?? {}).flatMap(([trackId, list]) => list.map(([sec, page]) => ({ trackId, startMs: sec * 1000, page })));
+}
+
 /** The photos of a sample photobook work, in page order (見本アプリ only). */
 export function sampleBookPages(productId: string, m: SampleMedia): { url: string; width: number; height: number; spread: boolean; alt: string }[] {
   let n = 0;
