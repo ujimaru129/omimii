@@ -3,12 +3,40 @@ import { type CastDetail, type EmailSettings, type CatalogItem, type FollowItem,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
-import { casts, castSummaries, previewDeliveryUrl, products, toCatalogItem, toDetail, tracks } from "./data";
+import { casts, castSummaries, previewDeliveryUrl, products, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
+import type { SampleMedia } from "./sample-media";
 import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
 
 /** Same surface as the real API client, backed by preview/data.ts. Adds a short delay so loading states are visible. */
-const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+const wait = async (ms = 250) => {
+  // 見本アプリ: the bundled media must be ready before any answer that carries its URLs.
+  await sampleMediaReady();
+  await new Promise((r) => setTimeout(r, ms));
+};
+
+/**
+ * 見本アプリ only (ADR-0044): one owned sample photobook (8 upright photos and a two-page spread,
+ * ADR-0043) so the viewer can be checked on a phone. Elsewhere preview behaves like a server with
+ * FEATURE_PHOTOBOOK_VIEWER off.
+ */
+const SAMPLE_BOOK_ID = "5a3b1e00-0000-4000-8000-000000000001";
+const SAMPLE_BOOK = { productId: SAMPLE_BOOK_ID, slug: "sample-photobook", title: "見本の写真集（見開き入り）", cast: { slug: casts[0]?.slug ?? "sample", name: casts[0]?.name ?? "見本" } };
+function samplePhotos(m: SampleMedia): PhotobookDetail["photos"] {
+  const src = (url: string) => ({ url, stream: { url, headers: { authorization: "Bearer preview" } } });
+  const upright = m.photos.map((url, i) => ({ url, width: 1067, height: 1600, spread: false, alt: `見本の写真 ${i + 1}` }));
+  // The spread is the 4th page so both of its halves come up a few swipes in.
+  const all = [...upright.slice(0, 3), { url: m.spread, width: 2400, height: 1600, spread: true, alt: "見本の見開き（夜の丘）" }, ...upright.slice(3)];
+  return all.map((p, i) => ({
+    id: `5a3b1e00-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+    position: i + 1, width: p.width, height: p.height, spread: p.spread, alt: p.alt, available: true, view: src(p.url), thumb: src(p.url),
+  }));
+}
+async function sampleBook(): Promise<SampleMedia> {
+  const m = await sampleMediaReady();
+  if (!m) throw new ApiError(404, "not_found", "photobooks are not enabled", undefined, "feature_disabled");
+  return m;
+}
 
 function requireSession() {
   if (!previewState.session) throw new ApiError(401, "unauthenticated", "missing bearer token");
@@ -245,16 +273,19 @@ export const previewApi = {
     if (PushDeviceRemove.safeParse({ token }).success) previewState.pushTokens.delete(token);
     return undefined;
   },
-  /** The preview catalog has no PREMIUM products: behave like a server with FEATURE_PHOTOBOOK_VIEWER off. */
+  /** 見本アプリ: the one sample photobook. Other preview builds behave like FEATURE_PHOTOBOOK_VIEWER off. */
   async photobooks(): Promise<PhotobookListResponse> {
     await wait();
     requireSession();
-    throw new ApiError(404, "not_found", "photobooks are not enabled", undefined, "feature_disabled");
+    const m = await sampleBook();
+    return { items: [{ ...SAMPLE_BOOK, photoCount: m.photos.length + 1, coverUrl: m.photos[0] ?? null, purchasedAt: new Date(Date.now() - 86_400_000).toISOString() }] };
   },
-  async photobook(_productId: string): Promise<PhotobookDetail> {
+  async photobook(productId: string): Promise<PhotobookDetail> {
     await wait();
     requireSession();
-    throw new ApiError(404, "not_found", "photobooks are not enabled", undefined, "feature_disabled");
+    const m = await sampleBook();
+    if (productId !== SAMPLE_BOOK_ID) throw new ApiError(404, "not_found", "no such photobook");
+    return { ...SAMPLE_BOOK, status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos: samplePhotos(m) };
   },
   async photobookLicense(_productId: string, _deviceId: string): Promise<PhotobookLicenseResponse> {
     await wait();

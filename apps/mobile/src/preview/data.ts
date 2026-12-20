@@ -1,6 +1,22 @@
 import type { CastSummary, CatalogItem, Chapter, ProductDetail } from "@mimii/domain";
 import { previewSetArt, previewSleepArt, previewThemeArt } from "./art";
 import { previewMediaBase } from "./mode";
+import type { SampleMedia } from "./sample-media";
+
+/**
+ * The 見本アプリ's bundled media (ADR-0044). The check is written out here (not `sampleBuild`) so the
+ * bundler drops the import, and with it the sample files, from every other build.
+ */
+const sampleLoad: Promise<SampleMedia> | null = process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1"
+  ? import("./sample-media").then((m) => m.loadSampleMedia())
+  : null;
+let sampleMedia: SampleMedia | null = null;
+void sampleLoad?.then((m) => { sampleMedia = m; }, () => undefined);
+/** Waits for the bundled media (見本アプリ only; resolves at once elsewhere or if loading failed). */
+export async function sampleMediaReady(): Promise<SampleMedia | null> {
+  if (!sampleLoad) return null;
+  return sampleLoad.catch(() => null);
+}
 
 /**
  * Sample catalog for preview mode. Mirrors supabase/seed.sql: 5 fictional casts, 5 independent
@@ -143,7 +159,8 @@ export const skuFor = (p: PreviewProduct) => `jp.example.audio.${p.slug.replace(
 export const storePrice = (p: PreviewProduct) => `¥${p.priceJpy.toLocaleString("ja-JP")}`;
 
 export const mediaUrl = (kind: "delivery" | "preview") =>
-  previewMediaBase ? `${previewMediaBase}/${kind === "delivery" ? "delivery/poc-600s/v1/audio.m4a" : "previews/poc-600s/v1/preview.m4a"}` : null;
+  sampleMedia ? (kind === "delivery" ? sampleMedia.delivery : sampleMedia.preview)
+  : previewMediaBase ? `${previewMediaBase}/${kind === "delivery" ? "delivery/poc-600s/v1/audio.m4a" : "previews/poc-600s/v1/preview.m4a"}` : null;
 
 /**
  * Full audio for one preview track, as long as the work says (A33): the 120-minute sample plays a
@@ -153,6 +170,9 @@ export const mediaUrl = (kind: "delivery" | "preview") =>
 const LONG_TONE = "delivery/poc-7200s/v1/audio.m4a";
 let longTone: Promise<boolean> | null = null;
 export async function previewDeliveryUrl(trackId: string): Promise<string | null> {
+  // 見本アプリ: every work plays the bundled 10-minute tone (the 120-minute sample too).
+  const sample = await sampleMediaReady();
+  if (sample) return sample.delivery;
   const short = mediaUrl("delivery");
   const track = tracks.find((t) => t.id === trackId);
   if (!previewMediaBase || !track || track.durationMs <= 15 * MIN) return short;

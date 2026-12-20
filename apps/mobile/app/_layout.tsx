@@ -9,7 +9,7 @@ import { useFonts } from "expo-font";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth";
 import { BonusOfflineProvider } from "../src/bonus-offline";
@@ -57,8 +57,9 @@ export default function RootLayout() {
   });
   // Offline folders made by earlier builds are excluded from device backups too (ADR-0028).
   useEffect(() => { if (!previewMode) void ensureNoBackupAll(); }, []);
-  // Upright everywhere; the photobook viewer unlocks rotation while it is open (ADR-0043).
-  useEffect(() => { if (!previewMode) lockPortrait(); }, []);
+  // Upright everywhere; the photobook viewer unlocks rotation while it is open (ADR-0043). On phones
+  // this holds in preview mode too (the 見本アプリ, ADR-0044); the browser preview is left alone.
+  useEffect(() => { if (Platform.OS !== "web") lockPortrait(); }, []);
   if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
   return (
     <SafeAreaProvider>

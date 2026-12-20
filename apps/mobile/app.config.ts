@@ -8,9 +8,14 @@ import type { ExpoConfig } from "expo/config";
  */
 const brand = process.env.BRAND_NAME ?? "memimi";
 const variant = process.env.APP_VARIANT ?? "development";
-const bundleId = process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev";
+// 見本アプリ (ADR-0044): sample data and media inside, no server. It must never become a store build,
+// and it installs beside the real app under its own id.
+const sample = process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1";
+if (sample && variant !== "sample") throw new Error("EXPO_PUBLIC_SAMPLE_BUILD is only for the sample profile (APP_VARIANT=sample)");
+if (variant === "production" && (sample || process.env.EXPO_PUBLIC_PREVIEW === "1")) throw new Error("a production build cannot use preview mode");
+const bundleId = `${process.env.APP_BUNDLE_ID ?? "jp.example.audio.dev"}${variant === "sample" ? ".sample" : ""}`;
 // The store name is the brand alone; test builds say which they are on the home screen.
-const appName = variant === "production" ? brand : `${brand} ${variant === "preview" ? "β" : "dev"}`;
+const appName = variant === "production" ? brand : `${brand} ${variant === "preview" ? "β" : variant === "sample" ? "見本" : "dev"}`;
 const paper = "#F6F4EF";
 // A+ (ADR-0042): every screen is on the night ground, so the root view and system UI are dark too.
 // The splash and icon artwork stay on paper until the operator supplies night versions.

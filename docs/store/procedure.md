@@ -34,6 +34,7 @@
 ## 1. ビルドを作る（EAS）
 1. 【運営者】Expo のアカウントを作り、`apps/mobile` で `npx eas login` → `npx eas init`。表示されるプロジェクト ID を `EAS_PROJECT_ID` に入れる。
 2. 【運営者】EAS の環境変数（production）に `APP_BUNDLE_ID`・`APP_SCHEME`・`EXPO_PUBLIC_API_BASE_URL`・`EXPO_PUBLIC_SUPABASE_URL`・`EXPO_PUBLIC_SUPABASE_ANON_KEY`・`EXPO_PUBLIC_REVENUECAT_*`・`EXPO_PUBLIC_LICENSE_PUBLIC_KEY` などを入れる。**秘密の値（service role・Stripe・RevenueCat の secret）は入れない。**
+   - サーバーなしで画面と動きだけ先に確かめるなら、見本アプリ（`--profile sample`、Android の APK。`docs/store/sample-app.md`、ADR-0044）。ストアには出さない。
 3. 先にテスト版を配る：`npx eas build --profile preview --platform all`。iOS は TestFlight、Android は内部テストに上げ、実機で `docs/operator-todo.md` の 4-1 を確認する。
 4. 本番用：`npx eas build --profile production --platform ios`（と `android`）。できたら `npx eas submit --platform ios`（と `android`）で各ストアに送る。
 

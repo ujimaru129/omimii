@@ -11,3 +11,7 @@ declare module "*.ttf" {
   const id: number;
   export default id;
 }
+declare module "*.m4a" {
+  const value: number;
+  export default value;
+}

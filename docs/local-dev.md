@@ -108,6 +108,7 @@ EXPO_PUBLIC_PREVIEW=1 EXPO_PUBLIC_PREVIEW_MEDIA_URL=http://127.0.0.1:8090 npx ex
 ```
 - くじの「生年月の登録」画面：`new` で始まるメールアドレス（例 new@example.com）でログインすると、生年月が未登録の状態から始まる（それ以外は登録済みの大人）
 - 画面のスクリーンショット：`docs/phase1/screens/mobile/`（Web 表示 390×844。実機の見た目とは細部が異なる）
+- 見本アプリ（ADR-0044）：`APP_VARIANT=sample EXPO_PUBLIC_SAMPLE_BUILD=1 npx expo start --web` で、同梱の試験音と見本の写真集（見開き入り）を使うプレビューになる（音源の配信サーバーは要らない）。スマホ用の APK は `npx eas build --profile sample --platform android`（`docs/store/sample-app.md`）
 - `expo start` が `expo-env.d.ts` を消すことがある。消えたら `git checkout apps/mobile/expo-env.d.ts`
 
 ### 画面構成
