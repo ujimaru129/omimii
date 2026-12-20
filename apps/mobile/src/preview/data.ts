@@ -1,7 +1,8 @@
-import type { CastSummary, CatalogItem, Chapter, ProductDetail } from "@mimii/domain";
+import { type CastSummary, type CatalogItem, type Chapter, isPhotobookKind, type ProductDetail } from "@mimii/domain";
 import { previewSetArt, previewSleepArt, previewThemeArt } from "./art";
 import { previewMediaBase } from "./mode";
 import type { SampleMedia } from "./sample-media";
+import { previewState } from "./state";
 
 /**
  * The 見本アプリ's bundled media (ADR-0044). The check is written out here (not `sampleBuild`) so the
@@ -11,7 +12,12 @@ const sampleLoad: Promise<SampleMedia> | null = process.env.EXPO_PUBLIC_SAMPLE_B
   ? import("./sample-media").then((m) => m.loadSampleMedia())
   : null;
 let sampleMedia: SampleMedia | null = null;
-void sampleLoad?.then((m) => { sampleMedia = m; }, () => undefined);
+void sampleLoad?.then((m) => {
+  sampleMedia = m;
+  // The sample photobook works use a bundled photo as their cover and jacket.
+  for (const p of products) if (SAMPLE_BOOKS[p.id]) p.art = m.photos[SAMPLE_BOOKS[p.id]?.cover ?? 0] ?? "";
+  for (const t of tracks) if (t.bookId && SAMPLE_BOOKS[t.bookId]) t.art = m.photos[SAMPLE_BOOKS[t.bookId]?.cover ?? 0] ?? "";
+}, () => undefined);
 /** Waits for the bundled media (見本アプリ only; resolves at once elsewhere or if loading failed). */
 export async function sampleMediaReady(): Promise<SampleMedia | null> {
   if (!sampleLoad) return null;
@@ -58,6 +64,8 @@ export interface PreviewTrack {
   chapters?: Chapter[];
   /** stand-in jacket (preview/art.ts) */
   art?: string;
+  /** 見本アプリ: the voice of a 写真集＋ボイス work. */
+  bookId?: string;
 }
 
 export const casts = [1, 2, 3, 4, 5].map((i) => ({
@@ -101,7 +109,7 @@ export interface PreviewProduct {
   slug: string;
   title: string;
   description: string;
-  kind: "short" | "story" | "sleep";
+  kind: "short" | "story" | "sleep" | "premium" | "photobook";
   castIndex: number;
   trackIds: string[];
   priceJpy: number;
@@ -153,6 +161,66 @@ export const products: PreviewProduct[] = [
   },
 ];
 
+/**
+ * 見本アプリ only (ADR-0044): two photobook works so the store side can be checked too — a
+ * 写真集のみ (9 photos, the 4th a two-page spread) and a 写真集＋ボイス (6 photos and two voice
+ * tracks). Neither is owned at first: buy them (no payment) to see them in the library. `order`
+ * lists the bundled photos in page order ("spread" = the two-page spread); `cover` is a photo index.
+ */
+export const SAMPLE_BOOK_ID = "5a3b1e00-0000-4000-8000-000000000001";
+export const SAMPLE_BOOK_VOICE_ID = "5a3b1e00-0000-4000-8000-000000000002";
+type BookPage = number | "spread";
+const SAMPLE_BOOKS: Record<string, { order: BookPage[]; cover: number }> = {
+  [SAMPLE_BOOK_ID]: { order: [0, 1, 2, "spread", 3, 4, 5, 6, 7], cover: 0 },
+  [SAMPLE_BOOK_VOICE_ID]: { order: [4, 5, "spread", 6, 7, 1], cover: 4 },
+};
+if (process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1") {
+  const voice = [1, 2].map((n) => ({
+    id: `5a3b1e00-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`,
+    castIndex: 0,
+    title: `見本の写真集＋ボイス（ボイス${n}）`,
+    durationMs: 600_000,
+    tags: ["会話", "ささやき"],
+    bookId: SAMPLE_BOOK_VOICE_ID,
+  }));
+  tracks.push(...voice);
+  products.push(
+    {
+      id: SAMPLE_BOOK_ID,
+      slug: "sample-photobook",
+      title: "見本の写真集（見開き入り）",
+      description: "見本アプリ用の写真集です。縦の写真 8 枚と、見開きの写真 1 枚（4 枚目）が入っています。写真は見本として作った絵です。",
+      kind: "photobook",
+      castIndex: 0,
+      trackIds: [],
+      priceJpy: 1980,
+      publishedAt: new Date(base + 8 * day).toISOString(),
+      art: "",
+    },
+    {
+      id: SAMPLE_BOOK_VOICE_ID,
+      slug: "sample-photobook-voice",
+      title: "見本の写真集＋ボイス",
+      description: "見本アプリ用の、写真集と音声のセットです。写真 6 枚（3 枚目が見開き）と、ボイス 2 本（試験用の音）が入っています。",
+      kind: "premium",
+      castIndex: 0,
+      trackIds: voice.map((t) => t.id),
+      priceJpy: 2980,
+      publishedAt: new Date(base + 7 * day).toISOString(),
+      art: "",
+    },
+  );
+}
+
+/** The photos of a sample photobook work, in page order (見本アプリ only). */
+export function sampleBookPages(productId: string, m: SampleMedia): { url: string; width: number; height: number; spread: boolean; alt: string }[] {
+  let n = 0;
+  return (SAMPLE_BOOKS[productId]?.order ?? []).map((x) =>
+    x === "spread"
+      ? { url: m.spread, width: 2400, height: 1600, spread: true, alt: "見本の見開き（夜の丘）" }
+      : { url: m.photos[x] ?? "", width: 1067, height: 1600, spread: false, alt: `見本の写真 ${++n}` });
+}
+
 export const skuFor = (p: PreviewProduct) => `jp.example.audio.${p.slug.replace(/-/g, "_")}`;
 
 /** Store-formatted prices as the store SDK would return them. */
@@ -197,6 +265,7 @@ export function toCatalogItem(p: PreviewProduct): CatalogItem {
     artworkUrl: p.art,
     webPriceJpy: p.priceJpy,
     publishedAt: p.publishedAt,
+    ...(isPhotobookKind(p.kind) ? { photoCount: SAMPLE_BOOKS[p.id]?.order.length ?? 0 } : {}),
   };
 }
 
@@ -208,6 +277,9 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     return { id: t.id, title: t.title, durationMs: t.durationMs, position: i + 1, tags: t.tags, chapters: t.chapters ?? null };
   });
   const ownedIds = ts.filter((t) => owned.has(t.id)).map((t) => t.id);
+  const book = isPhotobookKind(p.kind);
+  const bookOwned = book && previewState.session !== null && previewState.photobooks.has(p.id);
+  const samples = book && sampleMedia ? sampleBookPages(p.id, sampleMedia).slice(0, 3) : [];
   return {
     id: p.id,
     slug: p.slug,
@@ -221,9 +293,10 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     skuIds: { apple: skuFor(p), google: skuFor(p) },
     webPrice: { amount: p.priceJpy, currency: "JPY", taxIncluded: true },
     ownedTrackIds: ownedIds,
-    purchasable: ownedIds.length < ts.length,
-    previewUrl: mediaUrl("preview"),
-    photobook: null,
+    // A photobook work is bought on its own: owning its voice through singles does not include the photos.
+    purchasable: book ? !bookOwned : ownedIds.length < ts.length,
+    previewUrl: p.kind === "photobook" ? null : mediaUrl("preview"),
+    photobook: book ? { photoCount: SAMPLE_BOOKS[p.id]?.order.length ?? 0, samples, owned: bookOwned } : null,
     bonuses: [],
     bonusAccess: false,
     fileDownload: { audio: false, photos: false },

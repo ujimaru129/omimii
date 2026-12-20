@@ -1,9 +1,9 @@
-import { type CastDetail, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
+import { type CastDetail, isPhotobookKind, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail,
   type PhotobookLicenseResponse,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
-import { casts, castSummaries, previewDeliveryUrl, products, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
+import { casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
 import type { SampleMedia } from "./sample-media";
 import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
@@ -15,20 +15,12 @@ const wait = async (ms = 250) => {
   await new Promise((r) => setTimeout(r, ms));
 };
 
-/**
- * 見本アプリ only (ADR-0044): one owned sample photobook (8 upright photos and a two-page spread,
- * ADR-0043) so the viewer can be checked on a phone. Elsewhere preview behaves like a server with
- * FEATURE_PHOTOBOOK_VIEWER off.
- */
-const SAMPLE_BOOK_ID = "5a3b1e00-0000-4000-8000-000000000001";
-const SAMPLE_BOOK = { productId: SAMPLE_BOOK_ID, slug: "sample-photobook", title: "見本の写真集（見開き入り）", cast: { slug: casts[0]?.slug ?? "sample", name: casts[0]?.name ?? "見本" } };
-function samplePhotos(m: SampleMedia): PhotobookDetail["photos"] {
+/** 見本アプリ only (ADR-0044): the pages of a bought sample photobook work (preview/data.ts). */
+function samplePhotos(productId: string, m: SampleMedia): PhotobookDetail["photos"] {
   const src = (url: string) => ({ url, stream: { url, headers: { authorization: "Bearer preview" } } });
-  const upright = m.photos.map((url, i) => ({ url, width: 1067, height: 1600, spread: false, alt: `見本の写真 ${i + 1}` }));
-  // The spread is the 4th page so both of its halves come up a few swipes in.
-  const all = [...upright.slice(0, 3), { url: m.spread, width: 2400, height: 1600, spread: true, alt: "見本の見開き（夜の丘）" }, ...upright.slice(3)];
-  return all.map((p, i) => ({
-    id: `5a3b1e00-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+  const block = productId === SAMPLE_BOOK_VOICE_ID ? "2" : "1";
+  return sampleBookPages(productId, m).map((p, i) => ({
+    id: `5a3b1e00-0000-4000-8000-000000000${block}${String(i).padStart(2, "0")}`,
     position: i + 1, width: p.width, height: p.height, spread: p.spread, alt: p.alt, available: true, view: src(p.url), thumb: src(p.url),
   }));
 }
@@ -83,6 +75,7 @@ export function grantProduct(productId: string) {
   const p = products.find((x) => x.id === productId);
   if (!p) return [];
   const now = Date.now();
+  if (isPhotobookKind(p.kind) && !previewState.photobooks.has(p.id)) previewState.photobooks.set(p.id, now);
   for (const id of p.trackIds) {
     const g = previewState.grants.get(id);
     if (!g?.active) previewState.grants.set(id, { active: true, purchasedAt: now });
@@ -273,19 +266,36 @@ export const previewApi = {
     if (PushDeviceRemove.safeParse({ token }).success) previewState.pushTokens.delete(token);
     return undefined;
   },
-  /** 見本アプリ: the one sample photobook. Other preview builds behave like FEATURE_PHOTOBOOK_VIEWER off. */
+  /** 見本アプリ: the sample photobook works bought so far. Other preview builds behave like FEATURE_PHOTOBOOK_VIEWER off. */
   async photobooks(): Promise<PhotobookListResponse> {
     await wait();
     requireSession();
     const m = await sampleBook();
-    return { items: [{ ...SAMPLE_BOOK, photoCount: m.photos.length + 1, coverUrl: m.photos[0] ?? null, purchasedAt: new Date(Date.now() - 86_400_000).toISOString() }] };
+    const items = products
+      .filter((p) => isPhotobookKind(p.kind) && previewState.photobooks.has(p.id))
+      .map((p) => {
+        const cast = casts[p.castIndex];
+        return {
+          productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
+          photoCount: sampleBookPages(p.id, m).length, coverUrl: p.art || null,
+          purchasedAt: new Date(previewState.photobooks.get(p.id) ?? 0).toISOString(),
+        };
+      })
+      .sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+    return { items };
   },
   async photobook(productId: string): Promise<PhotobookDetail> {
     await wait();
     requireSession();
     const m = await sampleBook();
-    if (productId !== SAMPLE_BOOK_ID) throw new ApiError(404, "not_found", "no such photobook");
-    return { ...SAMPLE_BOOK, status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos: samplePhotos(m) };
+    const p = products.find((x) => x.id === productId && isPhotobookKind(x.kind));
+    if (!p) throw new ApiError(404, "not_found", "no such photobook");
+    if (!previewState.photobooks.has(p.id)) throw new ApiError(403, "forbidden", "photobook not purchased");
+    const cast = casts[p.castIndex];
+    return {
+      productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
+      status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos: samplePhotos(p.id, m),
+    };
   },
   async photobookLicense(_productId: string, _deviceId: string): Promise<PhotobookLicenseResponse> {
     await wait();

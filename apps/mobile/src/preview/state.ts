@@ -6,6 +6,8 @@ export const previewState = {
   session: null as null | { userId: string; email: string; authTime: number },
   /** trackId -> grant */
   grants: new Map<string, { active: boolean; purchasedAt: number }>(),
+  /** 見本アプリ: photobook productId -> purchased at (ADR-0044). */
+  photobooks: new Map<string, number>(),
   follows: new Map<string, boolean>(),
   progress: new Map<string, { positionMs: number; at: number }>(),
   /** playlistId -> playlist (Phase2 P2-2) */

@@ -140,6 +140,7 @@ export async function signOut(): Promise<void> {
   } else {
     previewState.session = null;
     previewState.grants.clear();
+    previewState.photobooks.clear();
     previewState.follows.clear();
     previewState.progress.clear();
     previewState.playlists.clear();
