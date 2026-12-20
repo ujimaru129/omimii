@@ -136,18 +136,23 @@ function useTicketedImages(refresh: () => Promise<PhotobookDetail | null>) {
   return useMemo(() => ({ get, load, prune }), [get, load, prune]);
 }
 
-/** An upright (portrait) window: spreads are shown one half per page (ADR-0043). */
-function useUpright(): boolean {
-  const [upright, setUpright] = useState(false);
+function useMedia(query: string): boolean {
+  const [hit, setHit] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(max-aspect-ratio: 1/1)");
-    const on = () => setUpright(mq.matches);
+    const mq = window.matchMedia(query);
+    const on = () => setHit(mq.matches);
     on();
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
-  }, []);
-  return upright;
+  }, [query]);
+  return hit;
 }
+/** An upright (portrait) window: spreads are shown one half per page (ADR-0043). */
+const UPRIGHT = "(max-aspect-ratio: 1/1)";
+/** A phone turned sideways: too short for the page around the photo, so the viewer fills the screen. */
+const SHORT_WIDE = "(orientation: landscape) and (max-height: 520px)";
+/** A horizontal move this long (px), and longer than the vertical one, turns the page. */
+const SWIPE_PX = 40;
 
 export function PhotobookViewer({ id }: { id: string }) {
   const { ready, signedIn } = useAuth();
@@ -177,7 +182,7 @@ export function PhotobookViewer({ id }: { id: string }) {
   const photos = useMemo(() => book?.photos ?? [], [book]);
   const total = photos.length;
   // ADR-0043: on an upright window a spread is two pages (left half, right half); on a wide one it is whole.
-  const upright = useUpright();
+  const upright = useMedia(UPRIGHT);
   const pages = useMemo(() => photobookPages(photos, upright), [photos, upright]);
   // Keep the reader on the same photo when the window turns (pages are re-counted).
   const shownPage = useRef<PhotobookPage | null>(null);
@@ -197,6 +202,39 @@ export function PhotobookViewer({ id }: { id: string }) {
   const half = page?.half ?? null;
   const current: PhotobookPhoto | undefined = photos[index];
   const go = useCallback((d: number) => { setImgError(false); setPageIndex((i) => Math.min(Math.max(i + d, 0), Math.max(pageCount - 1, 0))); }, [pageCount]);
+
+  // Full screen: the 全画面 button, or a phone turned sideways (closing it there keeps it closed until
+  // the phone turns again). Where the browser allows it (not iPhone Safari) its own UI is hidden too.
+  const shortWide = useMedia(SHORT_WIDE);
+  const [immersive, setImmersive] = useState(false);
+  const [autoOff, setAutoOff] = useState(false);
+  useEffect(() => { if (!shortWide) setAutoOff(false); }, [shortWide]);
+  const full = immersive || (shortWide && !autoOff);
+  const openFull = useCallback(() => {
+    setImmersive(true);
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) void el.requestFullscreen().catch(() => undefined);
+  }, []);
+  const closeFull = useCallback(() => {
+    setImmersive(false);
+    if (shortWide) setAutoOff(true);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }, [shortWide]);
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setImmersive(false); };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const root = document.documentElement;
+    root.classList.add("viewer-lock");
+    return () => root.classList.remove("viewer-lock");
+  }, [full]);
+
+  // Swipe: left = next, right = previous (the page turns left to right, B52). A swipe is not also a tap.
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
 
   // Current image first, then its neighbours (so next/previous feel instant), then nearby thumbnails.
   useEffect(() => {
@@ -226,10 +264,11 @@ export function PhotobookViewer({ id }: { id: string }) {
       else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
       else if (e.key === "Home") { e.preventDefault(); setPageIndex(0); }
       else if (e.key === "End") { e.preventDefault(); setPageIndex(Math.max(pageCount - 1, 0)); }
+      else if (e.key === "Escape" && full) { e.preventDefault(); closeFull(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, pageCount]);
+  }, [go, pageCount, full, closeFull]);
 
   if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
   if (!signedIn) {
@@ -259,9 +298,22 @@ export function PhotobookViewer({ id }: { id: string }) {
       <h1 className="viewer-title">{book.title}</h1>
       <p className="sub viewer-links" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
-      <section className="viewer" aria-label="写真集ビューア" aria-roledescription="スライド">
+      <section className={full ? "viewer full" : "viewer"} aria-label="写真集ビューア" aria-roledescription="スライド">
         {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
-        <div className="viewer-stage" onClick={(e) => {
+        <div className="viewer-stage" onTouchStart={(e) => {
+          const t = e.touches[0];
+          touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+        }} onTouchEnd={(e) => {
+          const start = touch.current;
+          const t = e.changedTouches[0];
+          touch.current = null;
+          if (!start || !t || total < 2) return;
+          const dx = t.clientX - start.x;
+          if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) <= Math.abs(t.clientY - start.y)) return;
+          swiped.current = true;
+          go(dx < 0 ? 1 : -1);
+        }} onClick={(e) => {
+          if (swiped.current) { swiped.current = false; return; }
           if (total < 2 || (e.target as HTMLElement).closest("button, a")) return;
           const r = e.currentTarget.getBoundingClientRect();
           const x = (e.clientX - r.left) / r.width;
@@ -284,6 +336,9 @@ export function PhotobookViewer({ id }: { id: string }) {
           ) : viewUrl ? (
             <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />
           ) : <div className="spinner" aria-label="写真を読み込み中" />}
+          {full
+            ? <button type="button" className="viewer-fs" onClick={closeFull} aria-label="全画面を閉じる"><span aria-hidden="true">✕</span></button>
+            : <button type="button" className="viewer-fs" onClick={openFull} aria-label="全画面で見る"><span aria-hidden="true">⤢</span></button>}
         </div>
         {/* W50: on phones one row of round ‹ / › buttons with the count between them (the words stay for screen readers) */}
         <div className="viewer-bar">
@@ -292,7 +347,7 @@ export function PhotobookViewer({ id }: { id: string }) {
           <button type="button" className="btn ghost" onClick={() => go(1)} disabled={pageIndex >= pageCount - 1} aria-label="次の写真"><span className="vb-word" aria-hidden="true">次の写真</span><span aria-hidden="true">›</span></button>
         </div>
         {current?.available ? <p className="viewer-cap">{current.alt}</p> : null}
-        {half ? <p className="viewer-cap">見開きの写真です。画面を横長にすると、1 枚で見られます。</p> : null}
+        {half ? <p className="viewer-cap">見開きの写真です。画面を横長にすると、1&nbsp;枚で見られます。</p> : null}
         <ol className="viewer-thumbs" aria-label="写真の一覧">
           {photos.map((ph, i) => {
             const t = images.get(`${ph.id}:thumb`);
@@ -305,7 +360,7 @@ export function PhotobookViewer({ id }: { id: string }) {
             );
           })}
         </ol>
-        <p className="sub"><span className="key-hint">← → キーでも移動できます。</span>写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
+        <p className="sub"><span className="key-hint">← → キーでも移動できます。</span><span className="swipe-hint">左右にスワイプしてもめくれます。</span>写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
       </section>
     </main>
   );

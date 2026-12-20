@@ -1,6 +1,7 @@
 import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, type PhotobookPage, photobookPages } from "@mimii/domain";
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +33,9 @@ type Page = Photo & { photo: number; half: PhotobookPage["half"] };
  * ADR-0043: this screen may turn sideways (the rest of the app stays upright). Upright, a spread is
  * two pages (its left half, then its right half); sideways every photo is one page, spreads whole,
  * with the header and the panel below hidden so the photo gets the screen.
+ *
+ * Full screen: a tap on the photo (or the ⤢ button) hides the header, the status bar and everything
+ * below, upright or sideways; another tap (or ✕) brings them back. Pages turn by swiping.
  */
 export default function PhotobookViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -50,6 +54,7 @@ export default function PhotobookViewer() {
   const [unavailable, setUnavailable] = useState(false);
   const [license, setLicense] = useState<LicenseState | null>(null);
   const [index, setIndex] = useState(0);
+  const [immersive, setImmersive] = useState(false);
   const list = useRef<FlatList<Page>>(null);
   const local = saved?.status === "done" && license?.ok === true;
   const savedRef = useRef(saved);
@@ -142,12 +147,15 @@ export default function PhotobookViewer() {
     return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
   }
 
-  const stageH = sideways ? Math.max(200, height - insets.top - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
+  const bare = sideways || immersive;
+  const stageH = immersive ? Math.max(200, height - insets.top - insets.bottom)
+    : sideways ? Math.max(200, height - insets.top - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
   const current = page;
   const status = book?.status ?? "ready";
   return (
-    <View style={[s.screen, { paddingBottom: insets.bottom, paddingTop: sideways ? insets.top : 0 }]}>
-      <Stack.Screen options={{ title, headerShown: !sideways }} />
+    <View style={[s.screen, { paddingBottom: insets.bottom, paddingTop: bare ? insets.top : 0 }, immersive && { backgroundColor: theme.stage }]}>
+      <Stack.Screen options={{ title, headerShown: !bare }} />
+      {immersive ? <StatusBar hidden /> : null}
       {!net.online && !local ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
       {error && !local ? <Banner tone="warn">{error}</Banner> : null}
       <FlatList
@@ -168,7 +176,8 @@ export default function PhotobookViewer() {
         renderItem={({ item }) => {
           const label = `${pagePositionLabel(item, total)}：${item.alt}`;
           return (
-            <View style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
+            // A tap (not a swipe) shows or hides everything around the photo. Screen readers use the ⤢ / ✕ button.
+            <Pressable accessible={false} onPress={() => setImmersive((v) => !v)} style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
               {!item.available ? (
                 <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
               ) : local ? (
@@ -180,11 +189,18 @@ export default function PhotobookViewer() {
                   {status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
                 </Text>
               )}
-            </View>
+            </Pressable>
           );
         }}
       />
-      <View style={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(2), gap: theme.space(1) }}>
+      <IconButton
+        icon={immersive ? "close" : "expand"}
+        label={immersive ? "全画面を閉じる" : "全画面で見る"}
+        onPress={() => setImmersive((v) => !v)}
+        glass
+        style={{ position: "absolute", top: (bare ? insets.top : 0) + theme.space(1), right: theme.space(1) }}
+      />
+      {immersive ? null : <View style={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(2), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <IconButton icon="chevron-back" label="前の写真" onPress={() => go(-1)} disabled={index === 0} iconSize={28} />
           <Text style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{positionText}</Text>
@@ -193,6 +209,7 @@ export default function PhotobookViewer() {
         {sideways ? null : <>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
         {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、1 枚で見られます。</Sub> : null}
+        <Sub>左右にスワイプしてめくれます。写真をタップすると全画面で見られます。</Sub>
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
         <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
           {savedDone
@@ -200,7 +217,7 @@ export default function PhotobookViewer() {
             : "保存しない限り、写真は端末に残りません。無断転載・複製・AI 学習への利用は禁止されています。"}
         </Text>
         </>}
-      </View>
+      </View>}
     </View>
   );
 }
