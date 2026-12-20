@@ -91,7 +91,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
         <p className="note">{book.readOnly ? "公開済みの写真集は写真の追加・削除・並べ替えができません。説明文の修正と掲載停止（管理者）だけができます。" : "注文があるか、承認済みのため写真の構成は確定しています。"}</p>
       ) : (
         <div className={`drop${phase ? " busy" : ""}`}>
-          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。縦長 2:3・長辺 2560px 以上を推奨します（小さい画像は拡大しません。作品ページの見本とライブラリは 2:3 の枠で表示します）。見開きの写真は横長の 1 枚で登録し、「見開き」に印を付けてください（縦向きの画面では左右 2 ページに分けて表示します）。</p>
+          <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。縦長 2:3・長辺 2560px 以上を推奨します（小さい画像は拡大しません。作品ページの見本とライブラリは 2:3 の枠で表示します）。見開きの写真は横長 4:3（2:3 のページ 2 枚分）の 1 枚で登録し、「見開き」に印を付けてください（縦向きの画面では左右 2 ページに分けて表示します）。</p>
           <input
             ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="visually-hidden" aria-label="写真を選ぶ（複数可）"
             onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) void upload(fs); }}
@@ -216,6 +216,10 @@ function PhotoRow({ ph, index, total, book, samples, refresh, onMove }: {
               />
               見開き
             </label>
+          ) : null}
+          {/* Two 2:3 pages side by side make 4:3: any other shape makes each half a different height from the other pages. */}
+          {ph.spread && ph.width && ph.height && Math.abs(ph.width / ph.height / (4 / 3) - 1) > 0.03 ? (
+            <p className="note warn">見開きは 4:3（2:3 のページ 2 枚分。例：3414×2560）にしてください。この写真（{ph.width}×{ph.height}）では、縦向きの画面で左右のページがほかのページと違う高さになります。</p>
           ) : null}
           {ph.state === "failed" && canEdit && !book.locked ? <button type="button" className="btn ghost small" disabled={busy != null} onClick={() => post("retry", `photos/${ph.id}/retry`, {}, "再処理を受け付けました")}>再処理</button> : null}
           {!book.locked && canEdit && !working ? (

@@ -233,7 +233,7 @@ export function sampleBookPages(productId: string, m: SampleMedia): { url: strin
   let n = 0;
   return (SAMPLE_BOOKS[productId]?.order ?? []).map((x) =>
     x === "spread"
-      ? { url: m.spread, width: 2400, height: 1600, spread: true, alt: "見本の見開き（夜の丘）" }
+      ? { url: m.spread, width: 2134, height: 1600, spread: true, alt: "見本の見開き（夜の丘）" }
       : { url: m.photos[x] ?? "", width: 1067, height: 1600, spread: false, alt: `見本の写真 ${++n}` });
 }
 

@@ -21,7 +21,7 @@ export interface SampleMedia {
   preview: string;
   /** 8 upright 2:3 photos (1067×1600). */
   photos: string[];
-  /** One two-page spread (2400×1600). */
+  /** One two-page spread (2134×1600: two 2:3 pages, 4:3). */
   spread: string;
 }
 

@@ -2,7 +2,7 @@ import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type Phot
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
@@ -55,6 +55,13 @@ export default function PhotobookViewer() {
   const [license, setLicense] = useState<LicenseState | null>(null);
   const [index, setIndex] = useState(0);
   const [immersive, setImmersive] = useState(false);
+  // Where this screen really is on the display: anything drawn above it (the preview strip of the
+  // 見本アプリ) already covers the status bar, so the photo is sized and centred in what is left.
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null);
+  const measure = useCallback(() => rootRef.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+    if (h > 0) setArea((a) => (a && a.top === y && a.height === h ? a : { top: y, height: h }));
+  }), []);
   const list = useRef<FlatList<Page>>(null);
   const local = saved?.status === "done" && license?.ok === true;
   const savedRef = useRef(saved);
@@ -148,12 +155,15 @@ export default function PhotobookViewer() {
   }
 
   const bare = sideways || immersive;
-  const stageH = immersive ? Math.max(200, height - insets.top - insets.bottom)
-    : sideways ? Math.max(200, height - insets.top - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
+  // Without a header, keep clear of the status bar / camera cutout only where nothing above covers it.
+  const topPad = bare ? Math.max(0, insets.top - (area?.top ?? 0)) : 0;
+  const areaH = area?.height ?? height;
+  const stageH = immersive ? Math.max(200, areaH - topPad - insets.bottom)
+    : sideways ? Math.max(200, areaH - topPad - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
   const current = page;
   const status = book?.status ?? "ready";
   return (
-    <View style={[s.screen, { paddingBottom: insets.bottom, paddingTop: bare ? insets.top : 0 }, immersive && { backgroundColor: theme.stage }]}>
+    <View ref={rootRef} onLayout={measure} style={[s.screen, { paddingBottom: insets.bottom, paddingTop: topPad }, immersive && { backgroundColor: theme.stage }]}>
       <Stack.Screen options={{ title, headerShown: !bare }} />
       {immersive ? <StatusBar hidden /> : null}
       {!net.online && !local ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
@@ -198,7 +208,7 @@ export default function PhotobookViewer() {
         label={immersive ? "全画面を閉じる" : "全画面で見る"}
         onPress={() => setImmersive((v) => !v)}
         glass
-        style={{ position: "absolute", top: (bare ? insets.top : 0) + theme.space(1), right: theme.space(1) }}
+        style={{ position: "absolute", top: topPad + theme.space(1), right: theme.space(1) }}
       />
       {immersive ? null : <View style={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(2), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
