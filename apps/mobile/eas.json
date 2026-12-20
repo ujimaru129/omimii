@@ -24,7 +24,8 @@
       },
       "env": {
         "APP_VARIANT": "sample",
-        "EXPO_PUBLIC_SAMPLE_BUILD": "1"
+        "EXPO_PUBLIC_SAMPLE_BUILD": "1",
+        "EAS_PROJECT_ID": "672833a0-ef2d-40a5-8ee1-a50e82f75547"
       }
     },
     "production": {
