@@ -1416,4 +1416,4 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 - EAS のプロファイル `sample`（apk、`APP_VARIANT=sample`、`EXPO_PUBLIC_SAMPLE_BUILD=1`）。中身はプレビューモード（架空のデータ・決済なし）で、試験音と生成した見本の写真（約 4.3MB）を同梱。見本アプリだけ見本の写真集（9 枚、4 枚目が見開き）がある。
 - 守り：見本の設定は `sample` 以外・本番では設定エラーで止まる。アプリの ID は `.sample` 付き、名前は「見本」付き。本番のバンドルには同梱素材が入らない（`expo export` で確認）。実機で向きを確かめるため、縦固定の条件を「プレビュー以外」から「Web 以外」に変えた。
 - 確認：`expo config`（本番に見本・プレビューの値で止まる、見本の名前と ID）、`expo export`（本番 63・見本 74 素材）、`expo prebuild`（ID・名前・向き）、確認用の Web 版で一覧・縦の見開きの左右・横の 1 枚。
-- 運営者の作業：Expo のアカウント（`docs/store/sample-app.md`）。EAS のビルドと実機は未確認。
+- EAS のプロジェクトを作成し（`eas.json` の sample に `EAS_PROJECT_ID`）、`sample` の Android ビルドが成功（2026-12-20、APK）。実機での確認表（`docs/store/sample-app.md` §4）は運営者の結果待ち。
