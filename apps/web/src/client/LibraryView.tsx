@@ -382,7 +382,7 @@ function NowPlaying({ player: p, onClose, onInView }: { player: Player; onClose:
         ) : null}
         <div className="np-panel" role="group" aria-label="再生の操作" hidden={photoOnly}>
           <p className="np-eyebrow">{eyebrow}</p>
-          <h2 className="np-title">{c.title}</h2>
+          <h2 className="np-title" title={c.title}>{c.title}</h2>
           <p className={p.error ? "np-cast error" : "np-cast"} role={p.error ? "alert" : undefined}>{p.error ?? (chapter && scene.active ? `${c.cast.name}・${chapter.label}` : c.cast.name)}</p>
           <div className="np-seek">
             <div className="np-line" aria-hidden="true">

@@ -127,11 +127,11 @@ export default function PlayerScreen() {
       </View>
 
       <View style={{ position: "absolute", left: SIDE, right: SIDE, bottom: panelBottom }} onLayout={(e) => setPanelH(Math.round(e.nativeEvent.layout.height))}>
-        <Glass strong radius={theme.radiusPanel} style={{ paddingTop: 20, paddingHorizontal: 18, paddingBottom: theme.space(1), gap: theme.space(1.5), width: "100%", maxWidth: 560, alignSelf: "center" }}>
-          <View style={{ gap: 2 }}>
-            {eyebrow ? <Text style={{ color: "rgba(245,242,238,0.72)", fontFamily: FONT_JP, fontSize: 11, lineHeight: 16, letterSpacing: 1.4 }} numberOfLines={1}>{eyebrow}</Text> : null}
-            <Text style={{ color: LIGHT, fontFamily: FONT_JP_BOLD, fontSize: theme.font.display, lineHeight: 29 }} accessibilityRole="header" numberOfLines={2}>{ja(p.current.title)}</Text>
-            <Text style={{ color: "rgba(245,242,238,0.72)", fontFamily: FONT_JP, fontSize: 12, lineHeight: 18 }} numberOfLines={1}>{ja(p.current.castName)}</Text>
+        <Glass strong radius={theme.radiusPanel} style={{ paddingTop: 14, paddingHorizontal: 16, paddingBottom: 4, gap: theme.space(1), width: "100%", maxWidth: 560, alignSelf: "center" }}>
+          <View style={{ gap: 1 }}>
+            {eyebrow ? <Text style={{ color: "rgba(245,242,238,0.72)", fontFamily: FONT_JP, fontSize: 10, lineHeight: 14, letterSpacing: 1.2 }} numberOfLines={1}>{eyebrow}</Text> : null}
+            <Text style={{ color: LIGHT, fontFamily: FONT_JP_BOLD, fontSize: 16, lineHeight: 22 }} accessibilityRole="header" numberOfLines={1}>{ja(p.current.title)}</Text>
+            <Text style={{ color: "rgba(245,242,238,0.72)", fontFamily: FONT_JP, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>{ja(p.current.castName)}</Text>
             {chapter ? <Text style={[s.sub, { color: theme.accent }]} numberOfLines={1} accessibilityLabel={`現在のチャプター：${chapter.label}`}>{ja(chapter.label)}</Text> : null}
           </View>
 
@@ -153,7 +153,7 @@ export default function PlayerScreen() {
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 2 }}>
-            <IconButton icon="mci:rewind-15" label="15秒戻る" onPress={() => p.skip(-15)} iconSize={26} color={LIGHT} />
+            <IconButton icon="mci:rewind-15" label="15秒戻る" onPress={() => p.skip(-15)} iconSize={24} color={LIGHT} />
             <IconButton icon="play-skip-back" label="前の曲／最初から" onPress={p.prev} iconSize={22} color={LIGHT} />
             {p.loading ? (
               <View style={[playDisc, { opacity: 0.9 }]} accessibilityLabel="読み込み中">
@@ -166,11 +166,11 @@ export default function PlayerScreen() {
                 onPress={p.toggle}
                 style={playDisc}
               >
-                <Ionicons name={p.error ? "refresh" : p.playing ? "pause" : "play"} size={26} color={ON_LIGHT} style={p.playing || p.error ? undefined : { marginLeft: 3 }} accessibilityElementsHidden importantForAccessibility="no" />
+                <Ionicons name={p.error ? "refresh" : p.playing ? "pause" : "play"} size={22} color={ON_LIGHT} style={p.playing || p.error ? undefined : { marginLeft: 3 }} accessibilityElementsHidden importantForAccessibility="no" />
               </PressScale>
             )}
             <IconButton icon="play-skip-forward" label="次の曲" onPress={p.next} disabled={p.index + 1 >= p.queue.length && p.repeat !== "all"} iconSize={22} color={LIGHT} />
-            <IconButton icon="mci:fast-forward-15" label="15秒進む" onPress={() => p.skip(15)} iconSize={26} color={LIGHT} />
+            <IconButton icon="mci:fast-forward-15" label="15秒進む" onPress={() => p.skip(15)} iconSize={24} color={LIGHT} />
           </View>
 
           <View style={{ flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.14)", paddingTop: 2 }}>
@@ -318,9 +318,9 @@ function Tool({ icon, label, on, a11yLabel, onPress }: { icon: AnyIcon; label: s
       accessibilityLabel={a11yLabel}
       {...(on === undefined ? {} : { accessibilityState: { selected: on } })}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2, opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.7 : 1 })}
     >
-      <Icon name={icon} size={18} color={on ? theme.accent : LIGHT} />
+      <Icon name={icon} size={16} color={on ? theme.accent : LIGHT} />
       <Text style={{ color: on ? theme.accent : theme.soft, fontFamily: FONT_JP, fontSize: 10, lineHeight: 14 }} numberOfLines={1}>{label}</Text>
     </PressScale>
   );
@@ -333,4 +333,4 @@ function SheetScroll({ maxHeight, children }: { maxHeight: number; children: Rea
 /** Position / remaining time: Inter with tabular figures, soft on glass (≥ 4.5:1). */
 const timeText = { color: theme.soft, fontFamily: FONT_NUM_MEDIUM, fontSize: 11, lineHeight: 16, fontVariant: ["tabular-nums" as const] };
 /** The play / pause disc (ADR-0046 3): 64, light, dark glyph. */
-const playDisc = { width: 64, height: 64, borderRadius: 32, backgroundColor: LIGHT, alignItems: "center" as const, justifyContent: "center" as const };
+const playDisc = { width: 56, height: 56, borderRadius: 28, backgroundColor: LIGHT, alignItems: "center" as const, justifyContent: "center" as const };

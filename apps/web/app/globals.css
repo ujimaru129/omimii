@@ -390,14 +390,14 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
 /* the glass card about the middle work */
 .fc-info { display: grid; gap: 4px; justify-items: start; width: min(100% - 32px, 560px); margin: 0 auto; padding: 20px; border-radius: 28px; color: #F5F2EE; }
 .fc-eyebrow { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: rgba(245, 242, 238, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.fc-title { font-size: 22px; font-weight: 700; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
+.fc-title { font-size: 18px; font-weight: 700; line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
 .fc-meta { font-size: 12px; color: rgba(245, 242, 238, 0.72); }
 .fc-actions { display: flex; gap: 10px; width: 100%; margin-top: 12px; }
 .fc-actions .btn { min-height: 46px; }
 .fc-actions .btn.light { flex: 1 1 auto; }
 .fc-actions .btn.ghost { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fc-actions .btn svg.i { width: 16px; height: 16px; }
-@media (min-width: 721px) { .fc-info { padding: 24px; } .fc-title { font-size: 24px; } }
+@media (min-width: 721px) { .fc-info { padding: 24px; } .fc-title { font-size: 20px; } }
 /* jump chips to the sections */
 /* room under the chips for their glass shadow (the row scrolls sideways, so it clips) */
 .jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; list-style: none; padding: 0 2px 24px; margin: 0 -2px -24px; }
@@ -845,17 +845,17 @@ html.viewer-lock, html.viewer-lock body { overflow: hidden; }
 @keyframes np-up { from { opacity: 0; transform: translateY(8px); } }
 /* the strong-glass panel */
 .np-panel {
-  width: 100%; display: grid; padding: 20px 18px 14px; border-radius: 24px;
+  width: 100%; display: grid; padding: 14px 16px 10px; border-radius: 24px;
   background: var(--glass-strong-bg); border: 1px solid var(--glass-strong-line); box-shadow: var(--glass-hi), var(--glass-drop);
   -webkit-backdrop-filter: var(--glass-strong-blur); backdrop-filter: var(--glass-strong-blur);
 }
 .np-panel[hidden] { display: none; }
-.np-eyebrow { font-size: 11px; font-weight: 500; letter-spacing: 0.14em; color: rgba(245, 242, 238, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-eyebrow { font-size: 10px; font-weight: 500; letter-spacing: 0.14em; color: rgba(245, 242, 238, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the title in Noto Sans JP (no Mincho, ADR-0042 §4 / ADR-0046 §3) */
-.np-title { margin-top: 4px; font-size: 20px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.np-title { margin-top: 2px; font-size: 16px; font-weight: 700; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .np-cast { margin-top: 2px; font-size: 12px; color: rgba(245, 242, 238, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-cast.error { color: var(--error); white-space: normal; }
-.np-seek { position: relative; height: 28px; margin-top: 10px; }
+.np-seek { position: relative; height: 28px; margin-top: 6px; }
 .np-line { position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.2); }
 .np-line > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1px; background: #F5F2EE; }
 /* scene (or chapter) starts: small ticks on the line */
@@ -871,11 +871,11 @@ html.viewer-lock, html.viewer-lock body { overflow: hidden; }
 .np-btn { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #F5F2EE; display: grid; place-items: center; cursor: pointer; }
 .np-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
 .np-btn:disabled { opacity: .35; cursor: default; }
-/* play / pause: the light circle, 64px */
-.np-play { width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: var(--light); color: var(--on-light); display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+/* play / pause: the light circle, 56px */
+.np-play { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--light); color: var(--on-light); display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
 .np-play:hover { background: #FFFFFF; }
 .np-note { margin-top: 2px; text-align: center; font-size: 11px; color: rgba(245, 242, 238, 0.6); }
-@media (max-width: 360px) { .np-panel { padding: 16px 12px 10px; } .np-btn { width: 44px; height: 44px; } .np-play { width: 60px; height: 60px; } }
+@media (max-width: 360px) { .np-panel { padding: 12px 12px 8px; } .np-btn { width: 44px; height: 44px; } .np-play { width: 52px; height: 52px; } }
 
 /* file downloads (ADR-0023) */
 .files { display: grid; gap: var(--space-3); max-width: 760px; margin: 0; }

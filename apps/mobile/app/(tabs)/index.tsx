@@ -243,7 +243,7 @@ function FeatureCard({ item, preview }: { item: CatalogItem; preview: QuickPrevi
       <Glass radius={theme.radiusLg} style={{ padding: 18, gap: 4 }}>
         <View accessible accessibilityLabel={`今夜のおすすめ、${productA11y(item)}`}>
           <Text style={{ fontFamily: FONT_JP, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, color: "rgba(245,242,238,0.75)" }} numberOfLines={1}>{`今夜のおすすめ ・ ${KIND_LABEL[item.kind]}`}</Text>
-          <Text style={{ marginTop: 6, fontFamily: FONT_JP_BOLD, fontSize: 22, lineHeight: 30, color: LIGHT }} numberOfLines={2}>{ja(item.title)}</Text>
+          <Text style={{ marginTop: 6, fontFamily: FONT_JP_BOLD, fontSize: 18, lineHeight: 25, color: LIGHT }} numberOfLines={2}>{ja(item.title)}</Text>
           <Text style={{ marginTop: 2, fontFamily: FONT_JP, fontSize: 12, lineHeight: 18, color: "rgba(245,242,238,0.75)" }} numberOfLines={1}>{`${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
         </View>
         <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
