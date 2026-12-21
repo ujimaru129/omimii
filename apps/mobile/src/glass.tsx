@@ -5,13 +5,19 @@ import GLOW from "../assets/glow/glow.png";
 import { glass, glassStrong, theme } from "./theme";
 
 /**
- * Frosted glass (ADR-0042 2). `glass` for cards, tables, chips and round buttons; `strong` for what
- * floats over the page (mini player, tab bar, player panel, the header over the work page).
+ * Glass (ADR-0046 1, one recipe for every framed surface): `Glass` for cards, chips and round buttons on
+ * a coloured ground; `strong` for what floats over a clear photo (the player panel, the tab bar, the
+ * mini player, the header over the work page). Both: a white top→bottom gradient (0.14→0.05), a 1px
+ * border (0.16), an inner 1px top highlight (0.28), blur 30 and a soft drop shadow; `strong` adds a dark
+ * base `rgba(20,18,17,0.50)` under the gradient. `glassStyle` is the same look as a plain style (no live
+ * blur), for Pressables that are themselves the glass (chips, pills, small round buttons).
  *
- * Blur: on the web preview `backdrop-filter`, on iOS expo-blur's BlurView. Android gets no live blur
- * (expo-blur needs a blur target there, which these floating bars cannot have), so it uses the solid
- * fallback of the same shape — as does any device with "reduce transparency" on (iOS).
- * Unverified on real devices: how heavy the blur is and how it looks (ADR-0042 未確認).
+ * Blur: on the web preview `backdrop-filter: blur(30px) saturate(130%)`, on iOS expo-blur's BlurView.
+ * Android gets no live blur (expo-blur needs a blur target there, which these floating surfaces cannot
+ * have), so it uses the solid fallback of the same shape — as does any device with "reduce
+ * transparency" on (iOS). The gradient and shadows use React Native's `backgroundImage` / `boxShadow`.
+ * Unverified on real devices: how heavy the blur is and how it looks (ADR-0042 / ADR-0046 未確認);
+ * native BlurView has no saturation setting.
  */
 
 let reduceTransparency = false;
@@ -42,29 +48,45 @@ export function useGlassBlur(): boolean {
   return Platform.OS !== "android" && !reduce;
 }
 
-/** The static glass look as a style (for Pressables that are cards). Same shape as `Glass`, no blur. */
-export const glassStyle: ViewStyle = { backgroundColor: glass.bg, borderWidth: 1, borderColor: glass.line };
+/** The glass look as a style (no live blur): gradient, border, inner top highlight and drop shadow. */
+export const glassStyle: ViewStyle = { backgroundImage: glass.gradient, borderWidth: 1, borderColor: glass.line, boxShadow: glass.boxShadow };
 
-export function Glass({ strong, radius = theme.radiusLg, style, children, pointerEvents }: {
+const webBlur = `blur(${glass.blur}px) saturate(${Math.round(glass.saturate * 100)}%)`;
+
+export function Glass({ strong, radius = theme.radiusLg, flat, style, children, pointerEvents }: {
   strong?: boolean;
   radius?: number;
+  /** no border, highlight or shadow (the strip behind the status bar) */
+  flat?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
   pointerEvents?: "auto" | "none" | "box-none" | "box-only";
 }) {
   const blur = useGlassBlur();
   const g = strong ? glassStrong : glass;
-  const fill = blur ? g.bg : g.solid;
-  const web = Platform.OS === "web" && blur
-    ? ({ backdropFilter: strong ? "blur(30px) saturate(170%)" : "blur(24px) saturate(160%)" } as ViewStyle)
-    : null;
+  // With blur: the (strong) dark base under the white gradient. Without: the solid fill alone.
+  const base = blur ? (strong ? glassStrong.base : "transparent") : g.solid;
+  const fill: ViewStyle = {
+    backgroundColor: base,
+    ...(blur ? { backgroundImage: g.gradient } : null),
+    ...(flat ? null : { borderWidth: 1, borderColor: g.line }),
+  };
+  if (Platform.OS === "web") {
+    return (
+      <View
+        pointerEvents={pointerEvents}
+        style={[{ borderRadius: radius }, fill, flat ? null : { boxShadow: g.boxShadow }, blur ? ({ backdropFilter: webBlur } as ViewStyle) : null, style]}
+      >
+        {children}
+      </View>
+    );
+  }
   return (
-    <View pointerEvents={pointerEvents} style={[{ borderRadius: radius, borderWidth: 1, borderColor: g.line, overflow: "hidden" }, Platform.OS === "web" ? { backgroundColor: fill } : null, web, style]}>
-      {Platform.OS !== "web" && blur ? (
-        <BlurView intensity={strong ? 40 : 30} tint={strong ? "systemUltraThinMaterialDark" : "dark"} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      ) : null}
-      {Platform.OS !== "web" ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: fill }]} /> : null}
-      <View pointerEvents="none" style={{ position: "absolute", top: 0, left: radius * 0.6, right: radius * 0.6, height: 1, backgroundColor: g.top }} />
+    <View pointerEvents={pointerEvents} style={[{ borderRadius: radius }, flat ? null : { boxShadow: g.shadow }, style]}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}>
+        {blur ? <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} /> : null}
+        <View style={[StyleSheet.absoluteFill, { borderRadius: radius }, fill, flat ? null : { boxShadow: `inset 0px 1px 0px ${g.highlight}` }]} />
+      </View>
       {children}
     </View>
   );

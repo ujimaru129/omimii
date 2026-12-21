@@ -8,7 +8,7 @@ import { ChapterList } from "./ChapterList";
 import { AddToPlaylistDialog, PlaylistsTab, usePlaylists } from "./Playlists";
 import { LibraryFiles } from "./Files";
 import { LibraryPhotobooks } from "./Photobooks";
-import { ScenePhotos } from "./ScenePhotos";
+import { SceneLayers, useScenePhotos } from "./ScenePhotos";
 import { useAuth } from "./auth";
 import { track } from "./track";
 import { EmptyState, LoginPrompt } from "./ui";
@@ -33,6 +33,9 @@ export function LibraryView() {
   const playlists = usePlaylists(signedIn);
   const [tab, setTab] = useState<"tracks" | "playlists">("tracks");
   const [adding, setAdding] = useState<LibraryItem | null>(null);
+  // the player stage at the top ("night window", ADR-0046 §3); closed, only the mini player bar is left
+  const [stageOpen, setStageOpen] = useState(true);
+  const [stageInView, setStageInView] = useState(false);
 
   const load = useCallback(async (more: string | null) => {
     setLoading(true);
@@ -84,9 +87,9 @@ export function LibraryView() {
           ) : null}
         </div>
       </section>
+      {/* ADR-0046 §3: the playing work full bleed (ADR-0045: the photo of the scene for 写真集＋ボイス) and the controls */}
+      {stageOpen ? <NowPlaying player={player} onClose={() => setStageOpen(false)} onInView={setStageInView} /> : null}
       <main className="wrap" style={{ paddingTop: 8 }}>
-        {/* ADR-0045: 写真集＋ボイス tracks with scenes show the photo of the moment (nothing for other tracks) */}
-        <ScenePhotos item={player.current} timeSec={player.time} />
         {tab === "playlists" && playlists.enabled ? (
           <PlaylistsTab
             state={playlists}
@@ -161,7 +164,14 @@ export function LibraryView() {
         </div>
       </main>
       {playlists.enabled ? <AddToPlaylistDialog item={adding} state={playlists} onClose={() => setAdding(null)} /> : null}
-      <PlayerBar player={player} />
+      <PlayerBar
+        player={player}
+        hidden={stageOpen && stageInView}
+        onOpen={() => {
+          setStageOpen(true);
+          requestAnimationFrame(() => document.getElementById("now-playing")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }));
+        }}
+      />
     </>
   );
 }
@@ -290,6 +300,7 @@ function usePlayer() {
 
   return {
     current, playing, time, duration, error,
+    index, count: queue.length,
     hasPrev: index > 0, hasNext: index + 1 < queue.length,
     playQueue,
     toggle: () => {
@@ -308,19 +319,106 @@ function usePlayer() {
   };
 }
 
-function PlayerBar({ player: p }: { player: Player }) {
+/**
+ * The player stage ("night window", ADR-0046 §3): the cover, or for 写真集＋ボイス the photo of the scene
+ * being heard (ADR-0045), full bleed with dark gradients above and below and a slow zoom (none with
+ * reduced motion). Over it: close and "photo only" glass circles, the position in the middle, ‹ › and
+ * 「シーンに合わせる」 for the scene photos, and the strong-glass panel with the title, the cast, the
+ * progress (ticks at the scenes, or at the chapters), the times and the controls.
+ */
+function NowPlaying({ player: p, onClose, onInView }: { player: Player; onClose: () => void; onInView: (v: boolean) => void }) {
+  const c = p.current;
+  const scene = useScenePhotos(c, p.time);
+  const [photoOnly, setPhotoOnly] = useState(false);
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!stage) return;
+    const io = new IntersectionObserver(([e]) => onInView(!!e && e.isIntersecting), { threshold: 0.35 });
+    io.observe(stage);
+    return () => { io.disconnect(); onInView(false); };
+  }, [stage, onInView]);
+  useEffect(() => setPhotoOnly(false), [c?.trackId]);
+  if (!c) return null;
+
+  const chapter = c.chapters ? c.chapters[chapterIndexAt(c.chapters, p.time * 1000)] : undefined;
+  const durSec = p.duration || c.durationMs / 1000;
+  const pct = durSec ? Math.min(100, (p.time / durSec) * 100) : 0;
+  const marks = (scene.active ? scene.scenes.map((s) => s.startMs) : (c.chapters ?? []).map((x) => x.startMs)).filter((ms) => ms > 0 && ms < durSec * 1000);
+  const where = scene.active
+    ? scene.following ? (scene.sceneNo ? `シーン ${scene.sceneNo} / ${scene.scenes.length}` : "表紙") : `写真 ${scene.shownIndex + 1} / ${scene.photos.length}`
+    : p.count > 1 ? `${p.index + 1}曲目／${p.count}曲` : "再生中";
+  const eyebrow = scene.active ? "写真集＋ボイス" : chapter ? chapter.label : "再生中";
+
+  return (
+    <section id="now-playing" ref={setStage} className={`np${photoOnly ? " photo-only" : ""}`} aria-label={`再生中：${c.title}`}>
+      <div className="np-media" onTouchStart={scene.swipe.onTouchStart} onTouchEnd={scene.swipe.onTouchEnd}>
+        {scene.active ? (
+          <SceneLayers layers={scene.layers} seed={c.title} />
+        ) : (
+          <div key={c.trackId} className="np-layer is-cover">
+            {c.artworkUrl ? <div className="np-amb" aria-hidden="true" style={{ backgroundImage: `url("${c.artworkUrl}")` }} /> : null}
+            <div className="np-zoom"><Art src={c.artworkUrl} alt="" seed={c.title} className="np-img" /></div>
+          </div>
+        )}
+        <div className="np-shade" aria-hidden="true" />
+      </div>
+      <div className="np-top">
+        <button type="button" className="np-round press" aria-label="プレイヤーを閉じる" onClick={onClose}><Icon name="down" size={22} /></button>
+        <p className="np-where">{where}</p>
+        <button type="button" className="np-round press" aria-pressed={photoOnly} aria-label={photoOnly ? "操作を表示" : "写真だけを見る"} onClick={() => setPhotoOnly((v) => !v)}><Icon name="fullscreen" size={20} /></button>
+      </div>
+      {scene.active ? (
+        <>
+          <button type="button" className="np-round np-side prev press" aria-label="前の写真" disabled={!scene.canPrev} onClick={() => scene.go(-1)}><Icon name="left" size={22} /></button>
+          <button type="button" className="np-round np-side next press" aria-label="次の写真" disabled={!scene.canNext} onClick={() => scene.go(1)}><Icon name="right" size={22} /></button>
+          {scene.status ? <p className="np-status" role="status">{scene.status}</p> : null}
+          {/* the photo's caption, read out while browsing (the scenes change it silently) */}
+          <p className="visually-hidden" aria-live={scene.following ? "off" : "polite"}>{scene.shown ? scene.shown.alt : "表紙"}</p>
+        </>
+      ) : null}
+      <div className="np-bottom">
+        {scene.active && !scene.following ? (
+          <button type="button" className="np-follow press" onClick={scene.follow}><Icon name="retry" size={14} />シーンに合わせる</button>
+        ) : null}
+        <div className="np-panel" role="group" aria-label="再生の操作" hidden={photoOnly}>
+          <p className="np-eyebrow">{eyebrow}</p>
+          <h2 className="np-title">{c.title}</h2>
+          <p className={p.error ? "np-cast error" : "np-cast"} role={p.error ? "alert" : undefined}>{p.error ?? (chapter && scene.active ? `${c.cast.name}・${chapter.label}` : c.cast.name)}</p>
+          <div className="np-seek">
+            <div className="np-line" aria-hidden="true">
+              <i style={{ width: `${pct}%` }} />
+              {marks.map((ms) => <b key={ms} style={{ left: `${(ms / (durSec * 1000)) * 100}%` }} />)}
+            </div>
+            <input type="range" min={0} max={Math.max(1, Math.floor(durSec))} step={1} value={Math.floor(p.time)} onChange={(e) => p.seek(Number(e.target.value))} aria-label="再生位置" aria-valuetext={`${formatClock(p.time)} / ${formatClock(durSec)}`} />
+          </div>
+          <div className="np-times"><span>{formatClock(p.time)}</span><span>{formatClock(durSec)}</span></div>
+          <div className="np-ctl">
+            <button className="np-btn press" type="button" aria-label="15秒戻る" onClick={() => p.skip(-15)}><Icon name="back15" size={26} /></button>
+            <button className="np-btn press" type="button" aria-label="前の曲・先頭へ" onClick={p.prev}><Icon name="prev" size={22} /></button>
+            <button className="np-play press" type="button" aria-label={p.playing ? "一時停止" : "再生"} onClick={p.toggle}><Icon name={p.playing ? "pause" : "play"} size={26} /></button>
+            <button className="np-btn press" type="button" aria-label="次の曲" onClick={p.next} disabled={!p.hasNext}><Icon name="next" size={22} /></button>
+            <button className="np-btn press" type="button" aria-label="15秒進む" onClick={() => p.skip(15)}><Icon name="fwd15" size={26} /></button>
+          </div>
+          <p className="np-note">ストリーミング再生</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PlayerBar({ player: p, hidden, onOpen }: { player: Player; hidden: boolean; onOpen: () => void }) {
   if (!p.current) return null;
   const c = p.current;
   const chapter = c.chapters ? c.chapters[chapterIndexAt(c.chapters, p.time * 1000)] : undefined;
   return (
-    <div className="player" role="region" aria-label="プレイヤー">
-      <div className="now">
+    <div className="player" role="region" aria-label="プレイヤー" hidden={hidden}>
+      <button type="button" className="now" onClick={onOpen} aria-label={`プレイヤーを開く：${c.title}`}>
         <Art src={c.artworkUrl} alt="" seed={c.title} />
-        <div style={{ minWidth: 0 }}>
+        <span style={{ minWidth: 0 }}>
           <b>{c.title}</b>
           <span className="sub">{p.error ?? (chapter ? `${c.cast.name}・${chapter.label}` : c.cast.name)}</span>
-        </div>
-      </div>
+        </span>
+      </button>
       <div className="ctl">
         <div className="btns">
           <button className="icon-btn wide" type="button" aria-label="前の曲・先頭へ" onClick={p.prev}><Icon name="prev" size={20} /></button>

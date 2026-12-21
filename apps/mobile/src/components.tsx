@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { glassStyle } from "./glass";
-import { FONT_JP, FONT_NUM_BOLD, glass, theme } from "./theme";
+import { PressScale } from "./motion";
+import { FONT_JP, FONT_NUM_BOLD, glass, LIGHT, ON_LIGHT, theme } from "./theme";
 import { ja, s } from "./ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -41,9 +42,9 @@ export function IconButton(props: {
 }) {
   const size = props.size ?? theme.minTap;
   const filled = props.primary || props.light;
-  const color = props.color ?? (props.primary ? theme.onAccent : props.light ? theme.bg : props.selected ? theme.accent : theme.text);
+  const color = props.color ?? (props.primary ? theme.onAccent : props.light ? ON_LIGHT : props.selected ? theme.accent : theme.text);
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: Boolean(props.disabled), ...(props.selected === undefined ? {} : { selected: props.selected }) }}
@@ -53,16 +54,15 @@ export function IconButton(props: {
       style={({ pressed }) => [
         {
           width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center",
-          backgroundColor: filled ? (props.fill ?? (props.primary ? theme.accent : theme.text)) : "transparent",
+          backgroundColor: filled ? (props.fill ?? (props.primary ? theme.accent : LIGHT)) : "transparent",
           ...(props.glass && !filled ? glassStyle : null),
-          opacity: props.disabled ? 0.35 : pressed ? 0.65 : 1,
-          transform: [{ scale: pressed && filled ? 0.96 : 1 }],
+          opacity: props.disabled ? 0.35 : pressed ? 0.7 : 1,
         },
         props.style,
       ]}
     >
       <Icon name={props.icon} size={props.iconSize ?? Math.round(size * (filled ? 0.46 : 0.5))} color={color} />
-    </Pressable>
+    </PressScale>
   );
 }
 

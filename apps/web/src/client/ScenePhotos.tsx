@@ -1,6 +1,6 @@
 "use client";
 import { type LibraryItem, type PhotobookDetail, type PhotobookPhoto, type SceneBookResponse, sceneAt } from "@mimii/domain";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Art } from "../components";
 import { api, ApiError } from "./api";
 import { useTicketedImages } from "./Photobooks";
@@ -71,16 +71,16 @@ function useSceneBook(item: LibraryItem | null) {
   return { book, refresh };
 }
 
-type Layer = { n: number; key: string; url: string | null; alt: string; cover: boolean };
+export type SceneLayer = { n: number; key: string; url: string | null; alt: string; cover: boolean };
 let layerSeq = 0;
 
 /**
  * W02 ライブラリ: the photo of the current scene while a 写真集＋ボイス track plays (ADR-0045). The photo
  * changes with a 400ms crossfade (none with reduced motion). The buyer can also browse the work's photos
  * with ‹ › or a swipe; from then on the scenes are not followed until 「シーンに合わせる」. Before the first
- * scene the work's cover is shown. Tracks without scenes show nothing here.
+ * scene the work's cover is shown. For tracks without scenes `active` is false (the player shows the cover).
  */
-export function ScenePhotos({ item, timeSec }: { item: LibraryItem | null; timeSec: number }) {
+export function useScenePhotos(item: LibraryItem | null, timeSec: number) {
   const { book, refresh } = useSceneBook(item);
   const trackId = item?.trackId ?? null;
   const scenes = useMemo(() => (book && trackId ? book.scenes.filter((s) => s.trackId === trackId).sort((a, b) => a.startMs - b.startMs) : []), [book, trackId]);
@@ -96,6 +96,9 @@ export function ScenePhotos({ item, timeSec }: { item: LibraryItem | null; timeS
   const autoIndex = autoId ? photos.findIndex((p) => p.id === autoId) : -1;
   const shownIndex = manual ?? autoIndex;
   const shown: PhotobookPhoto | null = shownIndex >= 0 ? photos[shownIndex] ?? null : null;
+  // the scene being heard (1-based; 0 before the first one)
+  let sceneNo = 0;
+  scenes.forEach((s, i) => { if (s.startMs <= posMs) sceneNo = i + 1; });
 
   // The shown photo first, then the next scene's (so the change is instant) and the neighbours when browsing.
   useEffect(() => {
@@ -121,7 +124,7 @@ export function ScenePhotos({ item, timeSec }: { item: LibraryItem | null; timeS
   const key = cover ? "cover" : url ? shown.id : null;
   const layerUrl = cover ? item?.artworkUrl ?? null : url;
   const layerAlt = cover ? "表紙" : shown.alt;
-  const [layers, setLayers] = useState<Layer[]>([]);
+  const [layers, setLayers] = useState<SceneLayer[]>([]);
   useEffect(() => {
     if (key == null) return;
     setLayers((ls) => {
@@ -137,46 +140,51 @@ export function ScenePhotos({ item, timeSec }: { item: LibraryItem | null; timeS
   }, [layers]);
 
   const touch = useRef<{ x: number; y: number } | null>(null);
-  if (!item || !book || scenes.length === 0) return null;
-
+  const active = !!(item && book && scenes.length > 0);
   const go = (d: -1 | 1) => setManual(Math.min(Math.max(shownIndex + d, 0), photos.length - 1));
   const canPrev = shownIndex > 0;
   const canNext = shownIndex < photos.length - 1;
-  const following = manual == null;
-  const status = book.status === "preparing" ? "写真を準備しています…" : book.status === "failed" ? "写真を読み込めませんでした。少しおいてから再生し直してください。" : null;
+  const status = !book ? null : book.status === "preparing" ? "写真を準備しています…" : book.status === "failed" ? "写真を読み込めませんでした。少しおいてから再生し直してください。" : null;
+  /** Swipe handlers for the stage: a horizontal move turns the photo (as in the viewer). */
+  const swipe = {
+    onTouchStart: (e: TouchEvent) => {
+      const t = e.touches[0];
+      touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+    },
+    onTouchEnd: (e: TouchEvent) => {
+      const start = touch.current;
+      const t = e.changedTouches[0];
+      touch.current = null;
+      if (!active || !start || !t) return;
+      const dx = t.clientX - start.x;
+      if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) <= Math.abs(t.clientY - start.y)) return;
+      if (dx < 0 ? canNext : canPrev) go(dx < 0 ? 1 : -1);
+    },
+  };
+  return {
+    active, layers, scenes, photos, shown, shownIndex, sceneNo, status, swipe,
+    canPrev, canNext, go,
+    following: manual == null,
+    follow: () => setManual(null),
+  };
+}
+export type ScenePhotosState = ReturnType<typeof useScenePhotos>;
 
+/**
+ * The photo layers of the player stage (full bleed, ADR-0046 §3): each layer holds a blurred copy of the
+ * photo as its light and the photo itself; the newest fades in over the one before.
+ */
+export function SceneLayers({ layers, seed }: { layers: SceneLayer[]; seed: string }) {
   return (
-    <section className="scene" aria-label={`再生中の写真：${item.title}`}>
-      <div
-        className="scene-stage"
-        onTouchStart={(e) => {
-          const t = e.touches[0];
-          touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
-        }}
-        onTouchEnd={(e) => {
-          const start = touch.current;
-          const t = e.changedTouches[0];
-          touch.current = null;
-          if (!start || !t) return;
-          const dx = t.clientX - start.x;
-          if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) <= Math.abs(t.clientY - start.y)) return;
-          if (dx < 0 ? canNext : canPrev) go(dx < 0 ? 1 : -1);
-        }}
-      >
-        {layers.map((l) => (
-          <div key={l.n} className={`scene-layer${l.cover ? " is-cover" : ""}`}>
-            {l.url ? <div className="scene-amb" aria-hidden="true" style={{ backgroundImage: `url("${l.url}")` }} /> : null}
-            {l.cover ? <Art src={l.url} alt={l.alt} seed={item.title} className="scene-img" /> : <img className="scene-img" src={l.url ?? ""} alt={l.alt} draggable={false} />}
+    <>
+      {layers.map((l) => (
+        <div key={l.n} className={`np-layer${l.cover ? " is-cover" : ""}`}>
+          {l.url ? <div className="np-amb" aria-hidden="true" style={{ backgroundImage: `url("${l.url}")` }} /> : null}
+          <div className="np-zoom">
+            {l.cover ? <Art src={l.url} alt={l.alt} seed={seed} className="np-img" /> : <img className="np-img" src={l.url ?? ""} alt={l.alt} draggable={false} />}
           </div>
-        ))}
-        <button type="button" className="scene-nav prev" aria-label="前の写真" disabled={!canPrev} onClick={() => go(-1)}><span aria-hidden="true">‹</span></button>
-        <button type="button" className="scene-nav next" aria-label="次の写真" disabled={!canNext} onClick={() => go(1)}><span aria-hidden="true">›</span></button>
-        {following ? null : <button type="button" className="scene-follow" onClick={() => setManual(null)}>シーンに合わせる</button>}
-      </div>
-      <p className="scene-meta" aria-live={following ? "off" : "polite"}>
-        <span className="scene-cap">{status ?? (shown ? shown.alt : "表紙")}</span>
-        {shown ? <span className="scene-pos">{`${shownIndex + 1} / ${photos.length}`}</span> : null}
-      </p>
-    </section>
+        </div>
+      ))}
+    </>
   );
 }

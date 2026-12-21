@@ -1,21 +1,78 @@
-import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, View } from "react-native";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Easing, type GestureResponderEvent, Platform, Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
 
 /**
- * Motion (A+, ADR-0042): level bars while audio plays. Decoration only: it stops when the OS
- * "reduce motion" setting is on, and carries nothing that is not also in text.
+ * Motion (A+, ADR-0042 / ADR-0046): level bars while audio plays, the press-sink of buttons and cards,
+ * the player's slow zoom. Decoration only: it stops when the OS "reduce motion" setting is on, and
+ * carries nothing that is not also in text.
  */
 const native = Platform.OS !== "web";
 
+// One watcher of the OS "reduce motion" setting for the whole app (many pressables read it).
+let reduceMotion = false;
+const motionListeners = new Set<(v: boolean) => void>();
+let watchingMotion = false;
+function watchReduceMotion() {
+  if (watchingMotion) return;
+  watchingMotion = true;
+  const set = (v: boolean) => {
+    reduceMotion = v;
+    for (const l of motionListeners) l(v);
+  };
+  void AccessibilityInfo.isReduceMotionEnabled?.().then(set, () => undefined);
+  AccessibilityInfo.addEventListener?.("reduceMotionChanged", set);
+}
+
 export function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
+  const [reduce, setReduce] = useState(reduceMotion);
   useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => { if (alive) setReduce(v); });
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
-    return () => { alive = false; sub.remove(); };
+    watchReduceMotion();
+    motionListeners.add(setReduce);
+    setReduce(reduceMotion);
+    return () => { motionListeners.delete(setReduce); };
   }, []);
   return reduce;
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const PRESS_EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
+
+/**
+ * A Pressable that sinks a little while held (ADR-0046 1: scale 0.97 over 180ms). Nothing moves with
+ * "reduce motion" on. `style` may be a function of `pressed`, as with Pressable.
+ */
+export function PressScale({ style, onPressIn, onPressOut, children, scaleTo = 0.97, ...rest }: Omit<PressableProps, "style" | "children"> & {
+  style?: StyleProp<ViewStyle> | ((state: { pressed: boolean }) => StyleProp<ViewStyle>);
+  children?: ReactNode;
+  scaleTo?: number;
+}) {
+  const reduce = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const [pressed, setPressed] = useState(false);
+  const to = useCallback((v: number) => {
+    if (reduce) { scale.setValue(1); return; }
+    Animated.timing(scale, { toValue: v, duration: 180, easing: PRESS_EASE, useNativeDriver: native }).start();
+  }, [reduce, scale]);
+  const resolved = typeof style === "function" ? style({ pressed }) : style;
+  return (
+    <AnimatedPressable
+      {...rest}
+      onPressIn={(e: GestureResponderEvent) => { setPressed(true); to(scaleTo); onPressIn?.(e); }}
+      onPressOut={(e: GestureResponderEvent) => { setPressed(false); to(1); onPressOut?.(e); }}
+      style={[resolved, { transform: [{ scale }] }]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+/**
+ * The player's slow zoom on the cover / scene photo (ADR-0046 3): 1 → 1.06 over 16s and back, for as
+ * long as it is shown. Held at 1 with "reduce motion" on.
+ */
+export function useSlowZoom(): Animated.AnimatedInterpolation<number> {
+  const t = useLoop(16_000, { pingPong: true, rest: 0 });
+  return t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
 }
 
 /** 0→1→0… forever (or held at `rest` when motion is reduced / `run` is false). */

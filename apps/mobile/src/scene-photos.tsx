@@ -228,23 +228,26 @@ interface Layer { id: number; key: string; dir: number; instant: boolean }
 let layerSeq = 0;
 
 /**
- * The player's big artwork for a track with scenes: the scene photo of `positionMs` (or the cover
- * before the first scene), crossfading on change. A horizontal swipe goes through the work's photos
- * by hand and stops following the scenes until 「シーンに合わせる」 is tapped. Screen readers use
- * the adjustable actions (swipe up / down) instead. With "reduce motion" on, nothing moves.
+ * The player's full-screen picture for a track with scenes (ADR-0046 3): the scene photo of
+ * `positionMs` (or the cover before the first scene), crossfading on change. A horizontal swipe goes
+ * through the work's photos by hand and stops following the scenes until 「シーンに合わせる」 is tapped.
+ * Screen readers use the adjustable actions (swipe up / down) instead. With "reduce motion" on, nothing
+ * moves. `zoom`: the player's slow zoom, applied to the pictures only (not to the pill).
  * `topInset` / `bottomInset`: how much of the frame's top is under the buttons and of its bottom under
  * the player panel. A spread is fitted between them so the whole landscape photo can be seen.
  */
-export function SceneArtwork({ book, trackId, positionMs, size, coverUri, coverLabel, seed, topInset, bottomInset }: {
+export function SceneArtwork({ book, trackId, positionMs, width, height, coverUri, coverLabel, seed, topInset, bottomInset, zoom }: {
   book: SceneBook;
   trackId: string;
   positionMs: number;
-  size: number;
+  width: number;
+  height: number;
   coverUri: string | null;
   coverLabel: string;
   seed: string;
   topInset: number;
   bottomInset: number;
+  zoom?: Animated.AnimatedInterpolation<number>;
 }) {
   const reduce = useReduceMotion();
   const { userId } = useAuth();
@@ -297,7 +300,7 @@ export function SceneArtwork({ book, trackId, positionMs, size, coverUri, coverL
 
   const position = photo ? photoPositionLabel(idx, book.photos.length) : null;
   return (
-    <View style={{ width: size, height: size, backgroundColor: theme.stage }}>
+    <View style={{ width, height, backgroundColor: theme.stage }}>
       <Animated.View
         {...pan.panHandlers}
         accessible
@@ -307,13 +310,13 @@ export function SceneArtwork({ book, trackId, positionMs, size, coverUri, coverL
         accessibilityHint="上下にスワイプすると写真をめくれます。音声は止まりません"
         accessibilityActions={[{ name: "increment", label: "次の写真" }, { name: "decrement", label: "前の写真" }]}
         onAccessibilityAction={(e) => { step(e.nativeEvent.actionName === "increment" ? 1 : -1); }}
-        style={[StyleSheet.absoluteFill, { transform: [{ translateX: drag }] }]}
+        style={[StyleSheet.absoluteFill, { transform: zoom ? [{ translateX: drag }, { scale: zoom }] : [{ translateX: drag }] }]}
       >
         {layers.map((l) => (
           <FadeLayer key={l.id} layer={l} reduce={reduce} onShown={onShown}>
             {(ready) => l.key === "cover"
-              ? <CoverPicture uri={coverUri} size={size} label={coverLabel} seed={seed} onReady={ready} />
-              : <ScenePicture book={book} photo={book.photos.find((p) => p.id === l.key) ?? null} size={size} area={{ top: topInset, bottom: size - bottomInset - theme.space(1) }} userId={userId} onReady={ready} />}
+              ? <CoverPicture uri={coverUri} width={width} height={height} label={coverLabel} seed={seed} onReady={ready} />
+              : <ScenePicture book={book} photo={book.photos.find((p) => p.id === l.key) ?? null} width={width} height={height} area={{ top: topInset, bottom: height - bottomInset - theme.space(1) }} userId={userId} onReady={ready} />}
           </FadeLayer>
         ))}
       </Animated.View>
@@ -351,20 +354,20 @@ function FadeLayer({ layer, reduce, onShown, children }: { layer: Layer; reduce:
   );
 }
 
-function CoverPicture({ uri, size, label, seed, onReady }: { uri: string | null; size: number; label: string; seed: string; onReady: () => void }) {
+function CoverPicture({ uri, width, height, label, seed, onReady }: { uri: string | null; width: number; height: number; label: string; seed: string; onReady: () => void }) {
   useEffect(() => { if (!uri) onReady(); }, [uri, onReady]);
-  if (!uri) return <Artwork uri={null} size={size} label={label} seed={seed} style={{ borderRadius: 0 }} />;
-  return <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />;
+  if (!uri) return <Artwork uri={null} size={width} height={height} label={label} seed={seed} style={{ borderRadius: 0, borderWidth: 0 }} />;
+  return <Image source={{ uri }} style={{ width, height }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />;
 }
 
 type Src = { uri: string; headers?: Record<string, string>; cacheKey: string };
 
 /**
- * A scene photo: upright photos fill the square; a spread (landscape) is shown whole (contain), fitted
+ * A scene photo: upright photos fill the screen; a spread (landscape) is shown whole (contain), fitted
  * into `area` (the part not under the buttons and the panel), over a blurred copy of itself.
  */
-function ScenePicture({ book, photo, size, area, userId, onReady }: {
-  book: SceneBook; photo: ScenePhoto | null; size: number; area: { top: number; bottom: number }; userId: string | null; onReady: () => void;
+function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
+  book: SceneBook; photo: ScenePhoto | null; width: number; height: number; area: { top: number; bottom: number }; userId: string | null; onReady: () => void;
 }) {
   const { photo: decrypt } = usePhotobookOffline();
   const online: Src | null = photo?.online ? { uri: photo.online.stream.url, headers: photo.online.stream.headers, cacheKey: `${photo.id}:${photo.onlineSize}:${userId ?? ""}` } : null;
@@ -391,14 +394,14 @@ function ScenePicture({ book, photo, size, area, userId, onReady }: {
     );
   }
   const wide = photo.spread || photo.width > photo.height;
-  if (!wide) return <Image source={src} cachePolicy="memory" style={{ width: size, height: size }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />;
-  const boxW = size - theme.space(3);
+  if (!wide) return <Image source={src} cachePolicy="memory" style={{ width, height }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />;
+  const boxW = width - theme.space(3);
   const boxH = Math.max(80, area.bottom - area.top);
   const ar = photo.width / photo.height;
   const w = boxW / boxH > ar ? boxH * ar : boxW;
   const h = w / ar;
   return (
-    <View style={{ width: size, height: size }}>
+    <View style={{ width, height }}>
       <Image source={src} cachePolicy="memory" style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={30} accessible={false} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(12,12,14,0.5)" }]} />
       <View style={{ position: "absolute", left: 0, right: 0, top: area.top, height: boxH, alignItems: "center", justifyContent: "center" }}>
@@ -410,7 +413,7 @@ function ScenePicture({ book, photo, size, area, userId, onReady }: {
   );
 }
 
-/** 「シーンに合わせる」: a strong-glass pill with the position, shown while the buyer browses by hand. */
+/** 「シーンに合わせる」: a glass pill with the position, shown over the photo while the buyer browses by hand (ADR-0045, ADR-0046 3). */
 function FollowPill({ reduce, position, count, index, onPress }: { reduce: boolean; position: string | null; count: number; index: number; onPress: () => void }) {
   const op = useRef(new Animated.Value(reduce ? 1 : 0)).current;
   useEffect(() => {
@@ -419,9 +422,9 @@ function FollowPill({ reduce, position, count, index, onPress }: { reduce: boole
   }, [op, reduce]);
   return (
     <Animated.View style={{ opacity: op, transform: [{ translateY: op.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
-      <Glass strong radius={20} style={{ flexDirection: "row", alignItems: "center" }}>
+      <Glass radius={22} style={{ flexDirection: "row", alignItems: "center" }}>
         {position ? (
-          <View style={{ paddingLeft: 14, paddingRight: 10, height: 40, justifyContent: "center", borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: "rgba(255,255,255,0.18)" }} accessible accessibilityLabel={position}>
+          <View style={{ paddingLeft: 14, paddingRight: 10, height: 44, justifyContent: "center", borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: "rgba(255,255,255,0.18)" }} accessible accessibilityLabel={position}>
             <Text style={{ color: theme.soft, fontFamily: FONT_NUM_MEDIUM, fontSize: 11, fontVariant: ["tabular-nums"] }} accessibilityElementsHidden importantForAccessibility="no">{`${index + 1} / ${count}`}</Text>
           </View>
         ) : null}
@@ -431,7 +434,7 @@ function FollowPill({ reduce, position, count, index, onPress }: { reduce: boole
           accessibilityHint="再生位置に合わせて写真が自動で切り替わるように戻します"
           onPress={onPress}
           hitSlop={4}
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 40, paddingLeft: position ? 10 : 14, paddingRight: 16, opacity: pressed ? 0.7 : 1 })}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingLeft: position ? 10 : 14, paddingRight: 16, opacity: pressed ? 0.7 : 1 })}
         >
           <Ionicons name="sync-outline" size={15} color={theme.text} accessibilityElementsHidden importantForAccessibility="no" />
           <Text style={{ color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 12 }} numberOfLines={1}>シーンに合わせる</Text>

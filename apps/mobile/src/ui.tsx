@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glass, glassStyle, Glow } from "./glass";
-import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, glass, glassStrong, theme } from "./theme";
+import { PressScale } from "./motion";
+import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, glass, glassStrong, LIGHT, ON_LIGHT, theme } from "./theme";
 
 /**
  * Shared UI (SPEC 3) in A+ 夜×すりガラス (ADR-0042): night ground, frosted glass where something is
@@ -77,10 +78,10 @@ export function Button(props: {
   style?: StyleProp<ViewStyle>;
 }) {
   const kind = props.kind ?? "primary";
-  const fg = props.danger ? theme.error : kind === "primary" ? theme.onAccent : kind === "light" ? theme.bg : theme.text;
+  const fg = props.danger ? theme.error : kind === "primary" ? theme.onAccent : kind === "light" ? ON_LIGHT : theme.text;
   const disabled = props.disabled || props.busy;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityHint={props.accessibilityHint}
@@ -90,7 +91,7 @@ export function Button(props: {
       style={({ pressed }) => [
         s.btn,
         props.danger ? s.btnDanger : kind === "primary" ? s.btnPrimary : kind === "light" ? s.btnLight : s.btnSecondary,
-        disabled ? { opacity: 0.45 } : pressed ? { opacity: 0.82, transform: [{ scale: 0.98 }] } : null,
+        disabled ? { opacity: 0.45 } : pressed ? { opacity: 0.88 } : null,
         props.style,
       ]}
     >
@@ -103,7 +104,7 @@ export function Button(props: {
           {props.detail ? <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: fg, opacity: 0.72 }} numberOfLines={1}>{props.detail}</Text> : null}
         </View>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -133,19 +134,19 @@ export function TextButton({ label, onPress, disabled, danger, accessibilityLabe
   );
 }
 
-/** Pill for small choices (ADR-0042 5): 32 high (44 to touch), glass; the selected one is white with dark text. */
+/** Pill for small choices (ADR-0042 5 / ADR-0046 1): 32 high (44 to touch), glass; the selected one is the light pill with dark text. */
 export function Chip({ label, selected, onPress, a11yLabel }: { label: string; selected: boolean; onPress: () => void; a11yLabel?: string }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={a11yLabel ?? label}
       accessibilityState={{ selected }}
       onPress={onPress}
       hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-      style={({ pressed }) => [s.chip, selected && s.chipOn, pressed && { opacity: 0.75 }]}
+      style={({ pressed }) => [selected ? s.chipOn : s.chip, pressed && { opacity: 0.85 }]}
     >
-      <Text style={[s.chipText, selected && { color: theme.bg, fontFamily: FONT_JP_BOLD }]}>{label}</Text>
-    </Pressable>
+      <Text style={[s.chipText, selected && { color: ON_LIGHT, fontFamily: FONT_JP_BOLD }]} numberOfLines={1}>{label}</Text>
+    </PressScale>
   );
 }
 
@@ -202,14 +203,22 @@ export function goBack() {
 /** Height of the floating header row (glass round buttons) over the work and cast pages, without the status bar. */
 export const FROSTED_HEADER_H = 56;
 
-/** Round glass icon button (ADR-0042 5: 40–44 glass circle). 44 to touch. */
-export function GlassIconButton({ icon, label, onPress, size = 40, iconSize = 18 }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; size?: number; iconSize?: number }) {
+/** Round glass icon button (ADR-0046 1: a 44 glass circle). 44 to touch. */
+export function GlassIconButton({ icon, label, onPress, size = 44, iconSize = 18, strong, accessibilityHint }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  size?: number;
+  iconSize?: number;
+  strong?: boolean;
+  accessibilityHint?: string;
+}) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={Math.max(0, (44 - size) / 2)} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-      <Glass radius={size / 2} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+    <PressScale accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint} onPress={onPress} hitSlop={Math.max(0, (44 - size) / 2)} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
+      <Glass strong={strong} radius={size / 2} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
         <Ionicons name={icon} size={iconSize} color={theme.text} accessibilityElementsHidden importantForAccessibility="no" />
       </Glass>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -222,7 +231,7 @@ export function FloatingHeader({ right }: { right?: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <>
-      {insets.top ? <Glass strong radius={0} pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, borderWidth: 0 }} /> : null}
+      {insets.top ? <Glass strong flat radius={0} pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top }} /> : null}
       <View pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 8, left: theme.space(2), right: theme.space(2), flexDirection: "row", justifyContent: "space-between" }}>
         <GlassIconButton icon="chevron-back" label="戻る" onPress={goBack} />
         {right ?? null}
@@ -327,11 +336,11 @@ export function PhotoCard({ item, width, onPress, badge, a11yPrefix }: {
   a11yPrefix?: string;
 }) {
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={`${a11yPrefix ? `${a11yPrefix}、` : ""}${badge === "new" ? "新着、" : ""}${productA11y(item)}`}
       onPress={onPress}
-      style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+      style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.9 : 1 })}
     >
       <View>
         <Artwork uri={item.artworkUrl} size={width} label="" seed={item.title} kind={noImageKindOf(item)} style={{ borderRadius: theme.radiusArt.card }} />
@@ -345,7 +354,7 @@ export function PhotoCard({ item, width, onPress, badge, a11yPrefix }: {
         <Text style={s.tileTitle} numberOfLines={2}>{ja(item.title)}</Text>
         <Text style={s.meta} numberOfLines={1}>{`${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
       </View>
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -365,14 +374,14 @@ export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityH
 }) {
   const off = Boolean(disabled || busy);
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: off, busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [{ minHeight: sub ? 56 : 48, borderRadius: 999, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.space(3), paddingVertical: 6, opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }, style]}
+      style={({ pressed }) => [{ minHeight: sub ? 56 : 48, borderRadius: 999, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.space(3), paddingVertical: 6, opacity: disabled ? 0.45 : pressed ? 0.88 : 1 }, style]}
     >
       {busy ? (
         <ActivityIndicator color={theme.onAccent} />
@@ -385,7 +394,7 @@ export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityH
           {sub ? <Text style={{ fontFamily: FONT_JP, fontSize: 11, lineHeight: 15, color: "rgba(20,6,2,0.78)" }} numberOfLines={1}>{sub}</Text> : null}
         </>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -408,7 +417,7 @@ export function ProductRow({ item, onPress, leading }: { item: CatalogItem; onPr
   );
 }
 
-/** Glass card (ADR-0042 2): radius 20, padding 16. */
+/** Glass card (ADR-0046 1): radius 28, padding 16. */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[s.card, style]}>{children}</View>;
 }
@@ -444,12 +453,12 @@ export const s = StyleSheet.create({
   rowTitle: { color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 13, lineHeight: 19 },
   btn: { minHeight: 48, borderRadius: 999, paddingHorizontal: theme.space(3), alignItems: "center", justifyContent: "center" },
   btnPrimary: { backgroundColor: theme.accent },
-  btnLight: { backgroundColor: theme.text },
+  btnLight: { backgroundColor: LIGHT },
   btnSecondary: { ...glassStyle },
   btnDanger: { backgroundColor: "transparent", borderWidth: 1, borderColor: theme.error },
   btnText: { fontFamily: FONT_JP_BOLD, fontSize: 14, lineHeight: 20 },
   chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, ...glassStyle, justifyContent: "center" },
-  chipOn: { backgroundColor: theme.text, borderColor: theme.text },
+  chipOn: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, justifyContent: "center", backgroundColor: LIGHT, borderWidth: 1, borderColor: LIGHT },
   chipText: { color: "#E6E6EA", fontFamily: FONT_JP_MEDIUM, fontSize: 12 },
   state: { padding: theme.space(4), alignItems: "center", gap: theme.space(2) },
   row: { flexDirection: "row", gap: theme.space(1.5), alignItems: "center", paddingVertical: 6, minHeight: 60 },

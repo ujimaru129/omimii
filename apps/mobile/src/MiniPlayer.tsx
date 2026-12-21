@@ -10,15 +10,16 @@ import { Artwork, ja } from "./ui";
 
 /**
  * Floating mini player above the tab bar while something is loaded (SPEC 4). Tap opens L02.
- * A+ (ADR-0042 5): strong glass, radius 18, 56 high; level bars while playing, an accent progress line.
+ * ADR-0046 2: a floating band of `glassStrong` (radius 28, 56 high); level bars while playing, an accent
+ * progress line (one of the few accent marks).
  */
 export function MiniPlayer() {
   const p = usePlayer();
   if (!p.current) return null;
   const progress = p.durationSec ? Math.min(1, p.positionSec / p.durationSec) : 0;
   return (
-    <Glass strong radius={18} style={{ marginHorizontal: theme.space(1.5), marginBottom: theme.space(1), height: MINI_PLAYER_H, justifyContent: "center" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 8, paddingRight: 4 }}>
+    <Glass strong radius={MINI_PLAYER_H / 2} style={{ marginHorizontal: theme.space(1.5), marginBottom: theme.space(1), height: MINI_PLAYER_H, justifyContent: "center" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 10, paddingRight: 6 }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`再生中：${p.current.title}、${p.current.castName}${p.sleep ? "、スリープタイマー作動中" : ""}。プレイヤーを開く`}
@@ -52,7 +53,7 @@ export function MiniPlayer() {
           </Pressable>
         )}
       </View>
-      <View style={{ position: "absolute", left: 12, right: 12, bottom: 0, height: 2, backgroundColor: "rgba(255,255,255,0.14)" }} accessibilityElementsHidden importantForAccessibility="no">
+      <View style={{ position: "absolute", left: MINI_PLAYER_H / 2, right: MINI_PLAYER_H / 2, bottom: 0, height: 2, backgroundColor: "rgba(255,255,255,0.14)" }} accessibilityElementsHidden importantForAccessibility="no">
         <View style={{ height: 2, width: `${progress * 100}%`, backgroundColor: theme.accent }} />
       </View>
     </Glass>

@@ -14,7 +14,7 @@ import { ChapterList } from "../../src/chapters";
 import { Banner, IconButton } from "../../src/components";
 import { useAsync } from "../../src/hooks";
 import { type QueueItem, usePlayer } from "../../src/player";
-import { Glow, glowColorFor } from "../../src/glass";
+import { glassStyle, Glow, glowColorFor } from "../../src/glass";
 import { FONT_JP, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, glass, theme } from "../../src/theme";
 import { Artwork, Body, Button, FloatingHeader, FROSTED_HEADER_H, ja, KeyValueTable, PrimaryCta, s, StateView, Sub } from "../../src/ui";
 
@@ -174,7 +174,7 @@ export default function ProductScreen() {
           {tags.length ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }} accessible accessibilityLabel={`タグ：${tags.join("、")}`}>
               {tags.map((t) => (
-                <View key={t} style={{ height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: glass.bg, borderWidth: 1, borderColor: glass.line, justifyContent: "center" }}>
+                <View key={t} style={{ height: 28, paddingHorizontal: 12, borderRadius: 14, ...glassStyle, justifyContent: "center" }}>
                   <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: "#E6E6EA" }}>{t}</Text>
                 </View>
               ))}

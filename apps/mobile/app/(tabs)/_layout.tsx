@@ -9,9 +9,9 @@ import { useConnectivity } from "../../src/prefs";
 import { FONT_NUM_MEDIUM, TAB_BAR_GAP, TAB_BAR_H, theme } from "../../src/theme";
 
 /**
- * Bottom tabs (SPEC 4, named in English since 2026-12-21): Home / Search / Like / Library / Me. A+ (ADR-0042 5): a pill of strong
- * glass floating 12 from the sides and 18 from the bottom (radius 33, 66 high); the glass mini player
- * floats just above it. Pages scroll under both (TAB_SCREEN_BOTTOM).
+ * Bottom tabs (SPEC 4, named in English since 2026-12-21): Home / Search / Like / Library / Me. ADR-0046 2: a band of
+ * `glassStrong` floating 12 from the sides and 18 from the bottom (radius 32, 64 high); the mini player,
+ * the same glass, floats just above it. Pages scroll under both (TAB_SCREEN_BOTTOM).
  */
 const icon = (on: IconName, off: IconName) =>
   function TabIcon({ color, focused }: { color: ColorValue; focused: boolean }) {

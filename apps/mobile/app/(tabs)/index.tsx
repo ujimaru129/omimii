@@ -1,26 +1,37 @@
-import { type CastSummary, type CatalogItem, formatClock, formatDuration, itemLengthLabel, type LibraryItem, type ProductKind } from "@mimii/domain";
+import { type CastSummary, type CatalogItem, formatClock, formatDuration, itemLengthLabel, jacketTone, KIND_LABEL, type LibraryItem, type ProductKind } from "@mimii/domain";
+import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import Constants from "expo-constants";
+import { Image as ExpoImage } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { FlatList, Image, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 // The wordmark is an image asset (like the app icon); the name read out comes from configuration.
 import WORDMARK from "../../assets/brand/wordmark.png";
+import { track } from "../../src/analytics";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { useAsync } from "../../src/hooks";
-import { Glass, Glow } from "../../src/glass";
+import { Glass, glassStyle, Glow } from "../../src/glass";
+import { PressScale, useReduceMotion } from "../../src/motion";
 import { usePlayer } from "../../src/player";
-import { FONT_JP_BOLD, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Chip, Eyebrow, GlassIconButton, ja, PhotoCard, ProductRow, productA11y, ProductTile, s, SectionHead, StateView } from "../../src/ui";
+import { FONT_JP, FONT_JP_BOLD, LIGHT, ON_LIGHT, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { Artwork, Chip, GlassIconButton, ja, PhotoCard, ProductRow, productA11y, ProductTile, s, SectionHead, StateView } from "../../src/ui";
 
 /**
- * H01 ホーム (A+ 夜×すりガラス, ADR-0042): ワードマーク＋検索 / キャッチコピー（1行） / 種類チップ /
- * 今夜のおすすめ（すりガラスのカード） / 続きから聴く（ログイン時） / 新着（140 の正方形の横並び） /
- * 10分以内で聴ける / セット・眠る前に（48 の正方形の一覧） / 写真集 / キャスト. 「今夜のおすすめ」is the
- * newest work until the CMS curates one. 写真集 (写真集＋ボイス・写真集のみ) appears only when the server
- * lists them (FEATURE_PHOTOBOOK_VIEWER). Sections only render when they have works. On the ground: a
- * soft accent glow top left and a blue-green one lower right, under the text.
+ * H01 ホーム — 「ガラスの層」 (ADR-0046 2, on the A+ night ground of ADR-0042):
+ * - behind it all, the cover of the featured work, blurred (60) and darkened, filling the screen; it
+ *   crossfades when the featured shelf moves and melts into the ground (#0C0C0E) as the page scrolls.
+ * - ワードマーク＋検索の丸ボタン（glass） / キャッチコピー（1行、改行しない）.
+ * - おすすめの棚: the newest works (up to 5) as squares, the one in the middle large (56% of the width,
+ *   radius 22, shadow), its neighbours set back (0.9, 0.55); swipe to move.
+ * - a glass card (radius 28) for the work in the middle: 「今夜のおすすめ ・ 種類」, the title, 「キャスト ・
+ *   長さ」, the light pill 「作品を見る」 and the glass pill 「試聴」 (the work's free preview file, as on P01).
+ * - 種類のチップ (glass) / 続きから聴く（ログイン時） / 新着 / 10分以内で聴ける / セット・眠る前に /
+ *   写真集 / キャスト, as before. 「今夜のおすすめ」 is the newest work until the CMS curates one.
+ *   写真集 (写真集＋ボイス・写真集のみ) appears only when the server lists them
+ *   (FEATURE_PHOTOBOOK_VIEWER). Sections only render when they have works.
  */
 type HomeKind = Exclude<ProductKind, "premium" | "photobook">;
 const FILTERS: { value: HomeKind | null; label: string }[] = [
@@ -30,13 +41,16 @@ const FILTERS: { value: HomeKind | null; label: string }[] = [
   { value: "sleep", label: "ロング" },
 ];
 const PAD = theme.space(2.5);
+const FEATURED = 5;
 const open = (item: CatalogItem) => router.push(`/product/${item.id}`);
 const photoBadge = (item: CatalogItem) => (item.kind === "photobook" || item.kind === "premium" ? "photobook" as const : null);
 
 export default function Home() {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [filter, setFilter] = useState<HomeKind | null>(null);
+  const [featuredIdx, setFeaturedIdx] = useState(0);
+  const scrollY = useRef(new Animated.Value(0)).current;
   const data = useAsync(async () => {
     const [latest, short, story, sleep, withVoice, photosOnly, casts] = await Promise.all([
       api.catalog({ limit: 10 }),
@@ -57,81 +71,263 @@ export default function Home() {
   const nothing = d && !d.latest.length && !d.casts.length;
   const filtered = d && filter ? d[filter] : null;
   const inner = Math.min(width, 600) - PAD * 2;
-  // 今夜のおすすめ and 新着 (latest[0..6]) are already on screen: the shelves below start with other works (A04).
-  const above = new Set((d?.latest ?? []).slice(0, 7).map((i) => i.id));
+  const featured = d ? d.latest.slice(0, FEATURED) : [];
+  const current = featured[Math.min(featuredIdx, featured.length - 1)] ?? null;
+  // The featured shelf and 新着 (all of latest) are already on screen: the shelves below start with other works (A04).
+  const above = new Set((d?.latest ?? []).map((i) => i.id));
+  const preview = useQuickPreview();
+  const { stop: stopPreview } = preview;
+  // A preview belongs to the work it was started from: it stops when the shelf moves on.
+  useEffect(() => { stopPreview(); }, [featuredIdx, stopPreview]);
 
   return (
-    <ScrollView
-      style={s.screen}
-      contentContainerStyle={{ paddingTop: insets.top + theme.space(1), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(4) }}
-      refreshControl={<RefreshControl refreshing={data.loading && Boolean(d)} onRefresh={data.reload} tintColor={theme.accent} />}
-    >
-      <Glow color={theme.accent} x={-110} y={-80 + insets.top} width={Math.max(520, width * 1.3)} height={560} opacity={0.42} />
-      <Glow color={theme.teal} x={width - 240} y={420 + insets.top} width={360} opacity={0.32} />
-      <View style={{ paddingHorizontal: PAD, gap: theme.space(1.5) }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), minHeight: 48 }}>
-          {/* Wordmark artwork (312×84 @3x), drawn in the text colour on night; the name itself comes from config for screen readers. */}
-          <Image
-            source={WORDMARK}
-            style={{ width: 82, height: 22, tintColor: theme.text }}
-            tintColor={theme.text}
-            resizeMode="contain"
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
-            accessibilityIgnoresInvertColors
-          />
-          <View style={{ marginLeft: "auto" }}>
-            <GlassIconButton icon="search" label="作品を探す" onPress={() => router.navigate("/search")} />
+    <View style={s.screen}>
+      <Backdrop item={current} scrollY={scrollY} height={height} />
+      <Animated.ScrollView
+        contentContainerStyle={{ paddingTop: insets.top + theme.space(1), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(4) }}
+        refreshControl={<RefreshControl refreshing={data.loading && Boolean(d)} onRefresh={data.reload} tintColor={LIGHT} />}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== "web" })}
+        scrollEventThrottle={16}
+      >
+        <View style={{ gap: theme.space(2) }}>
+          <View style={{ paddingHorizontal: PAD, gap: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), minHeight: 48 }}>
+              {/* Wordmark artwork (312×84 @3x), drawn in the light colour; the name itself comes from config for screen readers. */}
+              <Image
+                source={WORDMARK}
+                style={{ width: 82, height: 22, tintColor: LIGHT }}
+                tintColor={LIGHT}
+                resizeMode="contain"
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={brandKana ? `${brand}（${brandKana}）` : brand}
+                accessibilityIgnoresInvertColors
+              />
+              <View style={{ marginLeft: "auto" }}>
+                <GlassIconButton icon="search" label="作品を探す" onPress={() => router.navigate("/search")} />
+              </View>
+            </View>
+            {/* The tagline never wraps (house rule): one line, shrunk a little on narrow screens. */}
+            {tagline ? <Text style={[s.sub, { color: "rgba(245,242,238,0.78)" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{tagline}</Text> : null}
           </View>
+          {featured.length ? (
+            <>
+              <FeaturedShelf items={featured} width={width} index={featuredIdx} onIndex={setFeaturedIdx} />
+              {current ? <FeatureCard item={current} preview={preview} /> : null}
+            </>
+          ) : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 6, paddingHorizontal: PAD }} accessibilityLabel="種類">
+            {FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />)}
+          </ScrollView>
         </View>
-        {tagline ? <Text style={[s.sub, { color: theme.soft }]} numberOfLines={1}>{tagline}</Text> : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 6, paddingHorizontal: PAD }} style={{ marginHorizontal: -PAD }} accessibilityLabel="種類">
-          {FILTERS.map((f) => <Chip key={f.label} label={f.label} selected={filter === f.value} onPress={() => setFilter(f.value)} />)}
-        </ScrollView>
-      </View>
-      {!d ? <StateView loading={data.loading} error={data.error} onRetry={data.reload} /> : null}
-      {nothing ? <StateView empty="公開中の作品はまだありません。" /> : null}
-      {filtered ? (
-        filtered.length ? <Grid items={filtered} inner={inner} /> : <StateView empty="この種類の作品はまだありません。" />
-      ) : d ? (
-        <>
-          {d.latest[0] ? <Feature item={d.latest[0]} /> : null}
-          <ContinueRow />
-          {d.latest.length > 1 ? <Shelf title="新着" items={d.latest.slice(1, 7)} /> : null}
-          <Shelf title="10分以内で聴ける" items={shownLast(d.short, above)} />
-          <List title="まとめて聴けるセット" items={shownLast(d.story, above)} />
-          <List title="眠る前に" items={shownLast(d.sleep, above)} />
-          <Shelf title="写真集" items={shownLast(d.photobooks, above)} />
-          {d.casts.length ? <Casts casts={d.casts} /> : null}
-        </>
-      ) : null}
-    </ScrollView>
+        {!d ? <StateView loading={data.loading} error={data.error} onRetry={data.reload} /> : null}
+        {nothing ? <StateView empty="公開中の作品はまだありません。" /> : null}
+        {filtered ? (
+          filtered.length ? <Grid items={filtered} inner={inner} /> : <StateView empty="この種類の作品はまだありません。" />
+        ) : d ? (
+          <>
+            <ContinueRow />
+            {d.latest.length > FEATURED ? <Shelf title="新着" items={d.latest.slice(FEATURED)} /> : null}
+            <Shelf title="10分以内で聴ける" items={shownLast(d.short, above)} />
+            <List title="まとめて聴けるセット" items={shownLast(d.story, above)} />
+            <List title="眠る前に" items={shownLast(d.sleep, above)} />
+            <Shelf title="写真集" items={shownLast(d.photobooks, above)} />
+            {d.casts.length ? <Casts casts={d.casts} /> : null}
+          </>
+        ) : null}
+      </Animated.ScrollView>
+    </View>
   );
 }
 
 /**
- * 今夜のおすすめ (ADR-0042 見本): a glass card with a 120 square, the accent label, the title (17 / 700),
- * 「キャスト ・ 種類 ・ 長さ」 and a small accent pill to the work.
+ * The screen-filling backdrop: the featured cover blurred (60) and darkened (brightness about 55%, then
+ * a thin warm veil), crossfading when the work changes (held still with "reduce motion" on), with the
+ * night ground rising from the bottom. It fades out as the page scrolls, so the shelves sit on the ground.
+ * A work without an approved cover gives a glow of its jacketTone colour instead.
  */
-function Feature({ item }: { item: CatalogItem }) {
+function Backdrop({ item, scrollY, height }: { item: CatalogItem | null; scrollY: Animated.Value; height: number }) {
+  const reduce = useReduceMotion();
+  const opacity = scrollY.interpolate({ inputRange: [0, height * 0.75], outputRange: [1, 0], extrapolate: "clamp" });
   return (
-    <View style={{ paddingHorizontal: PAD }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`今夜のおすすめ、${productA11y(item)}。作品を見る`} onPress={() => open(item)} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-        <Glass radius={22} style={{ padding: 12, flexDirection: "row", gap: 14, alignItems: "center" }}>
-          <Artwork uri={item.artworkUrl} size={120} label="" seed={item.title} kind={item.kind === "photobook" ? "photobook" : "voice"} style={{ borderRadius: 14 }} />
-          <View style={{ flex: 1, gap: 6 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Eyebrow>今夜のおすすめ</Eyebrow>
-            <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 17, lineHeight: 22, color: theme.text }} numberOfLines={3}>{ja(item.title)}</Text>
-            <Text style={s.sub} numberOfLines={1}>{`${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
-            <View style={{ alignSelf: "flex-start", marginTop: 2, height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: theme.accent, flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 12, color: theme.onAccent }}>作品を見る</Text>
-            </View>
-          </View>
-        </Glass>
-      </Pressable>
+    <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", left: 0, right: 0, top: 0, height, overflow: "hidden", opacity }}>
+      {item?.artworkUrl ? (
+        <ExpoImage
+          source={{ uri: item.artworkUrl }}
+          style={{ position: "absolute", left: -60, right: -60, top: -60, bottom: -60 }}
+          contentFit="cover"
+          blurRadius={60}
+          transition={reduce ? null : { duration: 700, effect: "cross-dissolve" }}
+          accessible={false}
+        />
+      ) : item ? (
+        <Glow color={jacketTone(item.title).glow} x={-120} y={-80} width={height * 0.9} height={height * 0.8} opacity={0.5} />
+      ) : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.45)" }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(12,10,9,0.25)" }]} />
+      <LinearGradient colors={["rgba(12,12,14,0)", theme.bg]} locations={[0.55, 1]} style={StyleSheet.absoluteFill} />
+    </Animated.View>
+  );
+}
+
+/**
+ * おすすめの棚: square covers, the middle one large (56% of the width, radius 22, a deep shadow), the
+ * ones beside it set back (scale 0.9, opacity 0.55). Swipe to move; tap the middle one to open it, a
+ * side one to bring it to the middle.
+ */
+function FeaturedShelf({ items, width, index, onIndex }: { items: CatalogItem[]; width: number; index: number; onIndex: (i: number) => void }) {
+  const cw = Math.round(Math.min(width, 600) * 0.56);
+  const side = Math.round((width - cw) / 2);
+  const x = useRef(new Animated.Value(0)).current;
+  const ref = useRef<ScrollViewInstance>(null);
+  const last = useRef(index);
+  const settle = useCallback((offset: number) => {
+    const i = Math.max(0, Math.min(items.length - 1, Math.round(offset / cw)));
+    if (i !== last.current) { last.current = i; onIndex(i); }
+  }, [cw, items.length, onIndex]);
+  // A refreshed list may be shorter: keep the index inside it.
+  useEffect(() => { if (index >= items.length) { last.current = 0; onIndex(0); } }, [index, items.length, onIndex]);
+  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
+    useNativeDriver: Platform.OS !== "web",
+    listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => settle(e.nativeEvent.contentOffset.x),
+  });
+  const goTo = (i: number) => ref.current?.scrollTo({ x: i * cw, animated: true });
+  return (
+    <Animated.ScrollView
+      ref={ref}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={cw}
+      decelerationRate="fast"
+      disableIntervalMomentum
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      contentContainerStyle={{ paddingHorizontal: side, paddingVertical: theme.space(3) }}
+      style={{ marginVertical: -theme.space(2) }}
+      accessibilityLabel="今夜のおすすめ"
+    >
+      {items.map((item, i) => {
+        const range = [(i - 1) * cw, i * cw, (i + 1) * cw];
+        const scale = x.interpolate({ inputRange: range, outputRange: [0.9, 1, 0.9], extrapolate: "clamp" });
+        const opacity = x.interpolate({ inputRange: range, outputRange: [0.55, 1, 0.55], extrapolate: "clamp" });
+        const centre = i === index;
+        return (
+          <Animated.View key={item.id} style={{ width: cw, height: cw, opacity, transform: [{ scale }], zIndex: centre ? 1 : 0 }}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={`今夜のおすすめ ${i + 1}／${items.length}、${productA11y(item)}`}
+              accessibilityHint={centre ? "作品を見る" : "この作品を中央に表示します"}
+              onPress={() => (centre ? open(item) : goTo(i))}
+              style={{ width: cw, height: cw, borderRadius: 22, boxShadow: "0px 18px 40px rgba(0,0,0,0.4)" }}
+            >
+              <Artwork uri={item.artworkUrl} size={cw} label="" seed={item.title} kind={item.kind === "photobook" ? "photobook" : "voice"} style={{ borderRadius: 22 }} />
+            </PressScale>
+          </Animated.View>
+        );
+      })}
+    </Animated.ScrollView>
+  );
+}
+
+/**
+ * The glass card under the shelf (radius 28) for the work in the middle: 「今夜のおすすめ ・ 種類」, the
+ * title (22 / 700), 「キャスト ・ 長さ」, the light pill to the work and the glass 「試聴」 pill (works with
+ * audio only).
+ */
+function FeatureCard({ item, preview }: { item: CatalogItem; preview: QuickPreview }) {
+  const hasAudio = item.kind !== "photobook";
+  const playing = preview.playingId === item.id;
+  const loading = preview.loadingId === item.id;
+  return (
+    <View style={{ paddingHorizontal: theme.space(2) }}>
+      <Glass radius={theme.radiusLg} style={{ padding: 18, gap: 4 }}>
+        <View accessible accessibilityLabel={`今夜のおすすめ、${productA11y(item)}`}>
+          <Text style={{ fontFamily: FONT_JP, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, color: "rgba(245,242,238,0.75)" }} numberOfLines={1}>{`今夜のおすすめ ・ ${KIND_LABEL[item.kind]}`}</Text>
+          <Text style={{ marginTop: 6, fontFamily: FONT_JP_BOLD, fontSize: 22, lineHeight: 30, color: LIGHT }} numberOfLines={2}>{ja(item.title)}</Text>
+          <Text style={{ marginTop: 2, fontFamily: FONT_JP, fontSize: 12, lineHeight: 18, color: "rgba(245,242,238,0.75)" }} numberOfLines={1}>{`${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
+        </View>
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`${item.title}を見る`}
+            onPress={() => open(item)}
+            style={({ pressed }) => ({ flex: 1, height: 46, borderRadius: 23, backgroundColor: LIGHT, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.9 : 1 })}
+          >
+            <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 14, color: ON_LIGHT }} numberOfLines={1}>作品を見る</Text>
+          </PressScale>
+          {hasAudio ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={playing ? "試聴を停止" : "無料で試聴（約1分）"}
+              accessibilityState={{ busy: loading }}
+              onPress={() => preview.toggle(item)}
+              style={({ pressed }) => ({ height: 46, minWidth: 96, paddingHorizontal: 18, borderRadius: 23, ...glassStyle, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.85 : 1 })}
+            >
+              {loading ? <ActivityIndicator color={LIGHT} /> : (
+                <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 14, color: LIGHT }} numberOfLines={1}>{playing ? "試聴中" : "試聴"}</Text>
+              )}
+            </PressScale>
+          ) : null}
+        </View>
+      </Glass>
     </View>
   );
+}
+
+interface QuickPreview {
+  toggle: (item: CatalogItem) => void;
+  stop: () => void;
+  playingId: string | null;
+  loadingId: string | null;
+}
+
+/**
+ * 「試聴」 on the home card: the work's independent short preview file (public bucket, as on P01; never
+ * the full audio). The work is looked up when the pill is pressed; without a preview the work page opens
+ * instead. Never plays over the main player, and stops when Home loses focus or the shelf moves on.
+ */
+function useQuickPreview(): QuickPreview {
+  const player = usePlayer();
+  const audio = useAudioPlayer(null);
+  const status = useAudioPlayerStatus(audio);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const seq = useRef(0);
+  const stop = useCallback(() => {
+    seq.current += 1;
+    setLoadingId(null);
+    audio.pause();
+  }, [audio]);
+  useFocusEffect(useCallback(() => stop, [stop]));
+  useEffect(() => {
+    if (!status.didJustFinish) return;
+    audio.pause();
+    void audio.seekTo(0);
+    if (currentId) track({ name: "preview_complete", productId: currentId });
+  }, [status.didJustFinish, audio, currentId]);
+
+  const toggle = useCallback((item: CatalogItem) => {
+    if (currentId === item.id && status.playing) { audio.pause(); return; }
+    if (player.playing) player.toggle(); // never play over the main player
+    if (currentId === item.id && status.isLoaded) { audio.play(); return; }
+    const mine = ++seq.current;
+    setLoadingId(item.id);
+    api.product(item.id).then((p) => {
+      if (mine !== seq.current) return;
+      setLoadingId(null);
+      if (!p.previewUrl) { open(item); return; }
+      audio.replace({ uri: p.previewUrl });
+      audio.play();
+      setCurrentId(item.id);
+      track({ name: "preview_start", productId: item.id });
+    }, () => {
+      if (mine !== seq.current) return;
+      setLoadingId(null);
+      open(item);
+    });
+  }, [audio, currentId, player, status.isLoaded, status.playing]);
+
+  return { toggle, stop, playingId: status.playing ? currentId : null, loadingId };
 }
 
 /** Two columns of square cards (a chosen kind). */
@@ -192,7 +388,7 @@ function Casts({ casts }: { casts: CastSummary[] }) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: theme.space(2), paddingHorizontal: PAD }}
         renderItem={({ item }) => (
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel={`${item.name}、作品${item.productCount}件`}
             onPress={() => router.push(`/cast/${item.slug}`)}
@@ -200,7 +396,7 @@ function Casts({ casts }: { casts: CastSummary[] }) {
           >
             <Artwork uri={item.imageUrl} size={72} label="" seed={item.name} round />
             <Text style={[s.tileTitle, { fontSize: 12, lineHeight: 17, textAlign: "center" }]} numberOfLines={2}>{ja(item.name)}</Text>
-          </Pressable>
+          </PressScale>
         )}
       />
     </View>
@@ -247,11 +443,11 @@ function ContinueCard({ item, onPress, width = 140 }: { item: LibraryItem; onPre
   // At least 「残り1分」: the list only holds tracks with more than 5 seconds left.
   const left = formatDuration(Math.max(60_000, item.durationMs - pos));
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={`${item.title}、${item.cast.name}、残り${left}、${formatClock(pos / 1000)}から再生`}
       onPress={onPress}
-      style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+      style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.9 : 1 })}
     >
       <Artwork uri={item.artworkUrl} size={width} label="" seed={item.title} />
       <View style={{ height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.14)", overflow: "hidden" }} accessibilityElementsHidden importantForAccessibility="no">
@@ -261,6 +457,6 @@ function ContinueCard({ item, onPress, width = 140 }: { item: LibraryItem; onPre
         <Text style={s.tileTitle} numberOfLines={2}>{ja(item.title)}</Text>
         <Text style={s.meta} numberOfLines={1}>{`残り${left} ・ ${ja(item.cast.name)}`}</Text>
       </View>
-    </Pressable>
+    </PressScale>
   );
 }

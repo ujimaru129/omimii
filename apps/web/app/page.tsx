@@ -1,19 +1,21 @@
-import { brandFromEnv, featureFlagsFromEnv, itemLengthLabel, KIND_LABEL } from "@mimii/domain";
+import { brandFromEnv, featureFlagsFromEnv, KIND_LABEL } from "@mimii/domain";
 import { queryCasts, queryCatalog } from "@mimii/server";
+import { FeaturedCarousel } from "../src/client/FeaturedCarousel";
 import { HomeIntro } from "../src/client/HomeIntro";
-import { Ja } from "../src/client/Ja";
-import { Art, CastShelf, ProductRow, SectionHead, Shelf } from "../src/components";
-import { Icon } from "../src/icons";
+import { CastShelf, ProductRow, SectionHead, Shelf } from "../src/components";
 import { readDeps } from "../src/deps";
 
 export const dynamic = "force-dynamic";
 
 const brand = brandFromEnv(process.env);
 
+/** How many of the newest works the carousel at the top shows. */
+const FEATURED = 8;
+
 /**
- * Storefront top (A+, ADR-0042): the tagline, jump chips to the sections, the newest work in a glass
- * card, then rows of square cards (新着 / シングル / セット / 写真集), ロング as a list of small squares,
- * and キャスト.
+ * Storefront top ("glass layers", ADR-0046 §2): the tagline, the newest works as a carousel over their
+ * blurred cover with a glass card about the middle one, jump chips to the sections, then rows of square
+ * cards (新着 / シングル / セット / 写真集), ロング as a list of small squares, and キャスト.
  */
 export default async function Home() {
   const { db, previewBaseUrl } = readDeps();
@@ -40,38 +42,24 @@ export default async function Home() {
     { id: "s-写真集", title: "写真集", chip: "写真集", items: photobooks },
   ];
   const chips = [...sections.filter((x) => x.chip && x.items.length).map((x) => ({ href: `#${x.id}`, label: x.chip as string })), ...(casts.length ? [{ href: "#casts", label: "キャスト" }] : [])];
-  const top = latest.items[0];
+  const featured = latest.items.slice(0, FEATURED);
   return (
     <>
-      <section className="hero home-hero">
-        <div className="hero-in">
+      <section className="home-top">
+        <div className="home-top-in">
           {/* the tagline stays on one line (brand rule): no <Ja>; its size follows the width (globals.css .tagline) */}
           <h1 className="tagline">{brand.tagline}</h1>
           {/* W17: signed in, the line points to the library instead of repeating the sign-in wording */}
           <HomeIntro />
         </div>
+        {featured.length ? <FeaturedCarousel items={featured} /> : null}
       </section>
-      <main className="wrap" style={{ paddingTop: 8 }}>
+      <main className="wrap" style={{ paddingTop: 16 }}>
         {empty ? <p className="sub">公開中の作品はまだありません。</p> : null}
-        {chips.length > 1 || top ? (
-          <div className="stack">
-            {chips.length > 1 ? (
-              <nav aria-label="ジャンル">
-                <ul className="jump">{chips.map((c) => <li key={c.href}><a className="chip" href={c.href}>{c.label}</a></li>)}</ul>
-              </nav>
-            ) : null}
-            {top ? (
-              <a className="featured glass" href={`/products/${top.slug}`}>
-                <Art src={top.artworkUrl} alt="" seed={top.title} />
-                <span className="featured-txt">
-                  <span className="eyebrow">最新作</span>
-                  <span className="t"><Ja>{top.title}</Ja></span>
-                  <span className="s">{`${top.cast.name} ・ ${KIND_LABEL[top.kind]} ・ ${itemLengthLabel(top)}`}</span>
-                  <span className="pill" aria-hidden="true"><Icon name="play" size={14} />作品を見る</span>
-                </span>
-              </a>
-            ) : null}
-          </div>
+        {chips.length > 1 ? (
+          <nav className="home-chips" aria-label="ジャンル">
+            <ul className="jump">{chips.map((c) => <li key={c.href}><a className="chip press" href={c.href}>{c.label}</a></li>)}</ul>
+          </nav>
         ) : null}
         {sections.map((x) => (x.id === "s-眠る前に" ? <ListSection key={x.id} id={x.id} title={x.title} items={x.items} /> : <Section key={x.id} id={x.id} title={x.title} items={x.items} />))}
         {casts.length ? (
