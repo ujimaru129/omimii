@@ -53,7 +53,7 @@ export default function Library() {
   if (!signedIn) {
     return (
       <View style={[s.screen, { paddingHorizontal: theme.space(2.5) }]}>
-        <TabHeader title="ライブラリ" />
+        <TabHeader title="Library" />
         <LoginPrompt message="購入した作品は、ログインすると表示されます。" onLogin={() => router.push("/login")} />
       </View>
     );

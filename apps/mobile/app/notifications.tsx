@@ -23,7 +23,7 @@ import { Card, Chip, LoginPrompt, s, StateView, Sub } from "../src/ui";
  * お知らせ設定 (Phase2 P2-3, ADR-0019). Notifications are off until the user turns them on here; the OS
  * permission is asked at that moment, not before. おやすみ時間 always exists (SPEC「就寝時間の強制通知
  * なし」): a release that comes out inside it is announced when it ends. Which casts notify is chosen per
- * cast on 推し. With the shop on, the same switch also covers "your order has shipped" (its own switch
+ * cast on the Like tab. With the shop on, the same switch also covers "your order has shipped" (its own switch
  * below, on by default; ADR-0031 §7).
  */
 const STARTS = ["20:00", "21:00", "22:00", "23:00", "00:00", "01:00"];
@@ -58,7 +58,7 @@ export default function NotificationSettingsScreen() {
     return (
       <View style={[s.screen, s.pad]}>
         <Stack.Screen options={{ title: "お知らせ設定" }} />
-        <LoginPrompt message="ログインすると推しの新作のお知らせを設定できます。" onLogin={() => router.push("/login")} />
+        <LoginPrompt message="ログインすると、Like したキャストの新作のお知らせを設定できます。" onLogin={() => router.push("/login")} />
       </View>
     );
   }
@@ -110,7 +110,7 @@ export default function NotificationSettingsScreen() {
           return;
         }
         if (!(await save({ enabled: true }, current))) return;
-        setMessage({ tone: "info", text: "お知らせをオンにしました。推しごとのお知らせは「推し」で選べます。" });
+        setMessage({ tone: "info", text: "お知らせをオンにしました。キャストごとのお知らせは「Like」タブで選べます。" });
       } else {
         // Keep this device registered if the server still has notifications on (the save failed).
         if (!(await save({ enabled: false }, current))) return;
@@ -130,7 +130,7 @@ export default function NotificationSettingsScreen() {
   // What else the main switch covers besides new releases (only features that are on).
   const extras = [shop ? "グッズの発送" : null, s0.gifts ? "贈ったプレゼントの受け取り" : null].filter((x): x is string => x !== null);
   const examples = [
-    "「フォロー中のキャストの新作が出ました」",
+    "「Like したキャストの新作が出ました」",
     shop ? "「ご注文の商品を発送しました」" : null,
     s0.gifts ? "「贈ったプレゼントが受け取られました」" : null,
   ].filter((x): x is string => x !== null);
@@ -139,8 +139,8 @@ export default function NotificationSettingsScreen() {
       <Stack.Screen options={{ title: "お知らせ設定" }} />
       <Card>
         <SwitchRow
-          label={extras.length > 0 ? "お知らせを受け取る" : "推しの新作のお知らせ"}
-          detail={extras.length > 0 ? `推しの新作と${extras.join("・")}をお知らせします。オンにすると端末の通知の許可を求めます` : "オンにすると端末の通知の許可を求めます"}
+          label={extras.length > 0 ? "お知らせを受け取る" : "Like したキャストの新作のお知らせ"}
+          detail={extras.length > 0 ? `Like したキャストの新作と${extras.join("・")}をお知らせします。オンにすると端末の通知の許可を求めます` : "オンにすると端末の通知の許可を求めます"}
           value={s0.enabled && registered}
           onChange={(v) => {
             if (!busy) void toggle(v, s0);
@@ -210,7 +210,7 @@ export default function NotificationSettingsScreen() {
       ) : null}
       <Row
         label="お知らせするキャスト"
-        detail={s0.notifyingCasts > 0 ? `${s0.notifyingCasts}人` : "まだありません。「推し」で選べます"}
+        detail={s0.notifyingCasts > 0 ? `${s0.notifyingCasts}人` : "まだありません。「Like」タブで選べます"}
         icon="heart-outline"
         onPress={() => router.push("/follows")}
       />

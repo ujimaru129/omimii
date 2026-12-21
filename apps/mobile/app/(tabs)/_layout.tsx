@@ -6,10 +6,10 @@ import { Banner, type IconName } from "../../src/components";
 import { Glass } from "../../src/glass";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { useConnectivity } from "../../src/prefs";
-import { FONT_JP_MEDIUM, TAB_BAR_GAP, TAB_BAR_H, theme } from "../../src/theme";
+import { FONT_NUM_MEDIUM, TAB_BAR_GAP, TAB_BAR_H, theme } from "../../src/theme";
 
 /**
- * Bottom tabs (SPEC 4): ホーム / 探す / 推し / ライブラリ / マイページ. A+ (ADR-0042 5): a pill of strong
+ * Bottom tabs (SPEC 4, named in English since 2026-12-21): Home / Search / Like / Library / Me. A+ (ADR-0042 5): a pill of strong
  * glass floating 12 from the sides and 18 from the bottom (radius 33, 66 high); the glass mini player
  * floats just above it. Pages scroll under both (TAB_SCREEN_BOTTOM).
  */
@@ -45,16 +45,16 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: TAB_BAR_H - 2, paddingTop: 8, paddingBottom: 8 },
         tabBarActiveTintColor: theme.text,
         tabBarInactiveTintColor: theme.soft,
-        tabBarLabelStyle: { fontFamily: FONT_JP_MEDIUM, fontSize: 10, lineHeight: 13 },
-        // Own Text: the default label is width-measured and clipped "推し" to "推l" on the web preview.
-        tabBarLabel: ({ color, children }) => <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 10, lineHeight: 13, color, marginTop: 2 }}>{children}</Text>,
+        tabBarLabelStyle: { fontFamily: FONT_NUM_MEDIUM, fontSize: 10.5, lineHeight: 13 },
+        // Own Text: the default label is width-measured and clipped short labels on the web preview.
+        tabBarLabel: ({ color, children }) => <Text style={{ fontFamily: FONT_NUM_MEDIUM, fontSize: 10.5, lineHeight: 13, letterSpacing: 0.2, color, marginTop: 2 }}>{children}</Text>,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "ホーム", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />
-      <Tabs.Screen name="search" options={{ title: "探す", headerShown: false, tabBarIcon: icon("search", "search-outline") }} />
-      <Tabs.Screen name="follows" options={{ title: "推し", headerShown: false, tabBarIcon: icon("heart", "heart-outline") }} />
-      <Tabs.Screen name="library" options={{ title: "ライブラリ", headerShown: false, tabBarIcon: icon("library", "library-outline") }} />
-      <Tabs.Screen name="me" options={{ title: "マイページ", headerShown: false, tabBarIcon: icon("person-circle", "person-circle-outline") }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerShown: false, tabBarIcon: icon("home", "home-outline") }} />
+      <Tabs.Screen name="search" options={{ title: "Search", headerShown: false, tabBarIcon: icon("search", "search-outline") }} />
+      <Tabs.Screen name="follows" options={{ title: "Like", headerShown: false, tabBarIcon: icon("heart", "heart-outline") }} />
+      <Tabs.Screen name="library" options={{ title: "Library", headerShown: false, tabBarIcon: icon("library", "library-outline") }} />
+      <Tabs.Screen name="me" options={{ title: "Me", headerShown: false, tabBarIcon: icon("person-circle", "person-circle-outline") }} />
     </Tabs>
   );
 }

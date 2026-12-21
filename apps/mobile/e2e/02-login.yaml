@@ -3,7 +3,7 @@ appId: ${APP_ID}
 ---
 - launchApp:
     clearState: true
-- tapOn: "マイページ"
+- tapOn: "Me"
 - tapOn: "ログイン / 新規登録"
 - tapOn: "メールアドレス"
 - inputText: ${EMAIL}

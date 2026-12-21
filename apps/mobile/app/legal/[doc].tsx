@@ -20,7 +20,7 @@ import { Body, Card, H2, ja, s, StateView, Sub } from "../../src/ui";
  * - お問い合わせ：the operator's contact details and an outline.
  */
 type Outline = { h: string; items: string[] }[];
-const CONTACT: Outline = [{ h: "お問い合わせの前に", items: ["購入が反映されない：マイページの「購入の復元」をお試しください", "返金：購入したストア（App Store / Google Play）で手続きします", "お問い合わせの際は、マイページに表示される「サポートID」をお知らせください"] }];
+const CONTACT: Outline = [{ h: "お問い合わせの前に", items: ["購入が反映されない：「Me」タブの「購入の復元」をお試しください", "返金：購入したストア（App Store / Google Play）で手続きします", "お問い合わせの際は、「Me」タブに表示される「サポートID」をお知らせください"] }];
 
 const extra = (Constants.expoConfig?.extra ?? {}) as { brandName?: string; legal?: Record<string, string> };
 const op = legalOperatorFromEnv(extra.legal ?? {});

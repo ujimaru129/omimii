@@ -172,7 +172,7 @@ describe("notifications (P2-3)", () => {
     expect(r.sent).toBeGreaterThanOrEqual(1);
     const mine = sender.sent.filter((m) => both.tokens.includes(m.to));
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toEqual({ to: both.tokens[0], title: "新作のお知らせ", body: "フォロー中のキャストの新作が出ました", data: { url: `/product/${product}` }, channelId: "new-releases" });
+    expect(mine[0]).toEqual({ to: both.tokens[0], title: "新作のお知らせ", body: "Like したキャストの新作が出ました", data: { url: `/product/${product}` }, channelId: "new-releases" });
     // Without showDetails neither the cast name nor the title leaves the server.
     expect(JSON.stringify(sender.sent)).not.toMatch(/ひみつ|とても秘密/);
     for (const other of [noAccount, noCast.u, noDevice.u]) expect(await deliveries(other)).toHaveLength(0);

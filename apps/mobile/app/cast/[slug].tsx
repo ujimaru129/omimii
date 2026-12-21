@@ -76,11 +76,12 @@ export default function CastScreen() {
               <Text style={[s.sub, { color: theme.muted }]}>{`販売中の作品 ${c.products.length}件`}</Text>
             </View>
             <View style={{ flexDirection: "row", gap: theme.space(1), alignItems: "center", justifyContent: "center" }}>
-              {/* Followed = accent fill with a check; not yet = glass (A15). */}
+              {/* Liked = accent fill with a filled heart; not yet = glass with an outline heart (A15). */}
               <Button
-                label={!signedIn ? "ログインして推し登録" : isFollowing ? "推し登録中" : "推し登録"}
+                label={!signedIn ? "ログインして Like" : isFollowing ? "Liked" : "Like"}
                 kind={signedIn && isFollowing ? "primary" : "secondary"}
-                {...(signedIn && isFollowing ? { icon: "checkmark" as const, accessibilityHint: "タップで推し登録を解除します" } : {})}
+                icon={signedIn && isFollowing ? "heart" : "heart-outline"}
+                {...(signedIn && isFollowing ? { accessibilityHint: "タップで Like を取り消します" } : {})}
                 {...(signedIn ? { accessibilityState: { selected: isFollowing } } : {})}
                 busy={busy}
                 onPress={() => void toggleFollow()}

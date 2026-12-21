@@ -151,7 +151,7 @@ export default function PurchaseScreen() {
           </Body>
           <Button label="もう一度確認する" onPress={() => void retryConfirm()} />
           <Button label="閉じる（あとで自動反映）" kind="secondary" onPress={() => router.back()} />
-          <Sub>{`反映されない場合は、マイページの「購入の復元」をお試しいただくか、このサポートIDを添えてお問い合わせください：${phase.supportId}`}</Sub>
+          <Sub>{`反映されない場合は、「Me」タブの「購入の復元」をお試しいただくか、このサポートIDを添えてお問い合わせください：${phase.supportId}`}</Sub>
         </Card>
       ) : (
         <>

@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 ---
 - launchApp
-- tapOn: "ライブラリ"
+- tapOn: "Library"
 - tapOn:
     text: ".*1時間.*|.*2時間.*|.*3時間.*"
     index: 0

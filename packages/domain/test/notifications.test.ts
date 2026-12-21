@@ -7,9 +7,9 @@ const P2 = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 describe("new-release notification content (ADR-0019)", () => {
   it("names nothing unless details are on", () => {
     const one = newReleaseContent([{ productId: P1, title: "雨の夜", castName: "あおい" }], false);
-    expect(one).toEqual({ title: "新作のお知らせ", body: "フォロー中のキャストの新作が出ました", url: `/product/${P1}` });
+    expect(one).toEqual({ title: "新作のお知らせ", body: "Like したキャストの新作が出ました", url: `/product/${P1}` });
     const two = newReleaseContent([{ productId: P1, title: "雨の夜", castName: "あおい" }, { productId: P2, title: "朝", castName: "みどり" }], false);
-    expect(two.body).toBe("フォロー中のキャストの新作が2件出ました");
+    expect(two.body).toBe("Like したキャストの新作が2件出ました");
     expect(two.url).toBe("/follows");
     expect(JSON.stringify([one, two])).not.toMatch(/あおい|雨の夜|みどり/);
   });

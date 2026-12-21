@@ -11,7 +11,7 @@ import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Artwork, Button, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
 
 /**
- * F01 推し: followed casts with a per-cast notify switch. Notifications go out only when the account
+ * F01 Like: followed casts with a per-cast notify switch. Notifications go out only when the account
  * switch in お知らせ設定 is on as well (Phase2 P2-3, ADR-0019). While the server flag is off the
  * switch only stores the preference, and the header says so.
  */
@@ -39,8 +39,8 @@ export default function Follows() {
   if (!signedIn) {
     return (
       <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
-        <TabHeader title="推し" />
-        <LoginPrompt message="ログインすると好きなキャストを推し登録できます。" onLogin={() => router.push("/login")} />
+        <TabHeader title="Like" />
+        <LoginPrompt message="ログインすると、好きなキャストを Like できます。" onLogin={() => router.push("/login")} />
       </View>
     );
   }
@@ -64,7 +64,7 @@ export default function Follows() {
       data={list}
       keyExtractor={(f) => f.castId}
       ListHeaderComponent={
-        <TabHeader title="推し">
+        <TabHeader title="Like">
           {notifications.available === false ? (
             <Sub>新作のお知らせ配信は準備中です。設定だけ先に保存できます。</Sub>
           ) : notifications.available ? (
@@ -85,7 +85,7 @@ export default function Follows() {
           loading={data.loading}
           error={data.error}
           onRetry={data.reload}
-          empty="推し登録したキャストはまだいません。"
+          empty="Like したキャストはまだいません。"
           action={{ label: "キャストを探す", onPress: () => router.navigate("/search") }}
         />
       }

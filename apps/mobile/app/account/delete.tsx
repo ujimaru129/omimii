@@ -16,7 +16,7 @@ import { Body, Button, Card, H1, H2, s, Sub } from "../../src/ui";
  */
 type Step = "explain" | "code" | "done";
 
-const DELETED = ["プロフィール・メールアドレスとの紐付け", "推しキャスト・再生位置・再生履歴", "この端末のダウンロードとオフラインライセンス"];
+const DELETED = ["プロフィール・メールアドレスとの紐付け", "Like したキャスト・再生位置・再生履歴", "この端末のダウンロードとオフラインライセンス"];
 const KEPT = ["購入・返金の記録（会計上の法定保存のため、個人を特定できない形にして保存）"];
 
 export default function DeleteAccount() {

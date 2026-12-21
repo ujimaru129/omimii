@@ -107,7 +107,7 @@ export function AccountView({ shop = false, gifts = false, email: emailNotices =
           ログアウト
         </button>
       </div>
-      <p className="sub"><a href="/account/delete" style={{ textDecoration: "underline" }}>アカウントの削除（退会）</a>：本人確認のためメールのコードを入力します。アプリのマイページからもできます。</p>
+      <p className="sub"><a href="/account/delete" style={{ textDecoration: "underline" }}>アカウントの削除（退会）</a>：本人確認のためメールのコードを入力します。アプリの「Me」タブからもできます。</p>
       <p className="sub"><a href="/legal/contact" style={{ textDecoration: "underline" }}>お問い合わせ</a></p>
     </div>
   );

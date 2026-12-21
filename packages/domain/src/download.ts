@@ -33,7 +33,7 @@ export const downloadExpectedBytes = (durationMs: number) => Math.max(0, Math.ro
 export function downloadPreflight(i: DownloadPreflightInput): DownloadPreflight {
   if (!i.online) return i.auto ? { kind: "postpone" } : { kind: "error", message: "オフラインのためダウンロードできません。" };
   if (i.wifiOnly && !i.wifi) {
-    return i.auto ? { kind: "postpone" } : { kind: "error", message: "Wi-Fi 接続時のみダウンロードする設定です。設定はマイページで変更できます。" };
+    return i.auto ? { kind: "postpone" } : { kind: "error", message: "Wi-Fi 接続時のみダウンロードする設定です。設定は「Me」タブで変更できます。" };
   }
   const expectedBytes = i.expectedBytes ?? downloadExpectedBytes(i.durationMs ?? 0);
   const need = expectedBytes + DOWNLOAD_SPACE_MARGIN;

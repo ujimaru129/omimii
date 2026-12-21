@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * New-release notifications (Phase2 P2-3, ADR-0019).
  *
- * Opt-in twice: the account-wide switch (`enabled`, off by default) AND the per-cast 推し switch
+ * Opt-in twice: the account-wide switch (`enabled`, off by default) AND the per-cast Like switch
  * (`follows.notify`, off by default). Quiet hours always exist (SPEC「就寝時間の強制通知なし」): a
  * notification due inside them waits until they end. A burst of releases is grouped into one push
  * per user, and a user gets at most one push per `NOTIFY_MIN_INTERVAL_MINUTES`.
@@ -105,7 +105,7 @@ export function newReleaseContent(items: NewReleaseItem[], showDetails: boolean)
   const one = items.length === 1;
   const url = one ? `/product/${first.productId}` : "/follows";
   if (!showDetails) {
-    return { title: "新作のお知らせ", body: one ? "フォロー中のキャストの新作が出ました" : `フォロー中のキャストの新作が${items.length}件出ました`, url };
+    return { title: "新作のお知らせ", body: one ? "Like したキャストの新作が出ました" : `Like したキャストの新作が${items.length}件出ました`, url };
   }
   if (one) return { title: clip(`${first.castName}の新作`, 60), body: clip(first.title, 120), url };
   return { title: "新作のお知らせ", body: clip(`${first.castName}「${first.title}」ほか${items.length - 1}件`, 120), url };

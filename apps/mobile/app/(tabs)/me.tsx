@@ -18,7 +18,7 @@ import { FONT_JP_BOLD, FONT_NUM_BOLD, TAB_SCREEN_BOTTOM, theme } from "../../src
 import { Button, s, Sub } from "../../src/ui";
 
 /**
- * M01 マイページ: account, purchases (restore/sync), settings, downloads, support & legal, 退会.
+ * M01 Me (マイページ): account, purchases (restore/sync), settings, downloads, support & legal, 退会.
  * 購入の復元 re-reads store receipts and asks the server to verify them; nothing is granted on the
  * client's word. A purchase made with another store account cannot be restored here (T12).
  */
@@ -99,7 +99,7 @@ export default function Me() {
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
-      <TabHeader title="マイページ" />
+      <TabHeader title="Me" />
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
         {signedIn ? (
           <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Alert, Modal, Platform, Pressable, type StyleProp, Switch, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { glassStyle } from "./glass";
-import { FONT_JP, glass, theme } from "./theme";
+import { FONT_JP, FONT_NUM_BOLD, glass, theme } from "./theme";
 import { ja, s } from "./ui";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -192,7 +192,7 @@ export function TabHeader({ title, right, children }: { title: string; right?: R
   return (
     <View style={{ paddingTop: insets.top + theme.space(1.5), gap: theme.space(1.5) }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: theme.minTap }}>
-        <Text style={s.h1} accessibilityRole="header">{title}</Text>
+        <Text style={[s.h1, /^[\x20-\x7E]+$/.test(title) && { fontFamily: FONT_NUM_BOLD, fontSize: 22, letterSpacing: -0.2 }]} accessibilityRole="header">{title}</Text>
         {right}
       </View>
       {children}

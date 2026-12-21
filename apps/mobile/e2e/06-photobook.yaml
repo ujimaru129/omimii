@@ -3,7 +3,7 @@
 appId: ${APP_ID}
 ---
 - launchApp
-- tapOn: "ライブラリ"
+- tapOn: "Library"
 - tapOn:
     text: "写真集、.*"
 - tapOn:

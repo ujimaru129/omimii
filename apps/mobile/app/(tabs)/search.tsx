@@ -63,7 +63,7 @@ export default function Search() {
       onEndReachedThreshold={0.5}
       onEndReached={list.loadMore}
       ListHeaderComponent={
-        <TabHeader title="探す">
+        <TabHeader title="Search">
           <View style={{ flexDirection: "row", alignItems: "center", ...glassStyle, borderRadius: 24, paddingLeft: 16, paddingRight: 6, minHeight: 48, gap: 8 }}>
             <Ionicons name="search" size={18} color={theme.sub} accessibilityElementsHidden importantForAccessibility="no" />
             <TextInput

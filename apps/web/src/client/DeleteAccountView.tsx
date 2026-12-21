@@ -9,7 +9,7 @@ import { Ja } from "./Ja";
  * stores ask for: anyone can read how to delete an account without installing the app.
  * The API requires a sign-in within the last 5 minutes, so a fresh e-mail code is asked first.
  */
-const DELETED = ["メールアドレスとプロフィール", "推しキャスト・再生の位置・プレイリスト・お知らせの設定", "オフライン再生・表示の権利（端末のダウンロードは使えなくなります）"];
+const DELETED = ["メールアドレスとプロフィール", "Like したキャスト・再生の位置・プレイリスト・お知らせの設定", "オフライン再生・表示の権利（端末のダウンロードは使えなくなります）"];
 const KEPT = "購入・返金の記録（会計上の法定保存のため、個人を特定できない形にして保存します）";
 
 type Step = "explain" | "code" | "done";
@@ -68,7 +68,7 @@ export function DeleteAccountView() {
       <ul>{DELETED.map((t) => <li key={t}><Ja>{t}</Ja></li>)}</ul>
       <h2 style={{ fontSize: 18 }}>保存するもの</h2>
       <p><Ja>{KEPT}</Ja></p>
-      <p className="sub"><Ja>退会しても、App Store・Google Play で支払った代金は返金されません（ストアの返金の手続きとは別です）。アプリからは、マイページの「退会」でも同じ手続きができます。</Ja></p>
+      <p className="sub"><Ja>退会しても、App Store・Google Play で支払った代金は返金されません（ストアの返金の手続きとは別です）。アプリからは、「Me」タブの「退会」でも同じ手続きができます。</Ja></p>
 
       {!ready ? <div className="spinner" aria-label="読み込み中" /> : !signedIn ? (
         <>

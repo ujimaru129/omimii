@@ -2,7 +2,7 @@
 appId: ${APP_ID}
 ---
 - launchApp
-- tapOn: "マイページ"
+- tapOn: "Me"
 - tapOn: "購入の復元"
 - extendedWaitUntil:
     notVisible: "確認中…"

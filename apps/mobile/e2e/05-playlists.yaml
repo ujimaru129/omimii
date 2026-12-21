@@ -2,7 +2,7 @@
 appId: ${APP_ID}
 ---
 - launchApp
-- tapOn: "ライブラリ"
+- tapOn: "Library"
 - tapOn:
     text: "プレイリスト、.*"
 - tapOn: "新しいプレイリストの名前"

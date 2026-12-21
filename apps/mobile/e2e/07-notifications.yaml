@@ -1,15 +1,15 @@
-# Phase2 推しの新作のお知らせ（ADR-0019、FEATURE_NOTIFICATIONS=true のサーバー、EAS の push 設定済みのビルド）。未実行（README.md）
-# 通知の受信・タップで作品画面が開くことは手動で確認（verification.md C29）：運営 CMS で推しの新作を公開 → 5 分以内に届く
+# Phase2 Like したキャストの新作のお知らせ（ADR-0019、FEATURE_NOTIFICATIONS=true のサーバー、EAS の push 設定済みのビルド）。未実行（README.md）
+# 通知の受信・タップで作品画面が開くことは手動で確認（verification.md C29）：運営 CMS で Like したキャストの新作を公開 → 5 分以内に届く
 appId: ${APP_ID}
 ---
 - launchApp:
     permissions:
       notifications: unset
-- tapOn: "マイページ"
+- tapOn: "Me"
 - tapOn:
     text: "お知らせ設定、.*"
-- assertVisible: "推しの新作のお知らせ"
-- tapOn: "推しの新作のお知らせ"
+- assertVisible: "Like したキャストの新作のお知らせ"
+- tapOn: "Like したキャストの新作のお知らせ"
 # OS の許可ダイアログ（起動時ではなく、ここで初めて出る）
 - tapOn:
     text: "Allow|許可"
@@ -23,7 +23,7 @@ appId: ${APP_ID}
 - assertVisible:
     text: "お知らせはオンです.*"
 # 後片付け：オフに戻す
-- tapOn: "マイページ"
+- tapOn: "Me"
 - tapOn:
     text: "お知らせ設定、.*"
-- tapOn: "推しの新作のお知らせ"
+- tapOn: "Like したキャストの新作のお知らせ"

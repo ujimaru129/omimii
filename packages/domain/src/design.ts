@@ -75,7 +75,7 @@ export const LEGAL_TITLES: Record<LegalDocId, string> = {
 };
 export const LEGAL_OUTLINES: Record<"contact", { sections: { heading: string; items: string[] }[] }> = {
   contact: {
-    sections: [{ heading: "お問い合わせの前に", items: ["購入が反映されない：アプリはマイページの「購入の復元」、Web は購入完了画面の再読み込みをお試しください", "返金：アプリで購入した作品は購入したストア（App Store / Google Play）で手続きします。Web で購入した作品の不具合・誤購入は、注文番号を添えてお問い合わせください（誤購入は購入日を含めて 7 日以内）", "お問い合わせの際は、表示されている「サポートID」または注文番号をお知らせください"] }],
+    sections: [{ heading: "お問い合わせの前に", items: ["購入が反映されない：アプリは「Me」タブの「購入の復元」、Web は購入完了画面の再読み込みをお試しください", "返金：アプリで購入した作品は購入したストア（App Store / Google Play）で手続きします。Web で購入した作品の不具合・誤購入は、注文番号を添えてお問い合わせください（誤購入は購入日を含めて 7 日以内）", "お問い合わせの際は、表示されている「サポートID」または注文番号をお知らせください"] }],
   },
 };
 export const LEGAL_PENDING_NOTE = "本文は運営者が作成・確認中です。以下は掲載予定の項目です（運営者確認待ち）。";

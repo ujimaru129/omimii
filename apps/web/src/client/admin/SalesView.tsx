@@ -177,7 +177,7 @@ function Report({ r }: { r: SalesReport }) {
         {r.byCast.length === 0 ? <p className="empty">この期間の動きはありません。</p> : (
           <table className="t">
             <thead>
-              <tr><th scope="col">キャスト</th><th scope="col" className="num">売上</th><th scope="col" className="num">件数</th><th scope="col" className="num">返金</th><th scope="col" className="num">試聴開始</th><th scope="col" className="num">新しい推し登録</th></tr>
+              <tr><th scope="col">キャスト</th><th scope="col" className="num">売上</th><th scope="col" className="num">件数</th><th scope="col" className="num">返金</th><th scope="col" className="num">試聴開始</th><th scope="col" className="num">新しい Like</th></tr>
             </thead>
             <tbody>
               {r.byCast.map((c) => (
