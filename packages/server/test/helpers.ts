@@ -7,6 +7,8 @@ import {
   type ApiDeps,
   createDb,
   createJwtVerifier,
+  LIMITS,
+  type LimitName,
   type RevenueCatVerifier,
   type ShopCartCheckoutInput,
   type ShopCheckoutInput,
@@ -61,6 +63,22 @@ export async function newUser(): Promise<string> {
   await db.query("insert into auth.users(id, email) values ($1, $2)", [id, `${id}@test.invalid`]);
   await db.query("insert into public.profiles(id) values ($1)", [id]);
   return id;
+}
+
+/**
+ * Spends a fixed-window rate limit (`rateLimit(db, name, subject)`) for the current window and the next,
+ * so the subject's next call is refused wherever in the window the test happens to run.
+ * Filling only the current window flakes when the call lands just past the boundary.
+ */
+export async function spendRateLimit(name: LimitName, subject: string): Promise<void> {
+  const { windowSeconds, max } = LIMITS[name];
+  await db.query(
+    `insert into rate_limits(key, window_start, hits)
+     select $1, to_timestamp(floor(extract(epoch from now()) / $2::int) * $2::int) + make_interval(secs => $2::int * i), $3::int
+       from generate_series(0, 1) i
+     on conflict (key, window_start) do update set hits = greatest(rate_limits.hits, excluded.hits)`,
+    [`${name}:${subject}`, windowSeconds, max],
+  );
 }
 
 /** Fake RevenueCat REST: the test decides which transactions the "provider" confirms. */

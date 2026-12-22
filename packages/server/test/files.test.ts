@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { verifyMediaTicket } from "@mimii/domain";
 import { afterAll, describe, expect, it } from "vitest";
 import { adminApi, createFileStore, downloadProductFile, getProduct, getProductFiles, listFileProducts } from "../src/index";
-import { db, makeDeps, newUser, tokenFor } from "./helpers";
+import { db, makeDeps, newUser, spendRateLimit, tokenFor } from "./helpers";
 
 // Phase2 P2-9: file downloads on the Web (ADR-0023). Synthetic data only; no real people, photos or voices.
 
@@ -355,6 +355,8 @@ describe("buyers", () => {
     const u = await newUser();
     await buy(u, p.sku);
     for (let i = 0; i < 30; i++) expect((await download(u, p.id, { kind: "audio", trackId: p.tracks[0] })).status).toBe(200);
+    // 30 calls can straddle a minute boundary (fixed window): pin the 31st to a spent window.
+    await spendRateLimit("fileDownload", u);
     expect((await download(u, p.id, { kind: "audio", trackId: p.tracks[0] })).status).toBe(429);
     expect((await logs(p.id))).toHaveLength(30);
     await db.query("select begin_account_deletion($1)", [u]);

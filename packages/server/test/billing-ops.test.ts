@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { AdminBillingAttention, AdminBillingEvent, AdminOrderDetail, AdminOrderPage } from "@mimii/domain";
 import { describe, expect, it } from "vitest";
 import { adminApi, billingSync, checkout, createFileStore, drainBillingInbox, reconcileBilling, stripeWebhook } from "../src/index";
-import { activeTracks, db, makeDeps, newUser, post, SEED, tokenFor } from "./helpers";
+import { activeTracks, db, makeDeps, newUser, post, SEED, spendRateLimit, tokenFor } from "./helpers";
 
 // Sprint 4: rate limits, reconciliation of missed webhooks, and the support / refund console.
 
@@ -63,13 +63,7 @@ describe("rate limits", () => {
     const ctx = makeDeps();
     const u = await newUser();
     const other = await newUser();
-    // Fill this window and the next one, so the test does not depend on where in the minute it runs.
-    await db.query(
-      `insert into rate_limits(key, window_start, hits)
-       select 'billingSync:' || $1, to_timestamp(floor(extract(epoch from now()) / 60) * 60) + make_interval(secs => 60 * i), 12
-         from generate_series(0, 1) i`,
-      [u],
-    );
+    await spendRateLimit("billingSync", u);
     const res = await billingSync(ctx.deps)(post("/v1/billing/sync", { provider: "revenuecat" }, { authorization: `Bearer ${await tokenFor(u)}` }));
     expect(res.status).toBe(429);
     expect((await res.json()).error.code).toBe("rate_limited");

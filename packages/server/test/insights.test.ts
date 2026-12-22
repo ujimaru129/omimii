@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { SalesReport } from "@mimii/domain";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminApi, createFileStore, recordEvents } from "../src/index";
-import { db, makeDeps, newUser, SEED, tokenFor } from "./helpers";
+import { db, makeDeps, newUser, SEED, spendRateLimit, tokenFor } from "./helpers";
 
 // Sprint 5: anonymous funnel counts (POST /v1/events) and the finance sales dashboard / CSV.
 // Sales use the production environment and days in 2031 so other test files' orders never mix in (royalties uses 2020 and the first open month; future months never affect it).
@@ -121,12 +121,7 @@ describe("POST /v1/events (anonymous funnel counts)", () => {
   it("rate-limits per (hashed) client address with 429", async () => {
     const ip = "198.51.100.23";
     const subject = createHmac("sha256", KEY).update(`events:${ip}`).digest("base64url").slice(0, 22);
-    await db.query(
-      `insert into rate_limits(key, window_start, hits)
-       select 'events:' || $1, to_timestamp(floor(extract(epoch from now()) / 60) * 60) + make_interval(secs => 60 * i), 60
-         from generate_series(0, 1) i`,
-      [subject],
-    );
+    await spendRateLimit("events", subject);
     const res = await send({ platform: "web", events: [{ name: "view_product", productId: SEED.story(1) }] }, ip);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);

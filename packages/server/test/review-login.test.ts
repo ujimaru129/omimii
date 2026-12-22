@@ -1,6 +1,7 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it, beforeEach } from "vitest";
 import { reviewLogin, reviewLoginConfigFromEnv, type ReviewLoginConfig } from "../src/index";
-import { db, newUser } from "./helpers";
+import { db, newUser, spendRateLimit } from "./helpers";
 
 // ADR-0035: the store reviewer's sign-in with a fixed code. Off by default, one account, no staff,
 // same answer for a wrong address and a wrong code, capped guesses, audited.
@@ -93,9 +94,11 @@ describe("review sign-in (ADR-0035)", () => {
   it("caps guesses per address", async () => {
     const t = await setup();
     const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) statuses.push((await t.call({ email: t.email, code: "0000000000" }, "203.0.113.9")).status);
-    expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
-    expect(statuses[10]).toBe(429);
+    for (let i = 0; i < 10; i++) statuses.push((await t.call({ email: t.email, code: "0000000000" }, "203.0.113.9")).status);
+    expect(statuses.every((s) => s === 401)).toBe(true);
+    // The calls can straddle a window boundary (fixed window): pin the next one to a spent window.
+    await spendRateLimit("reviewLogin", createHmac("sha256", KEY).update("review:203.0.113.9").digest("base64url").slice(0, 22));
+    expect((await t.call({ email: t.email, code: "0000000000" }, "203.0.113.9")).status).toBe(429);
     // Even the right code waits once the address is capped.
     expect((await t.call({ email: t.email, code: CODE }, "203.0.113.9")).status).toBe(429);
   });
@@ -103,9 +106,10 @@ describe("review sign-in (ADR-0035)", () => {
   it("caps guesses overall, so spreading them over addresses gains nothing", async () => {
     const t = await setup();
     const statuses: number[] = [];
-    for (let i = 0; i < 31; i++) statuses.push((await t.call({ email: t.email, code: "0000000000" })).status);
-    expect(statuses.filter((s) => s === 401)).toHaveLength(30);
-    expect(statuses[30]).toBe(429);
+    for (let i = 0; i < 30; i++) statuses.push((await t.call({ email: t.email, code: "0000000000" })).status);
+    expect(statuses.every((s) => s === 401)).toBe(true);
+    await spendRateLimit("reviewLoginAll", "all");
+    expect((await t.call({ email: t.email, code: "0000000000" })).status).toBe(429);
   });
 });
 
