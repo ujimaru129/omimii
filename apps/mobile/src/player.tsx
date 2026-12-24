@@ -117,9 +117,19 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       player.replace(source);
       if (autoplay) player.play();
       if (Platform.OS !== "web") {
-        player.setActiveForLockScreen(true, { title: item.title, artist: item.castName, ...(item.artworkUrl ? { artworkUrl: item.artworkUrl } : {}) }, {
-          showSeekBackward: true, showSeekForward: true, seekBackwardIntervalSeconds: 15, seekForwardIntervalSeconds: 15,
-        });
+        // The lock screen only takes a real URL for the artwork. Images bundled
+        // with the app (the sample app's pictures) come back as a resource name
+        // in a release build ("assets_sample_photo05"), which the native side
+        // rejects; those go without artwork. A failure here must never stop the
+        // sound, so it is caught on its own.
+        const art = item.artworkUrl && /^(https?|file):\/\//i.test(item.artworkUrl) ? item.artworkUrl : null;
+        try {
+          player.setActiveForLockScreen(true, { title: item.title, artist: item.castName, ...(art ? { artworkUrl: art } : {}) }, {
+            showSeekBackward: true, showSeekForward: true, seekBackwardIntervalSeconds: 15, seekForwardIntervalSeconds: 15,
+          });
+        } catch {
+          // Playback goes on without the lock-screen controls.
+        }
       }
     } catch (e) {
       if (seq !== loadSeq.current) return;
