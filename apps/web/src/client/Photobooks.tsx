@@ -1,5 +1,5 @@
 "use client";
-import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource } from "@mimii/domain";
+import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource, spreadHalfFraction } from "@mimii/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -291,6 +291,7 @@ export function PhotobookViewer({ id }: { id: string }) {
 
   const viewUrl = current ? images.get(`${current.id}:view`) : null;
   const position = total && page ? pagePositionLabel(page, total) : "写真はありません";
+  const halfFrac = current ? spreadHalfFraction(current.width, current.height) : 0.5;
   const halfAlt = current && half ? `${current.alt}（見開きの${half === "left" ? "左" : "右"}）` : current?.alt ?? "";
   return (
     <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
@@ -329,9 +330,10 @@ export function PhotobookViewer({ id }: { id: string }) {
           ) : imgError ? (
             <p className="gone" role="alert">写真を読み込めませんでした。通信状態を確認して、もう一度お試しください。<br /><button type="button" className="btn ghost small" onClick={() => { setImgError(false); void refresh(); }}>再読み込み</button></p>
           ) : viewUrl && half ? (
-            // One half of a spread: the whole image, twice as wide, inside a frame of half its width.
-            <div className="viewer-half" style={{ "--ar": `${current.width / 2} / ${current.height}`, "--arn": current.width / 2 / current.height } as React.CSSProperties}>
-              <img src={viewUrl} alt={halfAlt} className={half} draggable={false} />
+            // One half of a spread: the whole image, scaled so the half fills the frame. A spread wider
+            // than 4:3 has its halves cut to 2:3 pages, losing the outer edges (ADR-0043 §2a).
+            <div className="viewer-half" style={{ "--ar": `${current.width * halfFrac} / ${current.height}`, "--arn": (current.width * halfFrac) / current.height } as React.CSSProperties}>
+              <img src={viewUrl} alt={halfAlt} className={half} draggable={false} style={{ width: `${100 / halfFrac}%`, left: half === "right" ? `${-50 / halfFrac}%` : `${100 - 50 / halfFrac}%` }} />
             </div>
           ) : viewUrl ? (
             <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />

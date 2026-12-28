@@ -1,4 +1,4 @@
-import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, type PhotobookPage, photobookPages } from "@mimii/domain";
+import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, type PhotobookPage, photobookPages, spreadHalfFraction } from "@mimii/domain";
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -233,8 +233,9 @@ export default function PhotobookViewer() {
 }
 
 /**
- * The photo in a box: whole (contain), or one half of a spread — the image at twice the frame's width
- * inside a frame of half its aspect ratio, shifted left for the right half.
+ * The photo in a box: whole (contain), or one half of a spread — the image scaled so the half fills a
+ * frame of the half's shape, shifted for the right half. A spread wider than 4:3 has its halves cut to
+ * 2:3 pages, losing the outer edges (`spreadHalfFraction`, ADR-0043 §2a).
  */
 function PhotoImage({ source, item, width, height, label }: {
   source: { uri: string; headers?: Record<string, string>; cacheKey: string };
@@ -243,12 +244,14 @@ function PhotoImage({ source, item, width, height, label }: {
   if (!item.half) {
     return <Image source={source} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible />;
   }
-  const ar = item.width / 2 / item.height;
+  const frac = spreadHalfFraction(item.width, item.height);
+  const ar = (item.width * frac) / item.height;
   const fw = width / height > ar ? height * ar : width;
   const fh = fw / ar;
+  const iw = fw / frac;
   return (
     <View style={{ width: fw, height: fh, overflow: "hidden" }} accessible accessibilityRole="image" accessibilityLabel={`${label}（見開きの${item.half === "left" ? "左" : "右"}）`}>
-      <Image source={source} cachePolicy="memory" style={{ width: fw * 2, height: fh, marginLeft: item.half === "right" ? -fw : 0 }} contentFit="fill" />
+      <Image source={source} cachePolicy="memory" style={{ width: iw, height: fh, marginLeft: item.half === "right" ? -iw / 2 : fw - iw / 2 }} contentFit="fill" />
     </View>
   );
 }

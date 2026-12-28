@@ -236,6 +236,17 @@ export function photobookPages(photos: readonly { spread?: boolean; available?: 
 }
 
 /**
+ * How much of a spread one upright half shows, as a fraction of the whole image's width (ADR-0043 §2a).
+ * A spread wider than two 2:3 pages (4:3) — a camera's 3:2, say — has its halves cut to the page
+ * shape, so they stand as tall as the other pages: the outer edges go, the middle stays. A spread of
+ * 4:3 or narrower is not cut (0.5). Sideways the spread is always shown whole.
+ */
+export function spreadHalfFraction(width: number, height: number): number {
+  if (!(width > 0 && height > 0)) return 0.5;
+  return Math.min(0.5, (height * 2) / 3 / width);
+}
+
+/**
  * The page to show after the layout changes (the device turned): the first page of the same photo,
  * or the same half when it is still split.
  */

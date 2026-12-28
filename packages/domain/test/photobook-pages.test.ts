@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPages, PhotobookPhoto, sceneAt } from "../src/index";
+import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPages, PhotobookPhoto, sceneAt, spreadHalfFraction } from "../src/index";
 
 const photos = [{ spread: false }, { spread: true }, { spread: true, available: false }, {}];
 
@@ -12,6 +12,16 @@ describe("photobook pages (spreads, ADR-0043)", () => {
       { photo: 2, half: null },
       { photo: 3, half: null },
     ]);
+  });
+
+  it("upright halves of a spread wider than 4:3 are cut to 2:3 pages; 4:3 or narrower is not cut", () => {
+    // 3:2 (a camera frame, 4500×3000): each half shows 2000 of 4500 px, a 2:3 page.
+    expect(spreadHalfFraction(4500, 3000) * 4500).toBeCloseTo(2000);
+    expect((spreadHalfFraction(4500, 3000) * 4500) / 3000).toBeCloseTo(2 / 3);
+    expect(spreadHalfFraction(4000, 3000)).toBe(0.5);
+    expect(spreadHalfFraction(3000, 3000)).toBe(0.5);
+    expect(spreadHalfFraction(0, 3000)).toBe(0.5);
+    expect(spreadHalfFraction(4500, 0)).toBe(0.5);
   });
 
   it("sideways: every photo is one page, spreads whole", () => {
