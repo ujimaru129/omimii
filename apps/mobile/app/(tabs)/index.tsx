@@ -131,7 +131,7 @@ export default function Home() {
             <Shelf title="10分以内で聴ける" items={shownLast(d.short, above)} />
             <List title="まとめて聴けるセット" items={shownLast(d.story, above)} />
             <List title="眠る前に" items={shownLast(d.sleep, above)} />
-            <Shelf title="写真集" items={shownLast(d.photobooks, above)} />
+            <Shelf title="写真集" items={shownLast(d.photobooks, above)} tall />
             {d.casts.length ? <Casts casts={d.casts} /> : null}
           </>
         ) : null}
@@ -347,7 +347,8 @@ function shownLast(items: CatalogItem[], above: ReadonlySet<string>): CatalogIte
 }
 
 /** Horizontal row of 140 squares (新着 and the other shelves). */
-function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
+/** A horizontal shelf of square cards; `tall` = 2:3 upright cards (the 写真集 shelf: photobook covers are upright). */
+function Shelf({ title, items, tall }: { title: string; items: CatalogItem[]; tall?: boolean }) {
   if (!items.length) return null;
   return (
     <View style={{ gap: theme.space(1.5) }}>
@@ -358,7 +359,7 @@ function Shelf({ title, items }: { title: string; items: CatalogItem[] }) {
         keyExtractor={(i) => i.id}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: theme.space(1.5), paddingHorizontal: PAD }}
-        renderItem={({ item }) => <ProductTile item={item} onPress={() => open(item)} />}
+        renderItem={({ item }) => <ProductTile item={item} onPress={() => open(item)} {...(tall ? { tall: true, width: 128 } : {})} />}
       />
     </View>
   );

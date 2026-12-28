@@ -316,6 +316,10 @@ svg.i { width: 22px; height: 22px; fill: currentColor; }
 }
 @media (max-width: 720px) { .shelf { grid-auto-columns: 140px; gap: 12px; } }
 .shelf.cast-shelf { grid-auto-columns: 112px; }
+/* the home 写真集 shelf: photobook covers are upright, so 2:3 cards (ADR-0042 §3 例外) */
+.shelf.shelf-tall { grid-auto-columns: 148px; }
+.shelf.shelf-tall .art { aspect-ratio: 2 / 3; }
+@media (max-width: 720px) { .shelf.shelf-tall { grid-auto-columns: 128px; } }
 @media (max-width: 720px) { .shelf.cast-shelf { grid-auto-columns: 96px; } }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; list-style: none; padding: 0; margin: 0; }
 @media (max-width: 520px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }

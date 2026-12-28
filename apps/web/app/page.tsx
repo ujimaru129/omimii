@@ -80,7 +80,7 @@ function Section({ id, title, items }: { id: string; title: string; items: Items
   return (
     <section className="section" aria-labelledby={id}>
       <SectionHead id={id} title={title} />
-      <Shelf items={items} label={title} />
+      <Shelf items={items} label={title} tall={id === "s-写真集"} />
     </section>
   );
 }

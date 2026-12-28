@@ -328,12 +328,14 @@ const noImageKindOf = (item: CatalogItem): NoImageKind => (item.kind === "photob
  * the title (13 / 500, up to two lines) and 「キャスト ・ 長さ」. One button with a spoken summary.
  * Store prices are not shown here: they come from the SDK on P01.
  */
-export function PhotoCard({ item, width, onPress, badge, a11yPrefix }: {
+export function PhotoCard({ item, width, onPress, badge, a11yPrefix, tall }: {
   item: CatalogItem;
   width: number;
   onPress: () => void;
   badge?: "new" | "photobook" | null;
   a11yPrefix?: string;
+  /** 2:3 upright frame (the home 写真集 shelf, ADR-0042 §3 例外) instead of the square. */
+  tall?: boolean;
 }) {
   return (
     <PressScale
@@ -343,7 +345,7 @@ export function PhotoCard({ item, width, onPress, badge, a11yPrefix }: {
       style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.9 : 1 })}
     >
       <View>
-        <Artwork uri={item.artworkUrl} size={width} label="" seed={item.title} kind={noImageKindOf(item)} style={{ borderRadius: theme.radiusArt.card }} />
+        <Artwork uri={item.artworkUrl} size={width} {...(tall ? { height: Math.round(width * 1.5) } : {})} label="" seed={item.title} kind={noImageKindOf(item)} style={{ borderRadius: theme.radiusArt.card }} />
         {badge === "photobook" ? (
           <View style={{ position: "absolute", left: 8, top: 8, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: "center", backgroundColor: glassStrong.solid, borderWidth: 1, borderColor: glass.line }} accessibilityElementsHidden importantForAccessibility="no">
             <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 10, color: theme.text }}>写真集</Text>
@@ -399,8 +401,8 @@ export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityH
 }
 
 /** Card for horizontal shelves (H01): a 140 square card. */
-export function ProductTile({ item, onPress, width = 140 }: { item: CatalogItem; onPress: () => void; width?: number }) {
-  return <PhotoCard item={item} width={width} onPress={onPress} badge={item.kind === "photobook" || item.kind === "premium" ? "photobook" : null} />;
+export function ProductTile({ item, onPress, width = 140, tall }: { item: CatalogItem; onPress: () => void; width?: number; tall?: boolean }) {
+  return <PhotoCard item={item} width={width} tall={tall} onPress={onPress} badge={item.kind === "photobook" || item.kind === "premium" ? "photobook" : null} />;
 }
 
 /** Row for lists (H02, C01): a 48 square (radius 8), title 13 / 500 and 「種類・キャスト・長さ」. */

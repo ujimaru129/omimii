@@ -64,10 +64,11 @@ export function ProductRow({ p }: { p: CatalogItem }) {
   );
 }
 
-export function Shelf({ items, label }: { items: CatalogItem[]; label: string }) {
+/** A horizontal shelf of square cards; `tall` = 2:3 upright cards (the home 写真集 shelf). */
+export function Shelf({ items, label, tall }: { items: CatalogItem[]; label: string; tall?: boolean }) {
   if (!items.length) return null;
   return (
-    <ul className="shelf" aria-label={label}>
+    <ul className={tall ? "shelf shelf-tall" : "shelf"} aria-label={label}>
       {items.map((p) => <li key={p.id}><ProductTile p={p} /></li>)}
     </ul>
   );
