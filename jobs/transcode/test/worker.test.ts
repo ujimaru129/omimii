@@ -174,7 +174,7 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     expect(await drain()).toBe(2);
 
     const rows = (await db.query("select id, state, width, height, view_key, thumb_key, sample_staging_key, approved from photos where product_id = $1 order by position", [product])).rows;
-    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 2560, height: 1707, approved: false });
+    expect(rows[0]).toMatchObject({ id: ok, state: "ready", width: 3000, height: 2000, approved: false }); // landscape: fits 4500 × 3000, never enlarged
     expect(rows[0].view_key).toBe(`photos/${product}/${ok}/view.jpg`);
     for (const k of [rows[0].view_key, rows[0].thumb_key, rows[0].sample_staging_key]) {
       expect(await store.head("private", k)).not.toBeNull();
@@ -246,7 +246,7 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     const local = join(dir, "copy.jpg");
     await store.download("private", copies[0].view_key, local);
     const meta = await sharp(local).metadata();
-    expect([meta.width, meta.height]).toEqual([2560, 1707]); // the 2560 px viewing size
+    expect([meta.width, meta.height]).toEqual([3000, 2000]); // the viewing copy (landscape: fits 4500 × 3000)
     expect(meta.exif).toBeUndefined();
     expect((await readMark(local))?.code).toBe(mark.code);
     // The unmarked viewing copy carries no code.

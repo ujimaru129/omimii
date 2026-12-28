@@ -114,6 +114,21 @@ describe("purchase-code watermark (ADR-0021)", () => {
     expect((await readMark(sns))?.code).toBe("0ABCDEFG");
   });
 
+  it("reads the 3000 px page and the 4500 × 3000 spread viewing copies, and smaller reposts of them", async () => {
+    for (const [w, h, name] of [[2000, 3000, "page-3000"], [4500, 3000, "spread-4500"]] as const) {
+      // The same picture at each size (its texture scales with it), as a real photo would be.
+      const src = await photo(`${name}.jpg`, w, h, { base: (x, y) => 40 + 170 * (y / h) + 30 * Math.sin((x * 2560) / (w * 90)) });
+      const out = join(dir, `${name}-marked.jpg`);
+      await watermarkPhoto(src, out, "K7Q2M9XD");
+      expect((await readMark(out))?.code).toBe("K7Q2M9XD");
+      const sns = join(dir, `${name}-sns.jpg`);
+      // A repost shrunk to a 1600 px long edge (about a third of the spread). Far smaller ones (1080 px)
+      // read only sometimes, as before (ADR-0021: a deterrent, not a guarantee).
+      await sharp(out).resize(w > h ? { width: 1600 } : { height: 1600 }).jpeg({ quality: 80 }).toFile(sns);
+      expect((await readMark(sns))?.code).toBe("K7Q2M9XD");
+    }
+  });
+
   it("changes a smooth, noise-free area by about one level at most, and still reads", async () => {
     // Worst case for the eye: a clean studio-like gradient with no grain to hide anything.
     const src = await photo("smooth.jpg", 1707, 2560, { noise: 0, base: (x, y) => 30 + 60 * (y / 2560) + 10 * Math.sin(x / 200) });

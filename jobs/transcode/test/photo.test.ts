@@ -26,7 +26,7 @@ describe("photobook photo processing (ADR-0018)", () => {
     const r = await processPhoto(src, out("rotated"));
     expect(r.source).toEqual({ format: "jpeg", width: 3000, height: 4500 });
     expect(r.warnings).toEqual([]);
-    const sizes = { view: [1707, 2560], sample: [800, 1200], thumb: [320, 480] } as const;
+    const sizes = { view: [2000, 3000], sample: [800, 1200], thumb: [320, 480] } as const;
     for (const name of ["view", "sample", "thumb"] as const) {
       const o = r.outputs[name];
       expect([o.width, o.height]).toEqual(sizes[name]);
@@ -37,6 +37,16 @@ describe("photobook photo processing (ADR-0018)", () => {
       expect(m.orientation).toBeUndefined();
       expect(m.xmp).toBeUndefined();
       expect(o.sha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("a landscape photo (a spread) keeps the page height: 4500 × 3000 stays whole, larger ones fit 4500 × 3000", async () => {
+    for (const [w, h, view] of [[4500, 3000, [4500, 3000]], [6000, 4000, [4500, 3000]], [4000, 3000, [4000, 3000]], [6000, 3000, [4500, 2250]]] as const) {
+      const src = join(dir, `wide-${w}x${h}.jpg`);
+      await sharp({ create: { width: w, height: h, channels: 3, background: "#468" } }).jpeg().toFile(src);
+      const r = await processPhoto(src, out(`wide-${w}x${h}`));
+      expect([r.outputs.view.width, r.outputs.view.height]).toEqual(view);
+      expect(Math.max(r.outputs.sample.width, r.outputs.sample.height)).toBe(1200);
     }
   });
 

@@ -11,8 +11,13 @@ import { sha256File } from "./media";
  *   - is never larger than the master (no upscaling).
  * Transparent PNG / WebP areas are flattened onto white.
  */
+/**
+ * view: 3000 px on the long edge, except a landscape photo (a two-page spread), which keeps the page
+ * height: it fits 4500 × 3000 (PHOTO_SIZES / PHOTO_VIEW_LANDSCAPE in @mimii/domain, 2026-12-28).
+ */
+export const VIEW_LANDSCAPE_BOX = { width: 4500, height: 3000 } as const;
 export const PHOTO_OUTPUTS = {
-  view: { longEdge: 2560, quality: 88 },
+  view: { longEdge: 3000, quality: 88 },
   sample: { longEdge: 1200, quality: 80 },
   thumb: { longEdge: 480, quality: 78 },
 } as const;
@@ -65,7 +70,7 @@ export async function processPhoto(master: string, outFile: (name: PhotoOutputNa
     try {
       info = await sharp(master, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" })
         .rotate()
-        .resize({ width: o.longEdge, height: o.longEdge, fit: "inside", withoutEnlargement: true })
+        .resize({ ...(name === "view" && width > height ? VIEW_LANDSCAPE_BOX : { width: o.longEdge, height: o.longEdge }), fit: "inside", withoutEnlargement: true })
         .flatten({ background: "#ffffff" })
         .toColourspace("srgb")
         .jpeg({ quality: o.quality, progressive: true, mozjpeg: true })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminTrackScenes, clampPageOffset, pageFillScale, pageFitSize, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPageCount, photobookPages, photobookPagesLabel, PhotobookPhoto, photoPositionLabel, sceneAt, spreadHalfFraction } from "../src/index";
+import { AdminTrackScenes, clampPageOffset, photoViewBox, pageFillScale, pageFitSize, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPageCount, photobookPages, photobookPagesLabel, PhotobookPhoto, photoPositionLabel, sceneAt, spreadHalfFraction } from "../src/index";
 
 const photos = [{ spread: false }, { spread: true }, { spread: true, available: false }, {}];
 
@@ -37,6 +37,12 @@ describe("photobook pages (spreads, ADR-0043)", () => {
     expect(pageForPhoto(upright, 1, "right")).toBe(2);
     expect(pageForPhoto(upright, 3)).toBe(4);
     expect(pageForPhoto(upright, 99)).toBe(0);
+  });
+
+  it("viewing copies: pages up to 3000 px, spreads keep the page height (4500 × 3000)", () => {
+    expect(photoViewBox(2000, 3000)).toEqual({ width: 3000, height: 3000 });
+    expect(photoViewBox(3000, 3000)).toEqual({ width: 3000, height: 3000 });
+    expect(photoViewBox(4500, 3000)).toEqual({ width: 4500, height: 3000 });
   });
 
   it("zoom stops where the page fills that device's screen", () => {

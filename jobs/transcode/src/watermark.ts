@@ -3,7 +3,8 @@ import sharp from "sharp";
 /**
  * Per-buyer photobook watermark (ADR-0021). The buyer's purchase code (8 characters, Crockford
  * base32, random: it says nothing about the person) plus one check character is written into two
- * opposite corners of the viewing copy as a 5×7 bitmap text of 9 px cells (on a 2560 px copy).
+ * opposite corners of the viewing copy as a 5×7 bitmap text of cells 0.35 % of the long edge (11 px on a
+ * 3000 px page, 16 px on a 4500 px spread).
  * Every cell is shifted by under a level to a few levels, + or − by the glyph bit flipped by a
  * fixed pseudo-random pattern, so what is in the photo looks like faint grain, not like letters;
  * smooth areas get the smallest shift, textured areas more. `readMark` finds it again from the
@@ -18,15 +19,18 @@ import sharp from "sharp";
 
 export const MARK_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const MARK_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
-/** Long edge of the viewing copies that get marked (PHOTO_SIZES.view in @mimii/domain). */
-export const MARK_VIEW_LONG_EDGE = 2560;
+/** Long edge of the viewing copies that get marked (PHOTO_SIZES.view in @mimii/domain; 2560 before 2026-12-28). */
+export const MARK_VIEW_LONG_EDGE = 3000;
+/** A landscape viewing copy (a spread) is up to 4500 wide (PHOTO_VIEW_LANDSCAPE). */
+export const MARK_VIEW_LANDSCAPE_LONG_EDGE = 4500;
 /**
  * Cell size as a share of the long edge. 0.0035 (9 px at 2560) rather than 0.003: with 8 px cells a
  * 2560 px copy shrunk to SNS size (about 1080 px, JPEG quality 75) often did not read; 9 px does.
  * Changed together with the 2000 → 2560 viewing size, before any copy was sold (no older layout to read).
  */
 export const MARK_CELL_SHARE = 0.0035;
-const VIEW_EDGES = [MARK_VIEW_LONG_EDGE];
+// 2560: the earlier viewing size (no copy was sold at it, kept so a reading never depends on that).
+const VIEW_EDGES = [MARK_VIEW_LONG_EDGE, MARK_VIEW_LANDSCAPE_LONG_EDGE, 2560];
 /**
  * Level shift of a cell (0–255 scale, applied with random rounding), set per cell from the texture
  * around it: a smooth area (sky, studio backdrop, skin) gets the minimum, which changes about one

@@ -14,8 +14,18 @@ export const PHOTOS_MAX = 120;
 export const PHOTO_SAMPLES_MAX = 3;
 export const PHOTO_ALT_MAX = 200;
 /** Long edge of the processed sizes (the worker resizes; it never enlarges). */
-/** view: 2560 px, the size Kindle photobooks and comics are commonly made at (1600 × 2560; operator, 2026-12-16). */
-export const PHOTO_SIZES = { view: 2560, sample: 1200, thumb: 480 } as const;
+/**
+ * view: 3000 px (operator, 2026-12-28: 「長辺3000くらいはあってもいいかも？画質的に」; was 2560, the
+ * Kindle size). A landscape photo (a two-page spread) keeps the page height instead: up to 3000 high
+ * and 4500 wide (`PHOTO_VIEW_LANDSCAPE`), so each half of a 3:2 spread is as sharp as a page.
+ */
+export const PHOTO_SIZES = { view: 3000, sample: 1200, thumb: 480 } as const;
+/** The box a landscape viewing copy fits in: the page height, 3:2 wide (a 4500 × 3000 spread is kept whole). */
+export const PHOTO_VIEW_LANDSCAPE = { width: 4500, height: 3000 } as const;
+/** The box the viewing copy of a photo this size is fitted into (never enlarged). */
+export function photoViewBox(width: number, height: number): { width: number; height: number } {
+  return width > height ? { ...PHOTO_VIEW_LANDSCAPE } : { width: PHOTO_SIZES.view, height: PHOTO_SIZES.view };
+}
 export const PHOTO_CONTENT_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 export type PhotoContentType = keyof typeof PHOTO_CONTENT_TYPES;
 
