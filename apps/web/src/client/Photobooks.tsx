@@ -5,6 +5,7 @@ import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { Ja } from "./Ja";
 import { usePreparingPoll } from "./poll";
+import { DOUBLE_TAP_MS, useViewerZoom } from "./viewer-zoom";
 import { LoginPrompt, NoImage } from "./ui";
 
 /** Tickets are renewed this long before they expire (the list is fetched again). */
@@ -235,6 +236,12 @@ export function PhotobookViewer({ id }: { id: string }) {
   // Swipe: left = next, right = previous (the page turns left to right, B52). A swipe is not also a tap.
   const touch = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
+  // Zoom up to filling this screen (same rule as the app); a single click waits a moment so a double click can zoom.
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLElement | null>(null);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (navTimer.current) clearTimeout(navTimer.current); }, []);
+  const zoom = useViewerZoom(stageRef, pageRef, `${pageIndex}:${full ? "f" : "n"}`);
 
   // Current image first, then its neighbours (so next/previous feel instant), then nearby thumbnails.
   useEffect(() => {
@@ -301,25 +308,28 @@ export function PhotobookViewer({ id }: { id: string }) {
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <section className={full ? "viewer full" : "viewer"} aria-label="写真集ビューア" aria-roledescription="スライド">
         {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
-        <div className="viewer-stage" onTouchStart={(e) => {
+        <div className="viewer-stage" ref={stageRef} {...zoom.handlers} style={{ touchAction: zoom.zoomed ? "none" : "pan-y", cursor: zoom.zoomed ? "grab" : undefined }} onTouchStart={(e) => {
           const t = e.touches[0];
           touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
         }} onTouchEnd={(e) => {
           const start = touch.current;
           const t = e.changedTouches[0];
           touch.current = null;
-          if (!start || !t || total < 2) return;
+          if (!start || !t || total < 2 || zoom.zoomed || zoom.pinched()) return;
           const dx = t.clientX - start.x;
           if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) <= Math.abs(t.clientY - start.y)) return;
           swiped.current = true;
           go(dx < 0 ? 1 : -1);
         }} onClick={(e) => {
           if (swiped.current) { swiped.current = false; return; }
-          if (total < 2 || (e.target as HTMLElement).closest("button, a")) return;
+          if ((e.target as HTMLElement).closest("button, a") || zoom.pinched()) return;
+          const tap = zoom.onClickTap(e.clientX, e.clientY);
+          if (navTimer.current) { clearTimeout(navTimer.current); navTimer.current = null; }
+          if (tap !== "single" || total < 2) return;
           const r = e.currentTarget.getBoundingClientRect();
           const x = (e.clientX - r.left) / r.width;
-          if (x < 0.4) go(-1);
-          else if (x > 0.6) go(1);
+          const d = x < 0.4 ? -1 : x > 0.6 ? 1 : 0;
+          if (d) navTimer.current = setTimeout(() => { navTimer.current = null; go(d); }, DOUBLE_TAP_MS);
         }}>
           {!current ? <p className="gone">写真はありません。</p> : !current.available ? (
             <p className="gone">{current.alt}</p>
@@ -332,11 +342,11 @@ export function PhotobookViewer({ id }: { id: string }) {
           ) : viewUrl && half ? (
             // One half of a spread: the whole image, scaled so the half fills the frame. A spread wider
             // than 4:3 has its halves cut to 2:3 pages, losing the outer edges (ADR-0043 §2a).
-            <div className="viewer-half" style={{ "--ar": `${current.width * halfFrac} / ${current.height}`, "--arn": (current.width * halfFrac) / current.height } as React.CSSProperties}>
+            <div className="viewer-half" ref={(el) => { pageRef.current = el; }} style={{ "--ar": `${current.width * halfFrac} / ${current.height}`, "--arn": (current.width * halfFrac) / current.height, ...zoom.style } as React.CSSProperties}>
               <img src={viewUrl} alt={halfAlt} className={half} draggable={false} style={{ width: `${100 / halfFrac}%`, left: half === "right" ? `${-50 / halfFrac}%` : `${100 - 50 / halfFrac}%` }} />
             </div>
           ) : viewUrl ? (
-            <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} />
+            <img src={viewUrl} alt={current.alt} width={current.width} height={current.height} draggable={false} ref={(el) => { pageRef.current = el; }} style={zoom.style} />
           ) : <div className="spinner" aria-label="写真を読み込み中" />}
           {full
             ? <button type="button" className="viewer-fs" onClick={closeFull} aria-label="全画面を閉じる"><span aria-hidden="true">✕</span></button>
@@ -362,7 +372,7 @@ export function PhotobookViewer({ id }: { id: string }) {
             );
           })}
         </ol>
-        <p className="sub"><span className="key-hint">← → キーでも移動できます。</span><span className="swipe-hint">左右にスワイプしてもめくれます。</span>写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
+        <p className="sub"><span className="key-hint">← → キーでも移動できます。</span><span className="swipe-hint">左右にスワイプしてもめくれます。</span>2 回タップ（ダブルクリック）か 2 本指で広げると、画面いっぱいまで拡大できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
       </section>
     </main>
   );

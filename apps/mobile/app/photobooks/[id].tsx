@@ -15,6 +15,7 @@ import { useRotationWhileFocused } from "../../src/orientation";
 import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
 import { Button, goBack, s, StateView, Sub } from "../../src/ui";
+import { ZoomStage } from "../../src/zoom-stage";
 
 /** Tickets are renewed this long before they expire (the photobook is fetched again). */
 const RENEW_BEFORE_MS = 30_000;
@@ -55,6 +56,8 @@ export default function PhotobookViewer() {
   const [license, setLicense] = useState<LicenseState | null>(null);
   const [index, setIndex] = useState(0);
   const [immersive, setImmersive] = useState(false);
+  // A page is zoomed or being pinched: the page swipe stops until it is whole again.
+  const [zooming, setZooming] = useState(false);
   // Where this screen really is on the display: anything drawn above it (the preview strip of the
   // 見本アプリ) already covers the status bar, so the photo is sized and centred in what is left.
   const rootRef = useRef<ComponentRef<typeof View>>(null);
@@ -177,17 +180,25 @@ export default function PhotobookViewer() {
         initialScrollIndex={pages.length ? Math.min(index, pages.length - 1) : undefined}
         horizontal
         pagingEnabled
+        scrollEnabled={!zooming}
+        // The page on screen decides which stage may zoom (`active`).
+        extraData={index}
         showsHorizontalScrollIndicator={false}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         initialNumToRender={2}
         windowSize={3}
-        renderItem={({ item }) => {
+        renderItem={({ item, index: i }) => {
           const label = `${pagePositionLabel(item, photos)}：${item.alt}`;
+          const shows = item.available && (local || item.online?.view);
+          // The shape on screen: the photo, or the page shape of a spread half (ADR-0043 §2a).
+          const aspect = !shows ? 0 : item.half ? (item.width * spreadHalfFraction(item.width, item.height)) / item.height : item.width / item.height;
           return (
-            // A tap (not a swipe) shows or hides everything around the photo. Screen readers use the ⤢ / ✕ button.
-            <Pressable accessible={false} onPress={() => setImmersive((v) => !v)} style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
+            // A tap (not a swipe) shows or hides everything around the photo; pinch or a double tap zooms,
+            // up to filling this screen. Screen readers use the ⤢ / ✕ button.
+            <View style={{ width, height: stageH, backgroundColor: theme.stage }}>
+            <ZoomStage width={width} height={stageH} aspect={aspect} active={i === index} onTap={() => setImmersive((v) => !v)} onZoomingChange={(z) => { if (i === index || !z) setZooming(z); }}>
               {!item.available ? (
                 <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
               ) : local ? (
@@ -199,7 +210,8 @@ export default function PhotobookViewer() {
                   {status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
                 </Text>
               )}
-            </Pressable>
+            </ZoomStage>
+            </View>
           );
         }}
       />
@@ -219,7 +231,7 @@ export default function PhotobookViewer() {
         {sideways ? null : <>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
         {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、見開きで見られます。</Sub> : null}
-        <Sub>左右にスワイプしてめくれます。写真をタップすると全画面で見られます。</Sub>
+        <Sub>左右にスワイプしてめくれます。写真をタップすると全画面、2 回タップか 2 本指で広げると画面いっぱいまで拡大できます。</Sub>
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
         <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
           {savedDone

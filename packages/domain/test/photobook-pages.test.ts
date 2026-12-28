@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPageCount, photobookPages, photobookPagesLabel, PhotobookPhoto, photoPositionLabel, sceneAt, spreadHalfFraction } from "../src/index";
+import { AdminTrackScenes, clampPageOffset, pageFillScale, pageFitSize, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPageCount, photobookPages, photobookPagesLabel, PhotobookPhoto, photoPositionLabel, sceneAt, spreadHalfFraction } from "../src/index";
 
 const photos = [{ spread: false }, { spread: true }, { spread: true, available: false }, {}];
 
@@ -37,6 +37,25 @@ describe("photobook pages (spreads, ADR-0043)", () => {
     expect(pageForPhoto(upright, 1, "right")).toBe(2);
     expect(pageForPhoto(upright, 3)).toBe(4);
     expect(pageForPhoto(upright, 99)).toBe(0);
+  });
+
+  it("zoom stops where the page fills that device's screen", () => {
+    // A 2:3 page on a 390×720 stage: fitted 390×585, fills at 720/585 (the sides go off screen).
+    expect(pageFitSize(2 / 3, 390, 720)).toEqual({ width: 390, height: 585 });
+    expect(pageFillScale(390, 585, 390, 720)).toBeCloseTo(720 / 585);
+    // A 3:2 spread sideways on 844×340: fitted 510×340, fills at 844/510.
+    expect(pageFitSize(1.5, 844, 340)).toEqual({ width: 510, height: 340 });
+    expect(pageFillScale(510, 340, 844, 340)).toBeCloseTo(844 / 510);
+    // Already filling, or nothing to show: no zoom.
+    expect(pageFillScale(390, 720, 390, 720)).toBe(1);
+    expect(pageFillScale(0, 0, 390, 720)).toBe(1);
+    expect(pageFitSize(0, 390, 720)).toEqual({ width: 390, height: 720 });
+    // Panning keeps the page over the screen: 585×1.2308 = 720 tall → no vertical room; width 480 → 45 each side.
+    const s = 720 / 585;
+    expect(clampPageOffset(100, 585, s, 720)).toBeCloseTo(0);
+    expect(clampPageOffset(100, 390, s, 390)).toBeCloseTo(45);
+    expect(clampPageOffset(-100, 390, s, 390)).toBeCloseTo(-45);
+    expect(clampPageOffset(10, 390, 1, 390)).toBe(0);
   });
 
   it("counts pages: a spread is 2 pages, and position text uses page numbers", () => {

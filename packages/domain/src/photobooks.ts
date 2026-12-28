@@ -261,6 +261,30 @@ export function pageForPhoto(pages: readonly PhotobookPage[], photo: number, hal
   return first >= 0 ? first : 0;
 }
 
+// ------------------------------------------------------------------------------- zoom (2026-12-28)
+/**
+ * Zoom in the viewer (operator: 「各端末合わせの画面いっぱいまでの拡大で止める」). A page starts whole
+ * (fitted, the black bands showing) and zooms up to filling the screen of that device and no further:
+ * the larger of the two ratios between the screen and the fitted page. 1 = no zoom (the page already fills it).
+ */
+export function pageFitSize(aspect: number, boxW: number, boxH: number): { width: number; height: number } {
+  if (!(aspect > 0 && boxW > 0 && boxH > 0)) return { width: Math.max(0, boxW), height: Math.max(0, boxH) };
+  const width = boxW / boxH > aspect ? boxH * aspect : boxW;
+  return { width, height: width / aspect };
+}
+
+/** The most a fitted page zooms: until it fills the box (both sides covered). */
+export function pageFillScale(fitW: number, fitH: number, boxW: number, boxH: number): number {
+  if (!(fitW > 0 && fitH > 0 && boxW > 0 && boxH > 0)) return 1;
+  return Math.max(1, boxW / fitW, boxH / fitH);
+}
+
+/** Keeps a zoomed page's edges on or beyond the screen's edges (offset from the centre, one axis). */
+export function clampPageOffset(offset: number, fitted: number, scale: number, box: number): number {
+  const room = Math.max(0, (fitted * scale - box) / 2);
+  return Math.min(room, Math.max(-room, offset));
+}
+
 /**
  * Photobooks are counted in pages everywhere buyers see a number (2026-12-28, operator: 「表記の仕方は
  * ほんと同じに」「見開きは 2p 扱い」): a two-page spread is 2 pages, any other photo 1.
