@@ -106,6 +106,8 @@ export type PhotoSample = z.infer<typeof PhotoSample>;
 /** Product detail (P01/W01) for a premium product. */
 export const PhotobookInfo = z.object({
   photoCount: z.int().nonnegative(),
+  /** Pages, the way people count them: a two-page spread is 2 (shown to buyers; `photoCount` is files). */
+  pageCount: z.int().nonnegative(),
   samples: z.array(PhotoSample),
   /** The signed-in user can view this photobook (paid, not refunded). */
   owned: z.boolean(),
@@ -143,6 +145,8 @@ export const PhotobookSummary = z.object({
   title: z.string(),
   cast: CastRef,
   photoCount: z.int().nonnegative(),
+  /** Pages: a two-page spread is 2 (what the library shows). */
+  pageCount: z.int().nonnegative(),
   /** First public sample (cover). */
   coverUrl: z.url().nullable(),
   purchasedAt: z.iso.datetime(),
@@ -257,13 +261,37 @@ export function pageForPhoto(pages: readonly PhotobookPage[], photo: number, hal
   return first >= 0 ? first : 0;
 }
 
-/** Position text for a page: 「12枚目（全40枚）」, with 「・左」「・右」 for the halves of a spread. */
-export function pagePositionLabel(page: PhotobookPage, total: number): string {
-  const base = photoPositionLabel(page.photo, total);
-  return page.half ? base.replace("枚目", `枚目・見開きの${page.half === "left" ? "左" : "右"}`) : base;
+/**
+ * Photobooks are counted in pages everywhere buyers see a number (2026-12-28, operator: 「表記の仕方は
+ * ほんと同じに」「見開きは 2p 扱い」): a two-page spread is 2 pages, any other photo 1.
+ */
+export function photobookPageCount(photos: readonly { spread?: boolean }[]): number {
+  return photos.reduce((n, p) => n + (p.spread ? 2 : 1), 0);
 }
 
-/** "12 / 40" style position text, also read by screen readers. */
-export function photoPositionLabel(index: number, total: number): string {
-  return `${index + 1}枚目（全${total}枚）`;
+/** 「80ページ」: the one way a photobook's size is written (product pages, lists, library). */
+export function photobookPagesLabel(pages: number): string {
+  return `${pages}ページ`;
+}
+
+/** The first page number of a photo (1-based): the pages of the photos before it, plus one. */
+function firstPageOf(photos: readonly { spread?: boolean }[], index: number): number {
+  return photobookPageCount(photos.slice(0, index)) + 1;
+}
+
+/**
+ * Position text for a viewer page: 「14ページ（全80ページ）」. Upright, the halves of a spread are
+ * pages of their own (「15ページ」「16ページ」); a spread shown whole is 「15-16ページ」.
+ */
+export function pagePositionLabel(page: PhotobookPage, photos: readonly { spread?: boolean }[]): string {
+  const first = firstPageOf(photos, page.photo);
+  const total = photobookPageCount(photos);
+  const spread = photos[page.photo]?.spread ?? false;
+  const at = page.half === "right" ? `${first + 1}` : page.half === "left" || !spread ? `${first}` : `${first}-${first + 1}`;
+  return `${at}ページ（全${total}ページ）`;
+}
+
+/** Position text for a whole photo (thumbnails, scene photos): 「15-16ページ（全80ページ）」 for a spread. */
+export function photoPositionLabel(index: number, photos: readonly { spread?: boolean }[]): string {
+  return pagePositionLabel({ photo: index, half: null }, photos);
 }

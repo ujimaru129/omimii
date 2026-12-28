@@ -102,10 +102,11 @@ const blockers = async (product: string) =>
   (await db.query<{ b: string }>("select b from publish_blockers($1,'sandbox') b", [product])).rows.map((r) => r.b).sort();
 
 /** Complete, published premium product with 3 photos (1 sample) and active photo rights. */
-async function publishedPremium(): Promise<{ id: string; slug: string; track: string; photos: string[] }> {
+async function publishedPremium(opts: { firstIsSpread?: boolean } = {}): Promise<{ id: string; slug: string; track: string; photos: string[] }> {
   const p = await premium();
   const photos = [await processedPhoto(p.id), await processedPhoto(p.id), await processedPhoto(p.id)];
   for (const ph of photos) expect((await cms("POST", `photos/${ph}/review`, EDITOR, { approved: true })).status).toBe(200);
+  if (opts.firstIsSpread) expect((await cms("PUT", `photos/${photos[0]}/spread`, EDITOR, { spread: true })).status).toBe(200);
   expect((await cms("POST", `photos/${photos[0]}/sample`, EDITOR, { sample: true })).status).toBe(200);
   expect((await cms("POST", `products/${p.id}/photo-rights`, ADMIN, {
     holder: "テスト写真事務所（架空）", termsRef: "TEST-ONLY-PHOTO-RIGHTS", startsAt: "2026-01-01T00:00:00+09:00", endsAt: null, continuingAccess: true,
@@ -342,11 +343,13 @@ describe("CMS photo editing (editor; blocking and rights: admin)", () => {
 
 describe("buying and viewing (grants only from apply_verified_purchase)", () => {
   it("product page: public samples, photo count, ownership; owning the voice as a single does not own the photos", async () => {
-    const p = await publishedPremium();
+    // The first photo (2400×1600) is a two-page spread: buyers see pages, so 3 photos make 4 pages.
+    const p = await publishedPremium({ firstIsSpread: true });
     const anon = await loadProduct(deps, p.slug, null);
     expect(anon?.kind).toBe("premium");
     expect(anon?.photobook).toEqual({
       photoCount: 3,
+      pageCount: 4,
       samples: [{ url: `https://previews.test/artwork/photobooks/${p.id}/${p.photos[0]}.jpg`, width: 1200, height: 800, alt: "窓辺で笑う横顔（テスト用の説明）" }],
       owned: false,
     });
@@ -395,7 +398,7 @@ describe("buying and viewing (grants only from apply_verified_purchase)", () => 
 
     await buy(u, p.slug);
     const list = await get(listPhotobooks(deps), "/v1/photobooks", u);
-    expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, photoCount: 3, coverUrl: `https://previews.test/artwork/photobooks/${p.id}/${p.photos[0]}.jpg` })]);
+    expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, photoCount: 3, pageCount: 3, coverUrl: `https://previews.test/artwork/photobooks/${p.id}/${p.photos[0]}.jpg` })]);
     // Right after the purchase the buyer's watermarked copies are being made (ADR-0021): thumbnails
     // only, no viewing size; never the unmarked copy.
     const preparing = await openBook(u, p.id);

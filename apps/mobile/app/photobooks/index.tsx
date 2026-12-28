@@ -1,3 +1,4 @@
+import { photobookPageCount } from "@mimii/domain";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
@@ -9,7 +10,7 @@ import { useConnectivity } from "../../src/prefs";
 import { FONT_JP, theme } from "../../src/theme";
 import { Artwork, goBack, ja, s, StateView, Sub } from "../../src/ui";
 
-type Row = { productId: string; title: string; castName: string; photoCount: number; coverUrl: string | null; saved: boolean };
+type Row = { productId: string; title: string; castName: string; pageCount: number; coverUrl: string | null; saved: boolean };
 
 /**
  * L01 → 写真集 (PREMIUM, ADR-0018): the account's photobooks. Opened from the library tab.
@@ -23,9 +24,9 @@ export default function Photobooks() {
   useFocusEffect(useCallback(() => void books.reload(), [books.reload]));
   const savedIds = new Set(offline.books.filter((b) => b.status === "done").map((b) => b.productId));
   const rows: Row[] = net.online
-    ? books.items.map((b) => ({ productId: b.productId, title: b.title, castName: b.cast.name, photoCount: b.photoCount, coverUrl: b.coverUrl, saved: savedIds.has(b.productId) }))
+    ? books.items.map((b) => ({ productId: b.productId, title: b.title, castName: b.cast.name, pageCount: b.pageCount, coverUrl: b.coverUrl, saved: savedIds.has(b.productId) }))
     : offline.books.filter((b) => b.status === "done").map((b) => ({
-      productId: b.productId, title: b.title, castName: b.castName, photoCount: b.photos.filter((p) => p.available).length, coverUrl: null, saved: true,
+      productId: b.productId, title: b.title, castName: b.castName, pageCount: photobookPageCount(b.photos.filter((p) => p.available)), coverUrl: null, saved: true,
     }));
   const banner = !net.online
     ? offline.supported ? "オフラインです。この端末に保存した写真集だけ表示しています。" : "写真集はオンラインのときに表示できます。"
@@ -50,13 +51,13 @@ export default function Photobooks() {
             style={({ pressed }) => [s.card, { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), opacity: pressed ? 0.75 : 1 }]}
             onPress={() => router.push({ pathname: "/photobooks/[id]", params: { id: item.productId } })}
             accessibilityRole="button"
-            accessibilityLabel={`${item.title}、${item.castName}、${item.photoCount}枚${item.saved ? "、この端末に保存済み" : ""}`}
+            accessibilityLabel={`${item.title}、${item.castName}、${item.pageCount}ページ${item.saved ? "、この端末に保存済み" : ""}`}
             accessibilityHint="写真集を開きます"
           >
             <Artwork uri={item.coverUrl} size={72} height={108} label="" seed={item.title} kind="photobook" />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
-              <Sub>{`${item.castName}・${item.photoCount}枚`}</Sub>
+              <Sub>{`${item.castName}・${item.pageCount}ページ`}</Sub>
               {item.saved ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                   <Icon name="checkmark-circle" size={14} color={theme.accent} />

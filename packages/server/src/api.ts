@@ -163,8 +163,9 @@ export async function isCardOnlySlug(deps: Pick<CatalogReadDeps, "db">, slug: st
 
 /** Public part of a premium product: photo count, reviewed public samples, and ownership. */
 async function loadPhotobookInfo(deps: CatalogReadDeps, productId: string, userId: string | null): Promise<PhotobookInfo> {
-  const r = await deps.db.query<{ n: number; samples: { key: string; width: number; height: number; alt: string | null }[] | null; owned: boolean }>(
+  const r = await deps.db.query<{ n: number; pages: number; samples: { key: string; width: number; height: number; alt: string | null }[] | null; owned: boolean }>(
     `select (select count(*)::int from public.photos where product_id = $1 and state = 'ready' and approved) as n,
+            (select coalesce(sum(case when spread then 2 else 1 end), 0)::int from public.photos where product_id = $1 and state = 'ready' and approved) as pages,
             (select json_agg(json_build_object('key', sample_key, 'width', width, 'height', height, 'alt', alt_text) order by position)
                from public.photos where product_id = $1 and sample_key is not null and approved and not blocked) as samples,
             coalesce($2::uuid is not null and public.has_photobook_access($2, $1, $3), false) as owned`,
@@ -173,6 +174,7 @@ async function loadPhotobookInfo(deps: CatalogReadDeps, productId: string, userI
   const x = r.rows[0];
   return {
     photoCount: x?.n ?? 0,
+    pageCount: x?.pages ?? 0,
     // Sample copies are limited to 1200 px on the long edge (PHOTO_SIZES.sample).
     samples: (x?.samples ?? []).map((s) => {
       const scale = Math.min(1, PHOTO_SIZES.sample / Math.max(s.width, s.height));

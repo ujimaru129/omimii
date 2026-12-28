@@ -130,7 +130,7 @@ export default function PhotobookViewer() {
   }
   const page = pages[Math.min(index, Math.max(pages.length - 1, 0))];
   shown.current = page ? { photo: page.photo, half: page.half } : null;
-  const positionText = page && total ? pagePositionLabel(page, total) : "写真はありません";
+  const positionText = page && total ? pagePositionLabel(page, photos) : "写真はありません";
   useEffect(() => {
     if (total) AccessibilityInfo.announceForAccessibility(positionText);
   }, [positionText, total]);
@@ -184,7 +184,7 @@ export default function PhotobookViewer() {
         initialNumToRender={2}
         windowSize={3}
         renderItem={({ item }) => {
-          const label = `${pagePositionLabel(item, total)}：${item.alt}`;
+          const label = `${pagePositionLabel(item, photos)}：${item.alt}`;
           return (
             // A tap (not a swipe) shows or hides everything around the photo. Screen readers use the ⤢ / ✕ button.
             <Pressable accessible={false} onPress={() => setImmersive((v) => !v)} style={{ width, height: stageH, alignItems: "center", justifyContent: "center", backgroundColor: theme.stage }}>
@@ -218,7 +218,7 @@ export default function PhotobookViewer() {
         </View>
         {sideways ? null : <>
         {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
-        {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、1 枚で見られます。</Sub> : null}
+        {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、見開きで見られます。</Sub> : null}
         <Sub>左右にスワイプしてめくれます。写真をタップすると全画面で見られます。</Sub>
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
         <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>

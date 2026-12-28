@@ -30,10 +30,11 @@ export function listPhotobooks(deps: PhotobookDeps): Handler {
     enabled(deps);
     const user = await requireUser(req, deps.verifyJwt);
     const r = await deps.db.query<{
-      product_id: string; slug: string; title: string; cast_slug: string; cast_name: string; photo_count: number; cover_key: string | null; purchased_at: Date;
+      product_id: string; slug: string; title: string; cast_slug: string; cast_name: string; photo_count: number; page_count: number; cover_key: string | null; purchased_at: Date;
     }>(
       `select p.id as product_id, p.slug, p.title, c.slug as cast_slug, c.name as cast_name,
               (select count(*)::int from public.photos ph where ph.product_id = p.id and ph.state = 'ready' and ph.approved) as photo_count,
+              (select coalesce(sum(case when ph.spread then 2 else 1 end), 0)::int from public.photos ph where ph.product_id = p.id and ph.state = 'ready' and ph.approved) as page_count,
               (select ph.sample_key from public.photos ph where ph.product_id = p.id and ph.sample_key is not null order by ph.position limit 1) as cover_key,
               (select min(o.paid_at) from public.orders o where o.user_id = $1 and o.product_id = p.id and o.environment = $2
                   and o.state in ('paid','partially_refunded')) as purchased_at
@@ -48,6 +49,7 @@ export function listPhotobooks(deps: PhotobookDeps): Handler {
       title: x.title,
       cast: { slug: x.cast_slug, name: x.cast_name },
       photoCount: x.photo_count,
+      pageCount: x.page_count,
       coverUrl: x.cover_key ? `${deps.previewBaseUrl}/${x.cover_key}` : null,
       purchasedAt: x.purchased_at.toISOString(),
     }));

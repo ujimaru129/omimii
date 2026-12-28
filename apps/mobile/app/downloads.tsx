@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { formatDuration } from "@mimii/domain";
+import { formatDuration, photobookPageCount } from "@mimii/domain";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
@@ -180,16 +180,16 @@ function SavedPhotobookRow({ book }: { book: SavedBook }) {
     void licenseState(book.productId).then((l) => live && setLicense(l));
     return () => { live = false; };
   }, [book.status, book.productId, book.licenseExpiresAt, licenseState]);
-  const count = book.photos.filter((p) => p.available).length;
+  const pages = photobookPageCount(book.photos.filter((p) => p.available));
   const detail = book.status === "saving"
     ? `保存中 ${Math.round(book.progress * 100)}%`
     : [formatBytes(book.bytes), license ? (license.ok ? `オフライン表示 ${formatRemaining(license.remainingMs)}` : "期限切れ（オンラインで開くと更新）") : null].filter(Boolean).join("・");
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1.5), paddingVertical: theme.space(1.5) }}>
       <Artwork uri={null} size={48} height={72} label="" seed={book.title} kind="photobook" />
-      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${book.title}、${book.castName}、${count}枚、${detail}`}>
+      <View style={{ flex: 1, gap: 3 }} accessible accessibilityLabel={`${book.title}、${book.castName}、${pages}ページ、${detail}`}>
         <Text style={s.body} numberOfLines={1}>{book.title}</Text>
-        <Sub numberOfLines={1}>{`${book.castName}・${count}枚`}</Sub>
+        <Sub numberOfLines={1}>{`${book.castName}・${pages}ページ`}</Sub>
         {book.status === "saving" ? <ProgressBar value={book.progress} /> : null}
         <Text style={[s.sub, license && !license.ok ? { color: theme.error } : null]} numberOfLines={2}>{detail}</Text>
       </View>

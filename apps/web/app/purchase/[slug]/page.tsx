@@ -27,7 +27,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ slug:
         <div className="item-head-t">
           <b><Ja>{p.title}</Ja></b>
           <span className="sub">{p.kind === "photobook"
-            ? `${p.cast.name}・${KIND_LABEL[p.kind]}・写真${p.photobook?.photoCount ?? 0}枚`
+            ? `${p.cast.name}・${KIND_LABEL[p.kind]}・${p.photobook?.pageCount ?? 0}ページ`
             : `${p.cast.name}・${KIND_LABEL[p.kind]}・${p.tracks.length}本・合計${formatDuration(p.durationMs)}`}</span>
         </div>
       </div>

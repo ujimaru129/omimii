@@ -23,11 +23,12 @@ export const KIND_LABEL = { short: "シングル", story: "セット", sleep: "�
 export const KIND_LABEL_EN = { short: "SINGLE", story: "SET", sleep: "LONG", premium: "PHOTO + VOICE", photobook: "PHOTOBOOK" } as const;
 
 /**
- * Short "how much is in it" text for a catalog item: listening time, or the photo count for a
+ * Short "how much is in it" text for a catalog item: listening time, or the page count for a
  * photobook-only product (it has no audio, ADR-0020).
  */
-export function itemLengthLabel(p: { kind: keyof typeof KIND_LABEL; durationMs: number; photoCount?: number | undefined }): string {
-  if (p.kind === "photobook") return `写真${p.photoCount ?? 0}枚`;
+export function itemLengthLabel(p: { kind: keyof typeof KIND_LABEL; durationMs: number; photoCount?: number | undefined; pageCount?: number | undefined }): string {
+  // Pages, a spread counted as 2 (photobookPagesLabel); photoCount only for an older server.
+  if (p.kind === "photobook") return `${p.pageCount ?? p.photoCount ?? 0}ページ`;
   return formatDuration(p.durationMs);
 }
 

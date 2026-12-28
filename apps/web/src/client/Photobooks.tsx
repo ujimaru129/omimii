@@ -1,5 +1,5 @@
 "use client";
-import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photoPositionLabel, type PhotoSource, spreadHalfFraction } from "@mimii/domain";
+import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photobookPageCount, photoPositionLabel, type PhotoSource, spreadHalfFraction } from "@mimii/domain";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
@@ -47,7 +47,7 @@ export function LibraryPhotobooks() {
             <a href={`/library/photobooks/${b.productId}`}>
               {b.coverUrl ? <img src={b.coverUrl} alt="" loading="lazy" /> : <NoImage kind="photo" className="ph" />}
               <b><Ja>{b.title}</Ja></b>
-              <span className="sub">{`${b.cast.name}・${b.photoCount}枚`}</span>
+              <span className="sub">{`${b.cast.name}・${b.pageCount}ページ`}</span>
             </a>
           </li>
         ))}
@@ -290,14 +290,14 @@ export function PhotobookViewer({ id }: { id: string }) {
   if (!book) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
 
   const viewUrl = current ? images.get(`${current.id}:view`) : null;
-  const position = total && page ? pagePositionLabel(page, total) : "写真はありません";
+  const position = total && page ? pagePositionLabel(page, photos) : "写真はありません";
   const halfFrac = current ? spreadHalfFraction(current.width, current.height) : 0.5;
   const halfAlt = current && half ? `${current.alt}（見開きの${half === "left" ? "左" : "右"}）` : current?.alt ?? "";
   return (
     <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
       <a href="/library" className="back-link">‹ ライブラリ</a>
       <h1 className="viewer-title">{book.title}</h1>
-      <p className="sub viewer-links" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${total}枚・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
+      <p className="sub viewer-links" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${photobookPageCount(photos)}ページ・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <section className={full ? "viewer full" : "viewer"} aria-label="写真集ビューア" aria-roledescription="スライド">
         {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
@@ -349,13 +349,13 @@ export function PhotobookViewer({ id }: { id: string }) {
           <button type="button" className="btn ghost" onClick={() => go(1)} disabled={pageIndex >= pageCount - 1} aria-label="次の写真"><span className="vb-word" aria-hidden="true">次の写真</span><span aria-hidden="true">›</span></button>
         </div>
         {current?.available ? <p className="viewer-cap">{current.alt}</p> : null}
-        {half ? <p className="viewer-cap">見開きの写真です。画面を横長にすると、1&nbsp;枚で見られます。</p> : null}
+        {half ? <p className="viewer-cap">見開きの写真です。画面を横長にすると、見開きで見られます。</p> : null}
         <ol className="viewer-thumbs" aria-label="写真の一覧">
           {photos.map((ph, i) => {
             const t = images.get(`${ph.id}:thumb`);
             return (
               <li key={ph.id}>
-                <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, total)}：${ph.alt}`} onClick={() => { setImgError(false); setPageIndex(pageForPhoto(pages, i)); }}>
+                <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, photos)}：${ph.alt}`} onClick={() => { setImgError(false); setPageIndex(pageForPhoto(pages, i)); }}>
                   {t ? <img src={t} alt="" draggable={false} /> : <span className="sub" style={{ display: "grid", placeItems: "center", height: "100%" }} aria-hidden="true">{i + 1}</span>}
                 </button>
               </li>

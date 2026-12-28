@@ -70,6 +70,7 @@ interface CatalogRow {
   artwork_url: string | null;
   sample_key: string | null;
   photo_count: number | null;
+  page_count: number | null;
 }
 
 // Published, on-sale products of published casts. Delisted / out-of-window products are excluded
@@ -79,7 +80,7 @@ const CATALOG_SQL = `
     select p.id, p.slug, p.title, p.kind, p.price_jpy, p.published_at,
            c.slug as cast_slug, c.name as cast_name,
            agg.track_count, agg.duration_ms, agg.tags, agg.artwork_url,
-           ph.sample_key, ph.photo_count
+           ph.sample_key, ph.photo_count, ph.page_count
       from public.products p
       join public.casts c on c.id = p.cast_id and c.published
       cross join lateral (
@@ -97,6 +98,7 @@ const CATALOG_SQL = `
       -- the cover when there is no approved track artwork (a photobook-only product has no tracks).
       left join lateral (
         select count(*) filter (where ph1.state = 'ready' and ph1.approved)::int as photo_count,
+               coalesce(sum(case when ph1.spread then 2 else 1 end) filter (where ph1.state = 'ready' and ph1.approved), 0)::int as page_count,
                (array_agg(ph1.sample_key order by ph1.position)
                   filter (where ph1.sample_key is not null and ph1.approved and not ph1.blocked))[1] as sample_key
           from public.photos ph1 where ph1.product_id = p.id and p.kind in ('premium','photobook')
@@ -143,7 +145,7 @@ function toCatalogItem(r: CatalogRow, sampleBaseUrl: string | undefined): Catalo
     artworkUrl: r.artwork_url ?? sampleUrl,
     webPriceJpy: r.price_jpy,
     publishedAt: r.published_at.toISOString(),
-    ...(r.photo_count != null && (r.kind === "premium" || r.kind === "photobook") ? { photoCount: r.photo_count } : {}),
+    ...(r.photo_count != null && (r.kind === "premium" || r.kind === "photobook") ? { photoCount: r.photo_count, pageCount: r.page_count ?? r.photo_count } : {}),
   };
 }
 

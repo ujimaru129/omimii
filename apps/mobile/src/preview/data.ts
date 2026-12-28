@@ -189,7 +189,7 @@ if (process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1") {
       id: SAMPLE_BOOK_ID,
       slug: "sample-photobook",
       title: "見本の写真集（見開き入り）",
-      description: "見本アプリ用の写真集です。縦の写真 8 枚と、見開きの写真 1 枚（4 枚目）が入っています。写真は見本として作った絵です。",
+      description: "見本アプリ用の写真集です。全 10 ページで、4-5 ページが見開きです。写真は見本として作った絵です。",
       kind: "photobook",
       castIndex: 0,
       trackIds: [],
@@ -201,7 +201,7 @@ if (process.env.EXPO_PUBLIC_SAMPLE_BUILD === "1") {
       id: SAMPLE_BOOK_VOICE_ID,
       slug: "sample-photobook-voice",
       title: "見本の写真集＋ボイス",
-      description: "見本アプリ用の、写真集と音声のセットです。写真 6 枚（3 枚目が見開き）と、ボイス 2 本（試験用の音）が入っています。",
+      description: "見本アプリ用の、写真集と音声のセットです。写真集 7 ページ（3-4 ページが見開き）と、ボイス 2 本（試験用の音）が入っています。",
       kind: "premium",
       castIndex: 0,
       trackIds: voice.map((t) => t.id),
@@ -229,6 +229,12 @@ export function sampleBookScenes(productId: string): { trackId: string; startMs:
 }
 
 /** The photos of a sample photobook work, in page order (見本アプリ only). */
+/** Photos and pages of a sample book (a spread is 2 pages, like the server's pageCount). */
+function sampleBookCounts(productId: string): { photoCount: number; pageCount: number } {
+  const order = SAMPLE_BOOKS[productId]?.order ?? [];
+  return { photoCount: order.length, pageCount: order.reduce<number>((n, x) => n + (x === "spread" ? 2 : 1), 0) };
+}
+
 export function sampleBookPages(productId: string, m: SampleMedia): { url: string; width: number; height: number; spread: boolean; alt: string }[] {
   let n = 0;
   return (SAMPLE_BOOKS[productId]?.order ?? []).map((x) =>
@@ -281,7 +287,7 @@ export function toCatalogItem(p: PreviewProduct): CatalogItem {
     artworkUrl: p.art,
     webPriceJpy: p.priceJpy,
     publishedAt: p.publishedAt,
-    ...(isPhotobookKind(p.kind) ? { photoCount: SAMPLE_BOOKS[p.id]?.order.length ?? 0 } : {}),
+    ...(isPhotobookKind(p.kind) ? sampleBookCounts(p.id) : {}),
   };
 }
 
@@ -312,7 +318,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     // A photobook work is bought on its own: owning its voice through singles does not include the photos.
     purchasable: book ? !bookOwned : ownedIds.length < ts.length,
     previewUrl: p.kind === "photobook" ? null : mediaUrl("preview"),
-    photobook: book ? { photoCount: SAMPLE_BOOKS[p.id]?.order.length ?? 0, samples, owned: bookOwned } : null,
+    photobook: book ? { ...sampleBookCounts(p.id), samples, owned: bookOwned } : null,
     bonuses: [],
     bonusAccess: false,
     fileDownload: { audio: false, photos: false },

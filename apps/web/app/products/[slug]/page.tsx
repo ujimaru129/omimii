@@ -16,9 +16,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await load((await params).slug);
   if (!p) return { title: "作品が見つかりません", robots: { index: false }, referrer: "no-referrer" };
   const description = p.description ?? (p.kind === "photobook" && p.photobook
-    ? `${p.cast.name}のデジタル写真集（写真${p.photobook.photoCount}枚）。見本の写真があります。`
+    ? `${p.cast.name}のデジタル写真集（${p.photobook.pageCount}ページ）。見本の写真があります。`
     : p.photobook
-    ? `${p.cast.name}の${KIND_LABEL[p.kind]}（写真${p.photobook.photoCount}枚・音声${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。見本の写真と試聴があります。`
+    ? `${p.cast.name}の${KIND_LABEL[p.kind]}（写真集${p.photobook.pageCount}ページ・音声${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。見本の写真と試聴があります。`
     : `${p.cast.name}の${KIND_LABEL[p.kind]}音声作品（${p.tracks.length}本・合計${formatDuration(p.durationMs)}）。無料で試聴できます。`);
   return {
     title: `${p.title}（${p.cast.name}）`,

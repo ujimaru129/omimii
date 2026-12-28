@@ -17,7 +17,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
   const glow = (p.artworkUrl ? { "--glow": "var(--accent)" } : { "--glow": jacketTone(p.title).glow }) as unknown as CSSProperties;
   const length = p.kind === "photobook" ? null : `合計${formatDuration(p.durationMs)}`;
   const rows: [string, string][] = [
-    ["収録", [p.kind === "photobook" ? null : `${p.tracks.length}本`, p.photobook ? `写真${p.photobook.photoCount}枚` : null].filter(Boolean).join("・")],
+    ["収録", [p.kind === "photobook" ? null : `${p.tracks.length}本`, p.photobook ? `${p.photobook.pageCount}ページ` : null].filter(Boolean).join("・")],
     ...(p.bonuses.length ? [["購入特典", bonusSummary(p.bonuses)] as [string, string]] : []),
     ...(gift && p.purchasable ? [["プレゼント", "贈れます"] as [string, string]] : []),
     ...(p.fileDownload.audio || p.fileDownload.photos ? [["ファイルの保存", "購入後にできます"] as [string, string]] : []),
@@ -35,7 +35,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
             <a className="cast-name" href={`/casts/${p.cast.slug}`}>{p.cast.name}</a>
             <p className="meta-line">
               <span>{KIND_LABEL[p.kind]}</span>
-              {p.photobook ? <><span className="dot" /><span>{`写真${p.photobook.photoCount}枚`}</span></> : null}
+              {p.photobook ? <><span className="dot" /><span>{`${p.photobook.pageCount}ページ`}</span></> : null}
               {length ? <><span className="dot" /><span>{`${p.tracks.length}本`}</span><span className="dot" /><span>{length}</span></> : null}
             </p>
             {/* W18: preview, price and purchase sit with the title (no gap across the page on PC) */}
@@ -60,8 +60,8 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
             <section className="section" aria-labelledby="photobook">
               <h2 id="photobook">写真集</h2>
               <p className="sub">{p.kind === "photobook"
-                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます${photoSaveNote}。`
-                : `デジタル写真集${p.photobook.photoCount}枚と、下の音声がセットになっています。購入後はライブラリで閲覧できます${photoSaveNote}。`}</p>
+                ? `デジタル写真集（${p.photobook.pageCount}ページ）です。音声は含まれません。購入後はライブラリで閲覧できます${photoSaveNote}。`
+                : `デジタル写真集（${p.photobook.pageCount}ページ）と、下の音声がセットになっています。購入後はライブラリで閲覧できます${photoSaveNote}。`}</p>
               {p.photobook.samples.length ? (
                 <ul className="photo-samples" aria-label={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((s) => (

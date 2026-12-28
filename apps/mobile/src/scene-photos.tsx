@@ -298,7 +298,7 @@ export function SceneArtwork({ book, trackId, positionMs, width, height, coverUr
     onPanResponderTerminate: () => { Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start(); },
   })).current;
 
-  const position = photo ? photoPositionLabel(idx, book.photos.length) : null;
+  const position = photo ? photoPositionLabel(idx, book.photos) : null;
   return (
     <View style={{ width, height, backgroundColor: theme.stage }}>
       <Animated.View

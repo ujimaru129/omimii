@@ -1,6 +1,6 @@
 import { type CastDetail, isPhotobookKind, type EmailSettings, type CatalogItem, type FollowItem, isPlayable, type NotificationSettings, NotificationSettingsUpdate, PushDeviceRegister, PushDeviceRemove, type LibraryItem, type MediaPurpose, type MediaTicketResponse, type PhotobookDetail, type SceneBookResponse,
   type PhotobookLicenseResponse,
-  type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
+  type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, photobookPageCount, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
 import { casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleBookScenes, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
@@ -277,7 +277,7 @@ export const previewApi = {
         const cast = casts[p.castIndex];
         return {
           productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
-          photoCount: sampleBookPages(p.id, m).length, coverUrl: p.art || null,
+          photoCount: sampleBookPages(p.id, m).length, pageCount: photobookPageCount(sampleBookPages(p.id, m)), coverUrl: p.art || null,
           purchasedAt: new Date(previewState.photobooks.get(p.id) ?? 0).toISOString(),
         };
       })

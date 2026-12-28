@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPages, PhotobookPhoto, sceneAt, spreadHalfFraction } from "../src/index";
+import { AdminTrackScenes, pageForPhoto, pagePositionLabel, PhotobookDetail, photobookPageCount, photobookPages, photobookPagesLabel, PhotobookPhoto, photoPositionLabel, sceneAt, spreadHalfFraction } from "../src/index";
 
 const photos = [{ spread: false }, { spread: true }, { spread: true, available: false }, {}];
 
@@ -39,10 +39,17 @@ describe("photobook pages (spreads, ADR-0043)", () => {
     expect(pageForPhoto(upright, 99)).toBe(0);
   });
 
-  it("position text names the half of a spread", () => {
-    expect(pagePositionLabel({ photo: 1, half: "left" }, 40)).toBe("2枚目・見開きの左（全40枚）");
-    expect(pagePositionLabel({ photo: 1, half: "right" }, 40)).toBe("2枚目・見開きの右（全40枚）");
-    expect(pagePositionLabel({ photo: 0, half: null }, 40)).toBe("1枚目（全40枚）");
+  it("counts pages: a spread is 2 pages, and position text uses page numbers", () => {
+    // photos: plain, spread, spread (removed for buyers, still 2 pages), plain → 1 + 2 + 2 + 1 = 6 pages
+    expect(photobookPageCount(photos)).toBe(6);
+    expect(photobookPageCount([])).toBe(0);
+    expect(photobookPagesLabel(80)).toBe("80ページ");
+    expect(pagePositionLabel({ photo: 0, half: null }, photos)).toBe("1ページ（全6ページ）");
+    expect(pagePositionLabel({ photo: 1, half: "left" }, photos)).toBe("2ページ（全6ページ）");
+    expect(pagePositionLabel({ photo: 1, half: "right" }, photos)).toBe("3ページ（全6ページ）");
+    expect(pagePositionLabel({ photo: 1, half: null }, photos)).toBe("2-3ページ（全6ページ）");
+    expect(pagePositionLabel({ photo: 3, half: null }, photos)).toBe("6ページ（全6ページ）");
+    expect(photoPositionLabel(2, photos)).toBe("4-5ページ（全6ページ）");
   });
 
   it("photos saved before spreads existed read as not spread", () => {

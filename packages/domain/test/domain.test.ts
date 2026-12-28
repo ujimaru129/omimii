@@ -161,7 +161,8 @@ describe("photobook-only products (ADR-0020)", () => {
     expect(PHOTOBOOK_KINDS).toEqual(["premium", "photobook"]);
     expect(["short", "story", "sleep", "premium", "photobook"].filter(isPhotobookKind)).toEqual(["premium", "photobook"]);
     expect(KIND_LABEL.photobook).toBe("写真集");
-    expect(itemLengthLabel({ kind: "photobook", durationMs: 0, photoCount: 24 })).toBe("写真24枚");
+    expect(itemLengthLabel({ kind: "photobook", durationMs: 0, photoCount: 24, pageCount: 26 })).toBe("26ページ");
+    expect(itemLengthLabel({ kind: "photobook", durationMs: 0, photoCount: 24 })).toBe("24ページ");
     expect(itemLengthLabel({ kind: "premium", durationMs: 600_000, photoCount: 24 })).toBe("10分");
     expect(itemLengthLabel({ kind: "short", durationMs: 600_000 })).toBe("10分");
   });

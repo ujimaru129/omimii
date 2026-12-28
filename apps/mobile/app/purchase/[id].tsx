@@ -114,8 +114,8 @@ export default function PurchaseScreen() {
           <Text style={[s.rowTitle, { fontSize: 15, lineHeight: 21, fontFamily: FONT_JP_BOLD }]} numberOfLines={2}>{ja(product.title)}</Text>
           <Text style={[s.sub, { color: theme.accent }]}>{ja(product.cast.name)}</Text>
           <Sub>{product.kind === "photobook"
-            ? `${KIND_LABEL[product.kind]}・写真${product.photobook?.photoCount ?? 0}枚`
-            : `${KIND_LABEL[product.kind]}・${product.photobook ? `写真${product.photobook.photoCount}枚・` : ""}${product.tracks.length}本・合計${formatDuration(product.durationMs)}`}</Sub>
+            ? `${KIND_LABEL[product.kind]}・${product.photobook?.pageCount ?? 0}ページ`
+            : `${KIND_LABEL[product.kind]}・${product.photobook ? `写真集${product.photobook.pageCount}ページ・` : ""}${product.tracks.length}本・合計${formatDuration(product.durationMs)}`}</Sub>
         </View>
       </View>
 

@@ -92,6 +92,8 @@ export const CatalogItem = z.object({
   publishedAt: z.iso.datetime(),
   /** Photobook kinds only: number of photos in the photobook. */
   photoCount: z.int().nonnegative().optional(),
+  /** Photobook kinds only: pages (a two-page spread is 2). What buyers see. */
+  pageCount: z.int().nonnegative().optional(),
 });
 export type CatalogItem = z.infer<typeof CatalogItem>;
 export const CatalogResponse = z.object({ items: z.array(CatalogItem), nextCursor: z.string().nullable() });

@@ -97,12 +97,12 @@ export default function ProductScreen() {
   const art = Math.min(270, width - theme.space(10));
   const tone = jacketTone(p.title);
   const photo = Boolean(p.artworkUrl);
-  const lengthText = photosOnly ? `写真${p.photobook?.photoCount ?? 0}枚` : formatDuration(p.durationMs);
-  const facts = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真${p.photobook.photoCount}枚` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" ・ ");
+  const lengthText = photosOnly ? `${p.photobook?.pageCount ?? 0}ページ` : formatDuration(p.durationMs);
+  const facts = [KIND_LABEL[p.kind], p.photobook && !photosOnly ? `写真集${p.photobook.pageCount}ページ` : "", !photosOnly && p.tracks.length > 1 ? `${p.tracks.length}本` : "", lengthText].filter(Boolean).join(" ・ ");
   const showPreview = Boolean(p.previewUrl) && !allOwned;
   const table = [
     ...(photosOnly ? [] : [{ k: "収録", v: `${p.tracks.length}本` }]),
-    ...(p.photobook ? [{ k: "写真集", v: `${p.photobook.photoCount}枚` }] : []),
+    ...(p.photobook ? [{ k: "写真集", v: `${p.photobook.pageCount}ページ` }] : []),
     ...(p.bonuses.length ? [{ k: "購入特典", v: bonusSummary(p.bonuses) }] : []),
   ];
   const buyHint = price ? `${price}、税込。次の画面で確認してから購入します` : "価格を確認してから購入します";
@@ -185,8 +185,8 @@ export default function ProductScreen() {
             <View style={{ gap: theme.space(1), marginTop: theme.space(1) }}>
               <SectionTitle title="写真集" />
               <Sub>{photosOnly
-                ? `デジタル写真集（${p.photobook.photoCount}枚）です。音声は含まれません。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`
-                : `デジタル写真集 ${p.photobook.photoCount}枚と音声のセットです。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`}</Sub>
+                ? `デジタル写真集（${p.photobook.pageCount}ページ）です。音声は含まれません。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`
+                : `デジタル写真集（${p.photobook.pageCount}ページ）と音声のセットです。購入後はライブラリで閲覧できます（端末に保存すると、オフラインでも見られます）。`}</Sub>
               {p.photobook.samples.length ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.space(1) }} accessibilityLabel={`見本 ${p.photobook.samples.length}枚`}>
                   {p.photobook.samples.map((x) => (

@@ -183,7 +183,7 @@ describe("photobook-only products: storefront", () => {
     const cat = await get(listCatalog(deps), `/v1/catalog?cast=${CAST_SLUG}&kind=photobook`);
     const item = cat.body.items.find((x: { id: string }) => x.id === p.id);
     expect(item).toMatchObject({
-      kind: "photobook", trackCount: 0, durationMs: 0, photoCount: 2, webPriceJpy: 2200,
+      kind: "photobook", trackCount: 0, durationMs: 0, photoCount: 2, pageCount: 2, webPriceJpy: 2200,
       artworkUrl: `https://previews.test/artwork/photobooks/${p.id}/${p.photos[0]}.jpg`,
     });
     // A listening-time filter never matches a product without audio.
@@ -194,6 +194,7 @@ describe("photobook-only products: storefront", () => {
     expect(page).toMatchObject({ kind: "photobook", tracks: [], durationMs: 0, previewUrl: null, purchasable: true, ownedTrackIds: [] });
     expect(page?.artworkUrl).toBe(item.artworkUrl);
     expect(page?.photobook?.photoCount).toBe(2);
+    expect(page?.photobook?.pageCount).toBe(2);
     expect(JSON.stringify(page)).not.toMatch(/photos\/|photo-masters\//);
 
     expect(await loadProduct(off, p.id, null)).toBeNull();
@@ -221,7 +222,7 @@ describe("photobook-only products: buying and viewing (only apply_verified_purch
     expect(book.status).toBe(200);
     expect(book.body.photos.map((x: { id: string }) => x.id)).toEqual(p.photos);
     const list = await get(listPhotobooks(deps), "/v1/photobooks", u);
-    expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, photoCount: 2 })]);
+    expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, photoCount: 2, pageCount: 2 })]);
     const page = await loadProduct(deps, p.id, u);
     expect(page?.photobook?.owned).toBe(true);
     expect(page?.purchasable).toBe(false);
