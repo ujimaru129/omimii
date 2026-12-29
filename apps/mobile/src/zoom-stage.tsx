@@ -81,6 +81,10 @@ export function ZoomStage({ width, height, aspect, active, onTap, onZoomingChang
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_e, st) => st.numberActiveTouches >= 2 || now.current.s > 1.01,
     onPanResponderTerminationRequest: (_e, st) => !(st.numberActiveTouches >= 2 || now.current.s > 1.01 || g.current.pinch),
+    // Android: PanResponder blocks the native scroll view by default once it has the touch, which would
+    // stop the page swipe on a whole page (2026-12-29, operator: 「スワイプができなくなってる」). Only a
+    // zoomed page keeps the touch (the list is not scrollable then anyway).
+    onShouldBlockNativeResponder: () => now.current.s > 1.01,
     onPanResponderGrant: () => {
       g.current = { ...g.current, s0: now.current.s, x0: now.current.x, y0: now.current.y, d0: 0, pinch: false, moved: false };
     },
