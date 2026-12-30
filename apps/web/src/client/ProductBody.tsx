@@ -28,7 +28,7 @@ export function ProductBody({ p, gift }: { p: ProductDetail; gift: boolean }) {
       <div className="page-glow" style={glow} aria-hidden="true" />
       <section className="hero product-hero">
         <div className="hero-in">
-          <div className="hero-art"><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={p.kind} /></div>
+          <div className={`hero-art${p.kind === "photobook" ? " tall" : ""}`}><Art src={p.artworkUrl} alt={p.kind === "photobook" ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={p.kind} /></div>
           <div className="hero-meta">
             {/* the kind once, in Japanese (W19) */}
             <h1><Ja>{p.title}</Ja></h1>

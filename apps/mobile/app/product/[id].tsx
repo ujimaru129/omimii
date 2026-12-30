@@ -94,6 +94,7 @@ export default function ProductScreen() {
     router.push("/player");
   };
 
+  // The jacket is square; a photobook's cover stands upright (2:3) at the same height (2026-12-30, operator: 「作品ページも2:3にそろえて」).
   const art = Math.min(270, width - theme.space(10));
   const tone = jacketTone(p.title);
   const photo = Boolean(p.artworkUrl);
@@ -139,7 +140,7 @@ export default function ProductScreen() {
         <Glow color={glowColorFor(photo, tone.glow)} x={-width * 0.45} y={-140} width={width * 1.9} height={760} opacity={photo ? 0.42 : 0.3} />
         <View style={{ paddingTop: insets.top + FROSTED_HEADER_H + theme.space(1), alignItems: "center" }}>
           <View style={{ shadowColor: photo ? theme.accent : "#000", shadowOpacity: 0.28, shadowRadius: 40, shadowOffset: { width: 0, height: 20 }, elevation: 12, borderRadius: 18 }}>
-            <Artwork uri={p.artworkUrl} size={art} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={photosOnly ? "photobook" : "voice"} />
+            <Artwork uri={p.artworkUrl} size={photosOnly ? Math.round((art * 2) / 3) : art} {...(photosOnly ? { height: art } : {})} label={photosOnly ? `${p.title}の表紙（見本の写真）` : `${p.title}のジャケット`} seed={p.title} kind={photosOnly ? "photobook" : "voice"} />
           </View>
         </View>
         <View style={{ paddingHorizontal: theme.space(2.5), paddingTop: theme.space(3), alignItems: "center", gap: 4 }}>
