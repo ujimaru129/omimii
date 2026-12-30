@@ -94,7 +94,7 @@ export function FeaturedCarousel({ items }: { items: CatalogItem[] }) {
         <ul className="fc-track" ref={track} onKeyDown={onKey}>
           {items.map((p, i) => (
             <li key={p.id} className={`fc-item${i === active ? " on" : ""}`} aria-roledescription="スライド" aria-label={`${i + 1} / ${items.length}`}>
-              <a className="fc-card press" href={`/products/${p.slug}`} onFocus={() => { if (i !== active) goTo(i); }}>
+              <a className={`fc-card press${p.kind === "photobook" ? " fc-tall" : ""}`} href={`/products/${p.slug}`} onFocus={() => { if (i !== active) goTo(i); }}>
                 <Art src={p.artworkUrl} alt={p.title} seed={p.title} />
               </a>
             </li>

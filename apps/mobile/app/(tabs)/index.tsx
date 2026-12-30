@@ -211,16 +211,20 @@ function FeaturedShelf({ items, width, index, onIndex }: { items: CatalogItem[];
         const scale = x.interpolate({ inputRange: range, outputRange: [0.9, 1, 0.9], extrapolate: "clamp" });
         const opacity = x.interpolate({ inputRange: range, outputRange: [0.55, 1, 0.55], extrapolate: "clamp" });
         const centre = i === index;
+        // A photobook stands upright (2:3, as on the 写真集 shelf), as tall as the square cards, centred in its slot
+        // so the shelf still snaps card by card (2026-12-30, operator: 「サムネが戻ってる」).
+        const upright = item.kind === "photobook";
+        const w = upright ? Math.round((cw * 2) / 3) : cw;
         return (
-          <Animated.View key={item.id} style={{ width: cw, height: cw, opacity, transform: [{ scale }], zIndex: centre ? 1 : 0 }}>
+          <Animated.View key={item.id} style={{ width: cw, height: cw, alignItems: "center", opacity, transform: [{ scale }], zIndex: centre ? 1 : 0 }}>
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={`今夜のおすすめ ${i + 1}／${items.length}、${productA11y(item)}`}
               accessibilityHint={centre ? "作品を見る" : "この作品を中央に表示します"}
               onPress={() => (centre ? open(item) : goTo(i))}
-              style={{ width: cw, height: cw, borderRadius: 22, boxShadow: "0px 18px 40px rgba(0,0,0,0.4)" }}
+              style={{ width: w, height: cw, borderRadius: 22, boxShadow: "0px 18px 40px rgba(0,0,0,0.4)" }}
             >
-              <Artwork uri={item.artworkUrl} size={cw} label="" seed={item.title} kind={item.kind === "photobook" ? "photobook" : "voice"} style={{ borderRadius: 22 }} />
+              <Artwork uri={item.artworkUrl} size={w} height={cw} label="" seed={item.title} kind={item.kind === "photobook" ? "photobook" : "voice"} style={{ borderRadius: 22 }} />
             </PressScale>
           </Animated.View>
         );
