@@ -160,21 +160,31 @@ function mpfSegment(primarySize: number, gainMapSize: number, gainMapOffset: num
 
 // ------------------------------------------------------------------------------- metadata
 
-/** Gain map metadata in hdrgm terms (log2 values, single channel). */
-export interface GainMapParams {
+/** The per-channel values of a gain map (log2 values, as in hdrgm). */
+export interface GainMapChannel {
   gainMapMin: number;
   gainMapMax: number;
   gamma: number;
   offsetSdr: number;
   offsetHdr: number;
-  hdrCapacityMin: number;
-  hdrCapacityMax: number;
 }
 
 /**
- * Reads the ISO 21496-1 metadata of a gain map image's APP2 segment (as libultrahdr writes it).
- * Returns null for what hdrgm XMP cannot say: several channels, the alternate image's colour space,
- * the HDR picture as the base (backward direction). Throws when the segment is malformed.
+ * Gain map metadata in hdrgm terms: the first channel's values at the top level (what a reader that knows
+ * one channel uses), and all three in `channels` when the map has a value per colour channel (Lightroom
+ * and Camera Raw write that).
+ */
+export interface GainMapParams extends GainMapChannel {
+  hdrCapacityMin: number;
+  hdrCapacityMax: number;
+  channels?: [GainMapChannel, GainMapChannel, GainMapChannel];
+}
+
+/**
+ * Reads the ISO 21496-1 metadata of a gain map image's APP2 segment (as libultrahdr writes it; one
+ * channel, or three as in Lightroom's HDR export). Returns null for what hdrgm XMP cannot say: the
+ * alternate image's colour space, the HDR picture as the base (backward direction). Throws when the
+ * segment is malformed.
  */
 export function readIsoGainMap(body: Buffer): GainMapParams | null {
   let p = ISO_NAMESPACE.length + 1;
@@ -210,9 +220,13 @@ export function readIsoGainMap(body: Buffer): GainMapParams | null {
     altHeadroom = frac(u32(), u32());
     for (let i = 0; i < channels; i++) ch.push({ min: frac(s32(), u32()), max: frac(s32(), u32()), gamma: frac(u32(), u32()), base: frac(s32(), u32()), alt: frac(s32(), u32()) });
   }
-  const c = ch[0];
-  if (multiChannel || !useBaseColourSpace || backward || !c) return null;
-  return { gainMapMin: c.min, gainMapMax: c.max, gamma: c.gamma, offsetSdr: c.base, offsetHdr: c.alt, hdrCapacityMin: baseHeadroom, hdrCapacityMax: altHeadroom };
+  if (!useBaseColourSpace || backward) return null;
+  const toChannel = (c: (typeof ch)[number]): GainMapChannel => ({ gainMapMin: c.min, gainMapMax: c.max, gamma: c.gamma, offsetSdr: c.base, offsetHdr: c.alt });
+  const [c0, c1, c2] = ch.map(toChannel);
+  if (!c0) return null;
+  const params: GainMapParams = { ...c0, hdrCapacityMin: baseHeadroom, hdrCapacityMax: altHeadroom };
+  if (multiChannel && c1 && c2) params.channels = [c0, c1, c2];
+  return params;
 }
 
 const num = (v: number) => {
@@ -220,17 +234,37 @@ const num = (v: number) => {
   return String(Number(v.toPrecision(7)));
 };
 
-/** hdrgm XMP of the gain map image (Ultra HDR v1.0 / Adobe gain map 1.0). */
+const PER_CHANNEL = [
+  ["GainMapMin", "gainMapMin"],
+  ["GainMapMax", "gainMapMax"],
+  ["Gamma", "gamma"],
+  ["OffsetSDR", "offsetSdr"],
+  ["OffsetHDR", "offsetHdr"],
+] as const;
+
+/**
+ * hdrgm XMP of the gain map image (Ultra HDR v1.0 / Adobe gain map 1.0). A value that differs between
+ * the three channels is written as an rdf:Seq of three, the way Lightroom and Camera Raw write it.
+ */
 export function gainMapXmp(g: GainMapParams): string {
+  const attrs: string[] = [];
+  const seqs: string[] = [];
+  for (const [name, key] of PER_CHANNEL) {
+    const values = (g.channels ?? [g]).map((c) => num(c[key]));
+    if (values.every((v) => v === values[0])) attrs.push(`hdrgm:${name}="${values[0]}"`);
+    else seqs.push(`<hdrgm:${name}><rdf:Seq>${values.map((v) => `<rdf:li>${v}</rdf:li>`).join("")}</rdf:Seq></hdrgm:${name}>`);
+  }
+  const open = [
+    '<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/"',
+    ' hdrgm:Version="1.0"',
+    ` ${attrs.join(" ")}`,
+    ` hdrgm:HDRCapacityMin="${num(g.hdrCapacityMin)}" hdrgm:HDRCapacityMax="${num(g.hdrCapacityMax)}"`,
+    ' hdrgm:BaseRenditionIsHDR="False"',
+  ];
   return [
     '<x:xmpmeta xmlns:x="adobe:ns:meta/">',
     '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">',
-    '<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/"',
-    ' hdrgm:Version="1.0"',
-    ` hdrgm:GainMapMin="${num(g.gainMapMin)}" hdrgm:GainMapMax="${num(g.gainMapMax)}" hdrgm:Gamma="${num(g.gamma)}"`,
-    ` hdrgm:OffsetSDR="${num(g.offsetSdr)}" hdrgm:OffsetHDR="${num(g.offsetHdr)}"`,
-    ` hdrgm:HDRCapacityMin="${num(g.hdrCapacityMin)}" hdrgm:HDRCapacityMax="${num(g.hdrCapacityMax)}"`,
-    ' hdrgm:BaseRenditionIsHDR="False"/>',
+    ...(seqs.length ? [...open.slice(0, -1), `${open[open.length - 1]}>`, ...seqs, "</rdf:Description>"] : [...open.slice(0, -1), `${open[open.length - 1]}/>`]),
     "</rdf:RDF>",
     "</x:xmpmeta>",
   ].join("\n");

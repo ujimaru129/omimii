@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { attachGainMap, GainMapError, hasGainMap, ISO_NAMESPACE, readIsoGainMap, splitGainMapJpeg } from "../src/gainmap";
+import { attachGainMap, GainMapError, gainMapXmp, hasGainMap, ISO_NAMESPACE, readIsoGainMap, splitGainMapJpeg } from "../src/gainmap";
 import { hdrJpeg, hdrPixels } from "./hdr-fixture";
 
 // Synthetic images only (no real people, CLAUDE.md).
@@ -86,6 +86,38 @@ describe("JPEG gain maps (B53)", () => {
     expect(primaryXmp).toContain('Item:Semantic="GainMap"');
     expect(primaryXmp).toContain(`Item:Length="${outGm.length}"`);
     expect(out.subarray(out.length - outGm.length).equals(outGm)).toBe(true); // the gain map follows the primary directly
+  });
+
+  it("reads three-channel ISO metadata (as Lightroom's HDR export writes it) and writes rdf:Seq hdrgm XMP", () => {
+    // Synthetic values in the layout Lightroom uses: flags 0xc0 (three channels, base colour space), own denominators.
+    const u32 = (v: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; };
+    const s32 = (v: number) => { const b = Buffer.alloc(4); b.writeInt32BE(v); return b; };
+    const ch = (min: number, max: number, gamma: number) =>
+      Buffer.concat([s32(Math.round(min * 1e6)), u32(1e6), s32(Math.round(max * 1e6)), u32(1e6), u32(Math.round(gamma * 1e6)), u32(1e6), s32(1), u32(64), s32(1), u32(64)]);
+    const body = Buffer.concat([
+      Buffer.from(`${ISO_NAMESPACE}\0`, "latin1"), Buffer.alloc(4), Buffer.from([0xc0]),
+      u32(0), u32(1), u32(21000), u32(16000),
+      ch(-0.08, 1.13, 0.55), ch(0.0035, 1.38, 0.43), ch(0.0113, 1.56, 0.4),
+    ]);
+    const p = readIsoGainMap(body)!;
+    expect(p.channels).toHaveLength(3);
+    expect(p.gainMapMax).toBeCloseTo(1.13, 6); // first channel at the top level
+    expect(p.channels![2].gainMapMax).toBeCloseTo(1.56, 6);
+    expect(p.hdrCapacityMax).toBeCloseTo(21000 / 16000, 6);
+    const text = gainMapXmp(p);
+    expect(text).toContain("<hdrgm:GainMapMax><rdf:Seq><rdf:li>1.13</rdf:li><rdf:li>1.38</rdf:li><rdf:li>1.56</rdf:li></rdf:Seq></hdrgm:GainMapMax>");
+    expect(text).toContain("<hdrgm:Gamma><rdf:Seq>");
+    expect(text).toContain('hdrgm:OffsetSDR="0.015625"'); // the same in every channel: one attribute
+    expect(text).not.toMatch(/hdrgm:GainMapMax="/);
+    expect(text).toMatch(/hdrgm:BaseRenditionIsHDR="False">\n<hdrgm:GainMapMin>/);
+    expect(text).toContain("</rdf:Description>");
+    // Single channel stays all attributes.
+    const { channels: _all, ...single } = p;
+    const one = gainMapXmp(single);
+    expect(one).toContain('hdrgm:GainMapMax="1.13"');
+    expect(one).not.toContain("rdf:Seq");
+    // Still refused: the gain map in the alternate image's colour space.
+    expect(readIsoGainMap(Buffer.concat([body.subarray(0, ISO_NAMESPACE.length + 5), Buffer.from([0x80]), body.subarray(ISO_NAMESPACE.length + 6)]))).toBeNull();
   });
 
   it("rewriting a file in place keeps the HDR picture exactly and drops EXIF", async () => {
