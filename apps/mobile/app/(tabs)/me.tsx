@@ -1,24 +1,25 @@
-import { Ionicons } from "@expo/vector-icons";
 import type { EmailSettings } from "@mimii/domain";
 import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useCallback, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api";
 import { signOut, useAuth } from "../../src/auth";
 import { restorePurchases, storeAvailable, supportId } from "../../src/billing";
-import { Banner, formatBytes, Row, SwitchRow, TabHeader } from "../../src/components";
+import { Banner, formatBytes, Row, RowGroup, SwitchRow, TabHeader } from "../../src/components";
 import { useDownloads } from "../../src/downloads";
 import { errorMessage } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { useShopAvailable } from "../../src/shop";
 import { usePrefs } from "../../src/prefs";
-import { glassStyle } from "../../src/glass";
-import { FONT_JP_BOLD, FONT_NUM_BOLD, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
+import { MarumieRows } from "../../src/marumie";
+import { FONT_JP_BOLD, TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
 import { Button, s, Sub } from "../../src/ui";
 
 /**
- * M01 Me (マイページ): account, purchases (restore/sync), settings, downloads, support & legal, 退会.
+ * M01 Me (マイページ, A 白 ADR-0048 §5): the big title, who is signed in, then groups of plain rows
+ * (a small grey label, 15 text, hairlines): 購入, ショップ, お知らせ, アプリ, MARUMIE, このアプリについて;
+ * ログアウト (white, red text, hairline border) and 退会 at the end.
  * 購入の復元 re-reads store receipts and asks the server to verify them; nothing is granted on the
  * client's word. A purchase made with another store account cannot be restored here (T12).
  */
@@ -98,62 +99,49 @@ export default function Me() {
   }
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(3) }}>
-      <TabHeader title="Me" />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(2) }}>
-        {signedIn ? (
-          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Text style={{ color: theme.onAccent, fontFamily: FONT_NUM_BOLD, fontSize: 22 }}>{(email?.[0] ?? "・").toUpperCase()}</Text>
+    <ScrollView style={s.screen} contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: 28 }}>
+      <TabHeader title="Me">
+        {!ready ? <Sub>確認中…</Sub> : signedIn ? (
+          <View style={{ gap: 2 }}>
+            <Text style={[s.body, { fontFamily: FONT_JP_BOLD, fontSize: 15 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
+            <Sub>ログイン中</Sub>
           </View>
         ) : (
-          // Signed out: a person icon, not a question mark (A39).
-          <View style={{ width: 56, height: 56, borderRadius: 28, ...glassStyle, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Ionicons name="person-outline" size={26} color={theme.sub} />
+          <View style={{ gap: theme.space(1.5) }}>
+            <Sub>ログインすると、買った作品をほかの端末でも聴けます。</Sub>
+            <Button label="ログイン / 新規登録" onPress={() => router.push("/login")} />
           </View>
         )}
-        <View style={{ flex: 1, gap: 2 }}>
-          {!ready ? <Sub>確認中…</Sub> : signedIn ? (
-            <>
-              <Text style={[s.body, { fontFamily: FONT_JP_BOLD, fontSize: 15 }]} numberOfLines={1}>{email ?? "ログイン中"}</Text>
-              <Sub>ログイン中</Sub>
-            </>
-          ) : (
-            <Sub>ログインすると購入した作品をどの端末でも聴けます。</Sub>
-          )}
-        </View>
-      </View>
-      {ready && !signedIn ? <Button label="ログイン / 新規登録" onPress={() => router.push("/login")} /> : null}
+      </TabHeader>
 
       {signedIn ? (
-        <Section title="購入">
+        <RowGroup label="購入">
           <Row
             label={restoring ? "確認中…" : "購入の復元"}
-            icon="refresh-circle-outline"
-            detail="購入した作品が表示されない時に"
+            detail="買った作品がライブラリにないときに"
             disabled={restoring || !storeAvailable}
             onPress={() => void restore()}
           />
-          {!storeAvailable ? <Sub>この環境ではストアでのお支払いを利用できません。</Sub> : null}
-          {restoreMsg ? <Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner> : null}
-          <Sub>別のApple ID / Googleアカウントで購入した作品は復元できません。</Sub>
-        </Section>
+          {!storeAvailable ? <Note>この環境ではストアでのお支払いを利用できません。</Note> : null}
+          {restoreMsg ? <View style={{ marginTop: 8 }}><Banner tone={restoreMsg.tone}>{restoreMsg.text}</Banner></View> : null}
+          <Note>別のApple ID / Googleアカウントで購入した作品は復元できません。</Note>
+        </RowGroup>
       ) : null}
 
       {shop ? (
-        <Section title="ショップ">
-          <Row label="グッズ・くじ" icon="bag-handle-outline" onPress={() => router.push("/shop")} />
-          {signedIn ? <Row label="ショップのご注文" icon="cube-outline" onPress={() => router.push("/shop/orders")} /> : null}
-          {signedIn ? <Row label="くじの特典" icon="gift-outline" onPress={() => router.push("/shop/prizes")} /> : null}
-        </Section>
+        <RowGroup label="ショップ">
+          <Row label="グッズ・くじ" onPress={() => router.push("/shop")} />
+          {signedIn ? <Row label="ショップのご注文" onPress={() => router.push("/shop/orders")} /> : null}
+          {signedIn ? <Row label="くじの特典" onPress={() => router.push("/shop/prizes")} /> : null}
+        </RowGroup>
       ) : null}
 
       {signedIn && (notifications.available || showMail) ? (
-        <Section title="お知らせ">
+        <RowGroup label="お知らせ">
           {notifications.available ? (
             <Row
               label="お知らせ設定"
-              icon="notifications-outline"
-              detail={notifications.settings?.enabled ? `オン・おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}` : "オフ"}
+              value={notifications.settings?.enabled ? `オン・${notifications.settings.quietStart}〜${notifications.settings.quietEnd}は鳴らさない` : "オフ"}
               onPress={() => router.push("/notifications")}
             />
           ) : null}
@@ -161,40 +149,44 @@ export default function Me() {
             <>
               <SwitchRow
                 label="ご注文のお知らせをメールで受け取る"
-                icon="mail-outline"
                 detail={mail.settings.hasAddress ? "アプリのお知らせが届いたときは送りません" : "メールアドレスが登録されていません"}
                 value={mail.settings.updates}
                 disabled={mail.saving || !mail.settings.hasAddress}
                 onChange={(v) => void mail.save(v)}
               />
-              <Sub>広告のメールは送りません。</Sub>
-              {mail.error ? <Banner tone="warn">{mail.error}</Banner> : null}
+              <Note>広告のメールは送りません。</Note>
+              {mail.error ? <View style={{ marginTop: 8 }}><Banner tone="warn">{mail.error}</Banner></View> : null}
             </>
           ) : null}
-        </Section>
+        </RowGroup>
       ) : null}
 
-      <Section title="再生とダウンロード">
+      <RowGroup label="アプリ">
         {/* Signed out there is nothing to manage: the row is hidden rather than greyed out (A42). */}
-        {signedIn ? <Row label="ダウンロード" detail={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} icon="download-outline" /> : null}
-        <SwitchRow label="Wi-Fi接続時のみダウンロード" icon="wifi-outline" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
-      </Section>
+        {signedIn ? <Row label="ダウンロード" value={downloads.entries.length ? `${downloads.entries.length}件・${formatBytes(downloads.usedBytes)}` : "なし"} onPress={() => router.push("/downloads")} /> : null}
+        <SwitchRow label="Wi-Fiのときだけダウンロード" value={prefs.wifiOnlyDownloads} onChange={(v) => setPref("wifiOnlyDownloads", v)} />
+      </RowGroup>
 
-      <Section title="サポート・規約">
-        <Row label="お問い合わせ" icon="chatbubble-ellipses-outline" onPress={() => router.push("/legal/contact")} />
-        <Row label="利用規約" icon="document-text-outline" onPress={() => router.push("/legal/terms")} />
-        <Row label="プライバシーポリシー" icon="shield-checkmark-outline" onPress={() => router.push("/legal/privacy")} />
-        <Row label="特定商取引法に基づく表記" icon="receipt-outline" onPress={() => router.push("/legal/tokushoho")} />
-        {signedIn ? <Sub>{`サポートID：${supportId(userId)}`}</Sub> : null}
-      </Section>
+      <MarumieRows />
+
+      <RowGroup label="このアプリについて">
+        <Row label="お問い合わせ" onPress={() => router.push("/legal/contact")} />
+        <Row label="利用規約" onPress={() => router.push("/legal/terms")} />
+        <Row label="プライバシーポリシー" onPress={() => router.push("/legal/privacy")} />
+        <Row label="特定商取引法に基づく表記" onPress={() => router.push("/legal/tokushoho")} />
+        {__DEV__ ? <Row label="Phase0 PoC 画面（開発用）" onPress={() => router.push("/poc")} /> : null}
+        <Row label="バージョン" value={version} />
+        {signedIn ? <Row label="サポートID" value={supportId(userId)} /> : null}
+      </RowGroup>
 
       {signedIn ? (
         <View style={{ gap: theme.space(1) }}>
-          <Button
-            label="ログアウト"
-            kind="secondary"
-            busy={busy}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="ログアウト"
             accessibilityHint="この端末のダウンロードも削除されます"
+            accessibilityState={{ busy }}
+            disabled={busy}
             onPress={async () => {
               setBusy(true);
               try {
@@ -203,26 +195,21 @@ export default function Me() {
                 setBusy(false);
               }
             }}
-          />
+            style={({ pressed }) => ({ minHeight: 48, borderRadius: 10, backgroundColor: pressed ? theme.hover : theme.surface, borderWidth: 1, borderColor: theme.line, alignItems: "center", justifyContent: "center", opacity: busy ? 0.5 : 1 })}
+          >
+            <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 15, color: theme.danger }}>{busy ? "ログアウト中…" : "ログアウト"}</Text>
+          </Pressable>
           <Sub>ログアウトすると、この端末のダウンロードは削除されます。</Sub>
-          <View style={[s.card, { paddingVertical: 0, marginTop: theme.space(2) }]}>
-            <Row label="退会" icon="person-remove-outline" danger onPress={() => router.push("/account/delete")} />
-          </View>
+          <RowGroup style={{ marginTop: theme.space(2) }}>
+            <Row label="退会" danger onPress={() => router.push("/account/delete")} />
+          </RowGroup>
         </View>
       ) : null}
-
-      {__DEV__ ? <Row label="Phase0 PoC 画面（開発用）" onPress={() => router.push("/poc")} /> : null}
-      <Sub>{`バージョン ${version}`}</Sub>
     </ScrollView>
   );
 }
 
-/** A heading (17 / 700) over a glass card of rows (ADR-0042). */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: theme.space(1) }}>
-      <Text style={s.h2} accessibilityRole="header">{title}</Text>
-      <View style={[s.card, { paddingVertical: 4, gap: 2 }]}>{children}</View>
-    </View>
-  );
+/** A quiet note under a row (12, sub). */
+function Note({ children }: { children: string }) {
+  return <Text style={[s.sub, { paddingTop: 8 }]}>{children}</Text>;
 }

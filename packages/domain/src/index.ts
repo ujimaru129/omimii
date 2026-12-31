@@ -9,6 +9,7 @@ export * from "./media-ticket";
 export * from "./range";
 export * from "./sleep-timer";
 export * from "./design";
+export * from "./art-color";
 export * from "./admin";
 export * from "./royalty";
 export * from "./orders";

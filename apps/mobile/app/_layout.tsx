@@ -1,7 +1,3 @@
-import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
-import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
-import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
-import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
 import { NotoSansJP_400Regular } from "@expo-google-fonts/noto-sans-jp/400Regular";
 import { NotoSansJP_500Medium } from "@expo-google-fonts/noto-sans-jp/500Medium";
 import { NotoSansJP_700Bold } from "@expo-google-fonts/noto-sans-jp/700Bold";
@@ -22,7 +18,7 @@ import { PlayerProvider } from "../src/player";
 import { PlaylistsProvider } from "../src/playlists";
 import { PrefsProvider } from "../src/prefs";
 import { previewMode } from "../src/preview/mode";
-import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM, FONT_NUM_BOLD, FONT_NUM_MEDIUM, FONT_NUM_SEMIBOLD, theme } from "../src/theme";
+import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, theme } from "../src/theme";
 
 // Preview on web only: lets the screenshot script navigate without a reload (state is in memory).
 if (previewMode && typeof window !== "undefined") (window as unknown as { __previewRouter?: typeof router }).__previewRouter = router;
@@ -44,16 +40,12 @@ function NotificationRuntime() {
 }
 
 export default function RootLayout() {
-  // Bundled faces (OFL, ADR-0042 4): Noto Sans JP 400/500/700 for text, Inter for numbers. On a load
-  // error the app still opens with the system font rather than a blank screen.
+  // Bundled faces (OFL, ADR-0048 §1): Noto Sans JP 400/500/700 only. On a load error the app still
+  // opens with the system font rather than a blank screen.
   const [fontsReady, fontError] = useFonts({
     [FONT_JP]: NotoSansJP_400Regular,
     [FONT_JP_MEDIUM]: NotoSansJP_500Medium,
     [FONT_JP_BOLD]: NotoSansJP_700Bold,
-    [FONT_NUM]: Inter_400Regular,
-    [FONT_NUM_MEDIUM]: Inter_500Medium,
-    [FONT_NUM_SEMIBOLD]: Inter_600SemiBold,
-    [FONT_NUM_BOLD]: Inter_700Bold,
   });
   // Offline folders made by earlier builds are excluded from device backups too (ADR-0028).
   useEffect(() => { if (!previewMode) void ensureNoBackupAll(); }, []);
@@ -70,7 +62,7 @@ export default function RootLayout() {
           <BonusOfflineProvider>
             <PlaylistsProvider>
             <PlayerProvider>
-              <StatusBar style="light" />
+              <StatusBar style="dark" />
               <NotificationRuntime />
               <View style={{ flex: 1, backgroundColor: theme.bg }}>
               <PreviewBanner />
@@ -85,7 +77,7 @@ export default function RootLayout() {
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                {/* Work and cast pages draw their own floating glass back button over the glow (FloatingHeader). */}
+                {/* Work and cast pages draw their own round back button over the full-width image (FloatingHeader). */}
                 <Stack.Screen name="product/[id]" options={{ title: "", headerShown: false }} />
                 <Stack.Screen name="cast/[slug]" options={{ title: "", headerShown: false }} />
                 <Stack.Screen name="player" options={{ presentation: "modal", headerShown: false }} />
@@ -95,7 +87,7 @@ export default function RootLayout() {
                 <Stack.Screen name="playlists/index" options={{ title: "プレイリスト" }} />
                 <Stack.Screen name="playlists/[id]" options={{ title: "" }} />
                 <Stack.Screen name="photobooks/index" options={{ title: "写真集" }} />
-                <Stack.Screen name="photobooks/[id]" options={{ title: "" }} />
+                <Stack.Screen name="photobooks/[id]" options={{ title: "", headerShown: false }} />
                 <Stack.Screen name="bonuses/[id]" options={{ title: "購入特典" }} />
                 <Stack.Screen name="shop/index" options={{ title: "ショップ" }} />
                 <Stack.Screen name="shop/[id]" options={{ title: "" }} />

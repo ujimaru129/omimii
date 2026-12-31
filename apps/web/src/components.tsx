@@ -36,22 +36,29 @@ export function Art({ src, alt, seed, className, round }: {
   );
 }
 
+/** 「ロング 60分」「写真集 ・ 48ページ」「写真集＋ボイス」: the kind and size of a work, under its card (ADR-0048 §5). */
+export function kindLengthLabel(p: CatalogItem): string {
+  if (p.kind === "premium") return KIND_LABEL.premium;
+  if (p.kind === "photobook") return `${KIND_LABEL.photobook} ・ ${itemLengthLabel(p)}`;
+  return `${KIND_LABEL[p.kind]} ${itemLengthLabel(p)}`;
+}
+
 /**
- * Work card: the square artwork, the title (two lines at most) and cast / length under it.
- * The text is real text: it is the link's accessible name.
+ * Work card: the square artwork (photobooks upright), the title (two lines at most) and the kind / length
+ * under it (the cast is read out too). The text is the link's accessible name.
  */
 export function ProductTile({ p }: { p: CatalogItem }) {
   return (
     <a className="tile" href={`/products/${p.slug}`}>
       <Art src={p.artworkUrl} alt="" seed={p.title} />
-      <span className="visually-hidden">{`${KIND_LABEL[p.kind]}、`}</span>
       <span className="t"><Ja>{p.title}</Ja></span>
-      <span className="s">{`${p.cast.name} ・ ${itemLengthLabel(p)}`}</span>
+      <span className="s">{kindLengthLabel(p)}</span>
+      <span className="visually-hidden">{`、${p.cast.name}`}</span>
     </a>
   );
 }
 
-/** One row of a list of works: a small square (48px), the title and kind / cast / length. */
+/** One row of a list of works: a small square (56px), the title and kind / cast / length. */
 export function ProductRow({ p }: { p: CatalogItem }) {
   return (
     <a className="list-row" href={`/products/${p.slug}`}>

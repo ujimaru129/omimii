@@ -24,6 +24,12 @@ export const config = {
    */
   pocUrl10: process.env.EXPO_PUBLIC_POC_URL_10 ?? "",
   pocUrl180: process.env.EXPO_PUBLIC_POC_URL_180 ?? "",
+  /**
+   * The operator's other app and site (ADR-0048 §6): MARUMIE CAMERA and MARUMIE MAGAZINE, linked from
+   * the bottom of Home and from Me. Public URLs; empty = that row is not shown.
+   */
+  marumieCameraUrl: (process.env.EXPO_PUBLIC_MARUMIE_CAMERA_URL ?? "").trim(),
+  marumieMagazineUrl: (process.env.EXPO_PUBLIC_MARUMIE_MAGAZINE_URL ?? "").trim(),
   /** Store SKU ids to load in the billing PoC (sandbox products). */
   pocSkus: (process.env.EXPO_PUBLIC_POC_SKUS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 };

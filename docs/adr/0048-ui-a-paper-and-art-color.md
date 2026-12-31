@@ -38,6 +38,7 @@
 - 色はサーバーで画像を受け取ったときに計算して保存し、カタログの API が `artColor`（`#RRGGBB`、まだないときは `null`）で返す。`null` のときは今の `jacketTone` を同じ規則で暗くした色を使う。
 - 画像の下 140px（写真集は 160px）は、地の色へのなめらかな切り替え（Apple Music と同じ）。
 - この画面の文字は白。補足は白の 72〜86%。罫線は白の 16%。
+- 実装（2026-12-31）：計算は `packages/domain/src/art-color.ts`（中央で切った正方形／2:3 の下 25% を線形の光で平均し、色相を保って暗くする。`pageArtColor` は `null` のときの jacketTone の色）。画像の読み取りはメディアワーカー（`jobs/transcode/src/art-color.ts`、sharp）。音声の表紙は `tracks.art_color`（管理画面で上げた自分たちのストレージの画像だけを読む。外のアドレスは取りに行かない。表紙を変えると消え、ワーカーが手すきのときに付け直す）、写真集は `photos.art_color`（写真の処理のときにサムネイルから）。migration `20261231002200_art_color.sql`。前からある行は `pnpm --filter @mimii/transcode art-colors`（何度実行してもよい）で埋める。
 
 ### 3. ガラス
 

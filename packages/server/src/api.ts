@@ -96,6 +96,7 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
   const productId: string = row.id;
   const tracks = await deps.db.query(
     `select t.id, t.title, t.duration_ms, pt.position, t.tags, t.chapters, case when t.artwork_approved then t.artwork_url end as artwork_url,
+            case when t.artwork_approved then t.art_color end as art_color,
             (select a.object_key from public.assets a where a.track_id = t.id and a.kind = 'preview'
                and a.bucket = 'public' and a.state = 'ready' and a.qc_passed order by a.version desc limit 1) as preview_key
        from public.product_tracks pt join public.tracks t on t.id = pt.track_id
@@ -124,6 +125,16 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     ? await loadFileDownloadSetting(deps.db, productId, row.kind)
     : { audio: false, photos: false };
   const firstPreview = tracks.rows.find((t) => t.preview_key)?.preview_key as string | undefined;
+  // Artwork colour (ADR-0048 §2) of the image in artworkUrl: the track artwork, else the cover photo
+  // (the first public sample, the same one loadPhotobookInfo lists first).
+  const artTrack = tracks.rows.find((t) => t.artwork_url);
+  const coverColor = !artTrack && photobook && photobook.samples.length > 0
+    ? (await deps.db.query<{ art_color: string | null }>(
+      `select art_color from public.photos where product_id = $1 and sample_key is not null and approved and not blocked
+        order by position limit 1`,
+      [productId],
+    )).rows[0]?.art_color ?? null
+    : null;
   const sku = (prov: string) => skus.rows.find((s) => s.provider === prov)?.external_id ?? null;
   return {
     id: row.id,
@@ -132,7 +143,8 @@ export async function loadProduct(deps: CatalogReadDeps, idOrSlug: string, userI
     description: row.description ?? null,
     kind: row.kind,
     // A photobook-only product has no track artwork: its first public sample photo is the cover.
-    artworkUrl: (tracks.rows.find((t) => t.artwork_url)?.artwork_url as string | undefined) ?? photobook?.samples[0]?.url ?? null,
+    artworkUrl: (artTrack?.artwork_url as string | undefined) ?? photobook?.samples[0]?.url ?? null,
+    artColor: artTrack ? ((artTrack.art_color as string | null) ?? null) : coverColor,
     cast: { slug: row.cast_slug, name: row.cast_name },
     tracks: tracks.rows.map((t) => ({ id: t.id, title: t.title, durationMs: t.duration_ms, position: t.position, tags: t.tags, chapters: t.chapters ?? null })),
     durationMs: tracks.rows.reduce((s, t) => s + Number(t.duration_ms), 0),

@@ -1,5 +1,5 @@
 import { type CastSummary, type CatalogItem, type Chapter, isPhotobookKind, type ProductDetail } from "@mimii/domain";
-import { previewSetArt, previewSleepArt, previewThemeArt } from "./art";
+import { previewSetArt, previewSetArtColor, previewSleepArt, previewSleepArtColor, previewThemeArt, previewThemeArtColor, SAMPLE_PHOTO_COLORS } from "./art";
 import { previewMediaBase } from "./mode";
 import type { SampleMedia } from "./sample-media";
 import { previewState } from "./state";
@@ -17,6 +17,8 @@ void sampleLoad?.then((m) => {
   // The sample photobook works use a bundled photo as their cover and jacket.
   for (const p of products) if (SAMPLE_BOOKS[p.id]) p.art = m.photos[SAMPLE_BOOKS[p.id]?.cover ?? 0] ?? "";
   for (const t of tracks) if (t.bookId && SAMPLE_BOOKS[t.bookId]) t.art = m.photos[SAMPLE_BOOKS[t.bookId]?.cover ?? 0] ?? "";
+  for (const p of products) if (SAMPLE_BOOKS[p.id]) p.artColor = SAMPLE_PHOTO_COLORS[SAMPLE_BOOKS[p.id]?.cover ?? 0];
+  for (const t of tracks) if (t.bookId && SAMPLE_BOOKS[t.bookId]) t.artColor = SAMPLE_PHOTO_COLORS[SAMPLE_BOOKS[t.bookId]?.cover ?? 0];
 }, () => undefined);
 /** Waits for the bundled media (見本アプリ only; resolves at once elsewhere or if loading failed). */
 export async function sampleMediaReady(): Promise<SampleMedia | null> {
@@ -64,6 +66,8 @@ export interface PreviewTrack {
   chapters?: Chapter[];
   /** stand-in jacket (preview/art.ts) */
   art?: string;
+  /** its colour, as the server's `artColor` */
+  artColor?: string;
   /** 見本アプリ: the voice of a 写真集＋ボイス work. */
   bookId?: string;
 }
@@ -84,6 +88,7 @@ export const tracks: PreviewTrack[] = casts.flatMap((_, ci) =>
     durationMs: 600_000,
     tags: t.tags,
     art: previewThemeArt(ti),
+    artColor: previewThemeArtColor(ti),
   })),
 );
 
@@ -96,6 +101,7 @@ tracks.push({
   durationMs: 120 * MIN,
   tags: ["睡眠", "環境音", "寝息"],
   art: previewSleepArt(),
+  artColor: previewSleepArtColor(),
   chapters: [
     { startMs: 0, kind: "voice", label: "おやすみ前のおしゃべり" },
     { startMs: 9 * MIN, kind: "asmr", label: "寝息と布の音" },
@@ -116,6 +122,8 @@ export interface PreviewProduct {
   publishedAt: string;
   /** stand-in jacket (preview/art.ts) */
   art: string;
+  /** its colour, as the server's `artColor` */
+  artColor?: string;
 }
 
 const day = 86_400_000;
@@ -133,6 +141,7 @@ export const products: PreviewProduct[] = [
       priceJpy: 480,
       publishedAt: new Date(base - (ci * 5 + ti) * day * 0.3).toISOString(),
       art: previewThemeArt(ti),
+      artColor: previewThemeArtColor(ti),
     })),
   ),
   ...casts.map((_, ci) => ({
@@ -146,6 +155,7 @@ export const products: PreviewProduct[] = [
     priceJpy: 1650,
     publishedAt: new Date(base + ci * day).toISOString(),
     art: previewSetArt(ci),
+    artColor: previewSetArtColor(ci),
   })),
   {
     id: pid("product-sleep-5"),
@@ -158,6 +168,7 @@ export const products: PreviewProduct[] = [
     priceJpy: 1320,
     publishedAt: new Date(base + 6 * day).toISOString(),
     art: previewSleepArt(),
+    artColor: previewSleepArtColor(),
   },
 ];
 
@@ -271,6 +282,9 @@ export async function previewDeliveryUrl(trackId: string): Promise<string | null
   return (await longTone) ? url : short;
 }
 
+/** The server's `artColor` field (ADR-0048 §2) for a fixture. */
+export const artColorOf = (x: { artColor?: string | undefined }): { artColor: string | null } => ({ artColor: x.artColor ?? null });
+
 export function toCatalogItem(p: PreviewProduct): CatalogItem {
   const ts = p.trackIds.map((id) => tracks.find((t) => t.id === id)).filter((t): t is PreviewTrack => Boolean(t));
   const cast = casts[p.castIndex];
@@ -285,6 +299,7 @@ export function toCatalogItem(p: PreviewProduct): CatalogItem {
     durationMs: ts.reduce((s, t) => s + t.durationMs, 0),
     tags: [...new Set(ts.flatMap((t) => t.tags))].sort(),
     artworkUrl: p.art,
+    ...artColorOf(p),
     webPriceJpy: p.priceJpy,
     publishedAt: p.publishedAt,
     ...(isPhotobookKind(p.kind) ? sampleBookCounts(p.id) : {}),
@@ -309,6 +324,7 @@ export function toDetail(p: PreviewProduct, owned: Set<string>): ProductDetail {
     description: p.description,
     kind: p.kind,
     artworkUrl: p.art,
+    ...artColorOf(p),
     cast: item.cast,
     tracks: ts,
     durationMs: item.durationMs,

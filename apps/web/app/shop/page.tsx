@@ -19,11 +19,11 @@ export default async function ShopPage() {
   const lotteries = items.filter((i) => i.kind === "lottery");
   const goods = items.filter((i) => i.kind === "goods");
   return (
-    <main className="wrap" style={{ paddingTop: 40 }}>
+    <main className="wrap shop-top">
       {/* browsing page top: the heading; ご注文の確認 is its own link (W29) */}
       <section className="section">
         <div className="title-row">
-          <h1>ショップ</h1>
+          <h1 className="screen-title">Shop</h1>
           <a className="head-link" href="/shop/orders">ご注文の確認</a>
         </div>
         <p className="sub"><Ja>キャストのグッズと、ハズレなしのオンラインくじ。</Ja></p>

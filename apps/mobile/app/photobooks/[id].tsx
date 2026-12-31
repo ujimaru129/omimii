@@ -2,8 +2,8 @@ import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type Phot
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
@@ -14,8 +14,8 @@ import { errorMessage } from "../../src/hooks";
 import { usePhotobookOffline } from "../../src/photobook-offline";
 import { useRotationWhileFocused } from "../../src/orientation";
 import { useConnectivity } from "../../src/prefs";
-import { FONT_JP, theme } from "../../src/theme";
-import { Button, goBack, s, StateView, Sub } from "../../src/ui";
+import { FONT_JP, FONT_JP_MEDIUM, onArt, theme } from "../../src/theme";
+import { Button, GlassIconButton, goBack, s, StateView, Sub } from "../../src/ui";
 import { ZoomStage } from "../../src/zoom-stage";
 
 /** Tickets are renewed this long before they expire (the photobook is fetched again). */
@@ -38,6 +38,10 @@ type Page = Photo & { photo: number; half: PhotobookPage["half"] };
  *
  * Full screen: a tap on the photo (or the ⤢ button) hides the header, the status bar and everything
  * below, upright or sideways; another tap (or ✕) brings them back. Pages turn by swiping.
+ *
+ * A 白 (ADR-0048 §5): always on black. At the top close (✕, left), 「12 / 48」 in the middle and full
+ * screen (right); under the photo a strip of thumbnails (30 × 45, the current one outlined in white),
+ * then the page controls, saving and the notes in white on black.
  */
 export default function PhotobookViewer() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -155,23 +159,42 @@ export default function PhotobookViewer() {
     const offlineMessage = savedDone && license && !license.ok
       ? license.reason === "clock_rollback" ? "端末の時刻を確認してください。" : "オフライン表示の期限が切れています。オンラインで開くと更新されます。"
       : "写真集はオンラインのときに表示できます。";
-    if (!net.online) return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={savedDone && !license} error={savedDone && !license ? null : offlineMessage} onRetry={() => void load()} /></View>;
-    if (unavailable) return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView empty="写真集は現在利用できません。" action={{ label: "戻る", onPress: goBack }} /></View>;
-    return <View style={s.screen}><Stack.Screen options={{ title }} /><StateView loading={!error} error={error} onRetry={() => void load()} /></View>;
+    const frame = (child: ReactNode) => (
+      <View style={{ flex: 1, backgroundColor: theme.stage, paddingTop: insets.top }}>
+        <Stack.Screen options={{ title }} />
+        <StatusBar style="light" />
+        <View style={{ paddingHorizontal: 4 }}><IconButton icon="close" label="閉じる" onPress={goBack} color="#FFFFFF" iconSize={24} /></View>
+        <View style={{ flex: 1, justifyContent: "center" }}>{child}</View>
+      </View>
+    );
+    if (!net.online) return frame(<StateView color={onArt.soft} loading={savedDone && !license} error={savedDone && !license ? null : offlineMessage} onRetry={() => void load()} />);
+    if (unavailable) return frame(<StateView color={onArt.soft} empty="写真集は現在利用できません。" action={{ label: "戻る", onPress: goBack }} />);
+    return frame(<StateView color={onArt.soft} loading={!error} error={error} onRetry={() => void load()} />);
   }
 
   const bare = sideways || immersive;
   // Without a header, keep clear of the status bar / camera cutout only where nothing above covers it.
   const topPad = bare ? Math.max(0, insets.top - (area?.top ?? 0)) : 0;
   const areaH = area?.height ?? height;
+  const topBar = bare ? 0 : 52;
+  const thumbs = !bare && book ? photos : [];
   const stageH = immersive ? Math.max(200, areaH - topPad - insets.bottom)
-    : sideways ? Math.max(200, areaH - topPad - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - 260);
+    : sideways ? Math.max(200, areaH - topPad - insets.bottom - 56) : Math.max(240, height - insets.top - insets.bottom - topBar - (thumbs.length ? 61 : 0) - 150);
   const current = page;
   const status = book?.status ?? "ready";
   return (
-    <View ref={rootRef} onLayout={measure} style={[s.screen, { paddingBottom: insets.bottom, paddingTop: topPad }, immersive && { backgroundColor: theme.stage }]}>
-      <Stack.Screen options={{ title, headerShown: !bare }} />
-      {immersive ? <StatusBar hidden /> : null}
+    <View ref={rootRef} onLayout={measure} style={{ flex: 1, backgroundColor: theme.stage, paddingBottom: insets.bottom, paddingTop: bare ? topPad : insets.top }}>
+      <Stack.Screen options={{ title }} />
+      <StatusBar style="light" hidden={immersive} />
+      {bare ? null : (
+        <View style={{ height: topBar, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 }}>
+          <IconButton icon="close" label="写真集を閉じる" onPress={goBack} color="#FFFFFF" iconSize={24} />
+          <Text style={{ flex: 1, textAlign: "center", color: onArt.soft, fontFamily: FONT_JP_MEDIUM, fontSize: 13, fontVariant: ["tabular-nums"] }} accessibilityLiveRegion="polite" numberOfLines={1}>
+            {page && total ? `${pages.indexOf(page) + 1} / ${pages.length}` : ""}
+          </Text>
+          <IconButton icon="expand" label="全画面で見る" onPress={() => setImmersive(true)} color="#FFFFFF" iconSize={20} />
+        </View>
+      )}
       {!net.online && !local ? <Banner tone="warn">オフラインです。表示済みの写真だけ見られます。</Banner> : null}
       {error && !local ? <Banner tone="warn">{error}</Banner> : null}
       <FlatList
@@ -203,13 +226,13 @@ export default function PhotobookViewer() {
             <View style={{ width, height: stageH, backgroundColor: theme.stage }}>
             <ZoomStage width={width} height={stageH} aspect={aspect} active={i === index} onTap={() => setImmersive((v) => !v)} onZoomingChange={(z) => { if (i === index || !z) setZooming(z); }}>
               {!item.available ? (
-                <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
+                <Text style={[s.sub, { color: onArt.sub, textAlign: "center", padding: theme.space(3) }]} accessibilityLabel={label}>{item.alt}</Text>
               ) : local ? (
                 <LocalPhoto productId={productId} item={item} width={width} height={stageH} label={label} userId={userId} />
               ) : item.online?.view ? (
                 <OnlinePhoto item={item} width={width} height={stageH} label={label} userId={userId} />
               ) : (
-                <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]} accessibilityLiveRegion="polite">
+                <Text style={[s.sub, { color: onArt.sub, textAlign: "center", padding: theme.space(3) }]} accessibilityLiveRegion="polite">
                   {status === "failed" ? "写真集の準備に失敗しました。数分おいてから、もう一度開いてください。" : "写真集を準備しています。購入後に初めて開くときだけ、数十秒かかることがあります。"}
                 </Text>
               )}
@@ -218,31 +241,65 @@ export default function PhotobookViewer() {
           );
         }}
       />
-      <IconButton
-        icon={immersive ? "close" : "expand"}
-        label={immersive ? "全画面を閉じる" : "全画面で見る"}
-        onPress={() => setImmersive((v) => !v)}
-        glass
-        style={{ position: "absolute", top: topPad + theme.space(1), right: theme.space(1) }}
-      />
-      {immersive ? null : <View style={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(2), gap: theme.space(1) }}>
+      {bare ? (
+        <View style={{ position: "absolute", top: topPad + theme.space(1), right: theme.space(1) }}>
+          <GlassIconButton
+            icon={immersive ? "close" : "expand"}
+            label={immersive ? "全画面を閉じる" : "全画面で見る"}
+            onPress={() => setImmersive((v) => !v)}
+            bright
+          />
+        </View>
+      ) : null}
+      {thumbs.length ? (
+        <FlatList
+          horizontal
+          data={thumbs}
+          keyExtractor={(p) => p.id}
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, marginTop: 8 }}
+          contentContainerStyle={{ gap: 4, paddingHorizontal: theme.space(2), paddingVertical: 4 }}
+          accessibilityLabel="写真の一覧"
+          renderItem={({ item, index: pi }) => {
+            const on = page?.photo === pi;
+            const thumb = item.online?.thumb;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${pi + 1}枚目を見る`}
+                accessibilityState={{ selected: on }}
+                hitSlop={{ top: 4, bottom: 4 }}
+                onPress={() => {
+                  const next = pageForPhoto(pages, pi, sideways ? null : "left");
+                  list.current?.scrollToIndex({ index: next, animated: false });
+                  setIndex(next);
+                }}
+                style={{ width: 30, height: 45, borderRadius: 2, overflow: "hidden", backgroundColor: "#1E1E1E", borderWidth: on ? 2 : 0, borderColor: "#FFFFFF", opacity: on ? 1 : 0.7 }}
+              >
+                {thumb && item.available ? <Image source={{ uri: thumb.stream.url, headers: thumb.stream.headers, cacheKey: `${item.id}:thumb:${userId ?? ""}` }} cachePolicy="memory" style={{ width: "100%", height: "100%" }} contentFit="cover" accessible={false} /> : null}
+              </Pressable>
+            );
+          }}
+        />
+      ) : null}
+      {immersive ? null : <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: theme.space(2), paddingVertical: sideways ? theme.space(0.5) : theme.space(1.5), gap: theme.space(1) }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <IconButton icon="chevron-back" label="前の写真" onPress={() => go(-1)} disabled={index === 0} iconSize={28} />
-          <Text style={[s.body, { fontVariant: ["tabular-nums"] }]} accessibilityLiveRegion="polite">{positionText}</Text>
-          <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= pages.length - 1} iconSize={28} />
+          <IconButton icon="chevron-back" label="前の写真" onPress={() => go(-1)} disabled={index === 0} iconSize={26} color="#FFFFFF" />
+          <Text style={[s.body, { color: onArt.soft, fontSize: 13, fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "center" }]} accessibilityLiveRegion="polite">{positionText}</Text>
+          <IconButton icon="chevron-forward" label="次の写真" onPress={() => go(1)} disabled={index >= pages.length - 1} iconSize={26} color="#FFFFFF" />
         </View>
         {sideways ? null : <>
-        {current?.available ? <Sub numberOfLines={2}>{current.alt}</Sub> : null}
-        {current?.half ? <Sub>見開きの写真です。端末を横向きにすると、見開きで見られます。</Sub> : null}
-        <Sub>左右にスワイプしてめくれます。写真をタップすると全画面、2 回タップか 2 本指で広げると画面いっぱいまで拡大できます。</Sub>
+        {current?.available ? <Sub style={dark} numberOfLines={2}>{current.alt}</Sub> : null}
+        {current?.half ? <Sub style={dark}>見開きの写真です。端末を横向きにすると、見開きで見られます。</Sub> : null}
+        <Sub style={dark}>左右にスワイプしてめくれます。写真をタップすると全画面、2回タップか2本指で広げると画面いっぱいまで拡大できます。</Sub>
         <SaveBar productId={productId} title={title} ready={status === "ready" && book != null} license={license} />
-        <Text style={[s.sub, { fontFamily: FONT_JP, fontSize: 13 }]}>
+        <Text style={[s.sub, dark, { fontFamily: FONT_JP }]}>
           {savedDone
             ? "この端末に暗号化して保存しています（このアカウント・この端末でのみ表示できます）。無断転載・複製・AI 学習への利用は禁止されています。"
             : "保存しない限り、写真は端末に残りません。無断転載・複製・AI 学習への利用は禁止されています。"}
         </Text>
         </>}
-      </View>}
+      </ScrollView>}
     </View>
   );
 }
@@ -286,12 +343,12 @@ function LocalPhoto({ productId, item, width, height, label, userId }: { product
     void photo(productId, item.id).then((u) => live && setUri(u), () => live && setUri(null));
     return () => { live = false; };
   }, [photo, productId, item.id]);
-  if (uri === undefined) return <ActivityIndicator color={theme.sub} accessibilityLabel="写真を読み込んでいます" />;
+  if (uri === undefined) return <ActivityIndicator color={onArt.sub} accessibilityLabel="写真を読み込んでいます" />;
   // Not in the saved copy (added later, or the file did not open): show it online when possible.
   if (uri === null) {
     return item.online?.view
       ? <OnlinePhoto item={item} width={width} height={height} label={label} userId={userId} />
-      : <Text style={[s.sub, { textAlign: "center", padding: theme.space(3) }]}>この写真はオンラインのときに表示できます。</Text>;
+      : <Text style={[s.sub, dark, { textAlign: "center", padding: theme.space(3) }]}>この写真はオンラインのときに表示できます。</Text>;
   }
   return <PhotoImage source={{ uri, cacheKey: `${item.id}:local:${userId ?? ""}` }} item={item} width={width} height={height} label={label} />;
 }
@@ -311,10 +368,10 @@ function SaveBar({ productId, title, ready, license }: { productId: string; titl
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
         <View style={{ flex: 1, gap: 4 }} accessible accessibilityLabel={`保存中 ${Math.round(saved.progress * 100)}%`}>
-          <Sub>{`この端末に保存しています… ${Math.round(saved.progress * 100)}%`}</Sub>
-          <ProgressBar value={saved.progress} />
+          <Sub style={dark}>{`この端末に保存しています… ${Math.round(saved.progress * 100)}%`}</Sub>
+          <ProgressBar value={saved.progress} onDark />
         </View>
-        <IconButton icon="close" label="保存を中止" onPress={() => offline.cancel(productId)} />
+        <IconButton icon="close" label="保存を中止" onPress={() => offline.cancel(productId)} color="#FFFFFF" />
       </View>
     );
   }
@@ -324,8 +381,9 @@ function SaveBar({ productId, title, ready, license }: { productId: string; titl
       <View style={{ gap: theme.space(1) }}>
         {errorBanner}
         <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space(1) }}>
-          <View style={{ flex: 1 }}><Sub>{`保存済み・${formatBytes(saved.bytes)}・${state}`}</Sub></View>
+          <View style={{ flex: 1 }}><Sub style={dark}>{`保存済み・${formatBytes(saved.bytes)}・${state}`}</Sub></View>
           <IconButton
+            color="#FFFFFF"
             icon="trash-outline"
             label={`${title}を端末から削除`}
             onPress={() => confirmDestructive("端末から削除しますか？", `「${title}」の保存データを削除します。購入した写真集はオンラインで引き続き見られます。`, "削除", () => void offline.remove(productId))}
@@ -340,6 +398,7 @@ function SaveBar({ productId, title, ready, license }: { productId: string; titl
       <Button
         label="この端末に保存（オフラインで見る）"
         kind="secondary"
+        art="#000000"
         disabled={!net.online || !ready}
         onPress={() => void offline.save(productId)}
         accessibilityHint="写真を暗号化してこの端末に保存します。7日ごとにオンラインで更新されます"
@@ -347,3 +406,6 @@ function SaveBar({ productId, title, ready, license }: { productId: string; titl
     </View>
   );
 }
+
+/** Notes on black: white 72% (≥ 4.5:1). */
+const dark = { color: onArt.sub };

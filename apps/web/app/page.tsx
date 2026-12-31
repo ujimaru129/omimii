@@ -1,21 +1,23 @@
-import { brandFromEnv, featureFlagsFromEnv, KIND_LABEL } from "@mimii/domain";
+import { brandFromEnv, featureFlagsFromEnv } from "@mimii/domain";
 import { queryCasts, queryCatalog } from "@mimii/server";
 import { FeaturedCarousel } from "../src/client/FeaturedCarousel";
-import { HomeIntro } from "../src/client/HomeIntro";
-import { CastShelf, ProductRow, SectionHead, Shelf } from "../src/components";
+import { CastShelf, SectionHead, Shelf } from "../src/components";
 import { readDeps } from "../src/deps";
+import { MarumieSection } from "../src/Marumie";
 
 export const dynamic = "force-dynamic";
 
 const brand = brandFromEnv(process.env);
 
-/** How many of the newest works the carousel at the top shows. */
+/** How many of the newest works the top shows (one at a time). */
 const FEATURED = 8;
+/** A work published within this many days is 「新作」. */
+const NEW_DAYS = 30;
 
 /**
- * Storefront top ("glass layers", ADR-0046 §2): the tagline, the newest works as a carousel over their
- * blurred cover with a glass card about the middle one, jump chips to the sections, then rows of square
- * cards (新着 / シングル / セット / 写真集), ロング as a list of small squares, and キャスト.
+ * Storefront top (ADR-0048 §5): the logo (header), the newest works full width one at a time, then
+ * shelves of square cards (新着 / 10分以内 / セット / 眠る前に), the 写真集 shelf of upright covers,
+ * キャスト, and at the bottom the MARUMIE app and site (§6).
  */
 export default async function Home() {
   const { db, previewBaseUrl } = readDeps();
@@ -36,38 +38,28 @@ export default async function Home() {
   const empty = !latest.items.length && !casts.length;
   const sections = [
     { id: "s-新着", title: "新着", items: latest.items },
-    { id: "s-10分以内で聴ける", title: "10分以内で聴ける", chip: KIND_LABEL.short, items: short.items },
-    { id: "s-まとめて聴けるセット", title: "まとめて聴けるセット", chip: KIND_LABEL.story, items: story.items },
-    { id: "s-眠る前に", title: "眠る前に", chip: KIND_LABEL.sleep, items: sleep.items },
-    { id: "s-写真集", title: "写真集", chip: "写真集", items: photobooks },
+    { id: "s-10分以内で聴ける", title: "10分以内で聴ける", items: short.items },
+    { id: "s-まとめて聴けるセット", title: "まとめて聴けるセット", items: story.items },
+    { id: "s-眠る前に", title: "眠る前に", items: sleep.items },
+    { id: "s-写真集", title: "写真集", items: photobooks },
   ];
-  const chips = [...sections.filter((x) => x.chip && x.items.length).map((x) => ({ href: `#${x.id}`, label: x.chip as string })), ...(casts.length ? [{ href: "#casts", label: "キャスト" }] : [])];
   const featured = latest.items.slice(0, FEATURED);
+  const since = Date.now() - NEW_DAYS * 86_400_000;
+  const fresh = featured.filter((p) => Date.parse(p.publishedAt) >= since).map((p) => p.id);
   return (
     <>
-      <section className="home-top">
-        <div className="home-top-in">
-          {/* the tagline stays on one line (brand rule): no <Ja>; its size follows the width (globals.css .tagline) */}
-          <h1 className="tagline">{brand.tagline}</h1>
-          {/* W17: signed in, the line points to the library instead of repeating the sign-in wording */}
-          <HomeIntro />
-        </div>
-        {featured.length ? <FeaturedCarousel items={featured} /> : null}
-      </section>
-      <main className="wrap" style={{ paddingTop: 16 }}>
+      <h1 className="visually-hidden">{brand.name}</h1>
+      {featured.length ? <FeaturedCarousel items={featured} fresh={fresh} /> : null}
+      <main className="wrap home-main">
         {empty ? <p className="sub">公開中の作品はまだありません。</p> : null}
-        {chips.length > 1 ? (
-          <nav className="home-chips" aria-label="ジャンル">
-            <ul className="jump">{chips.map((c) => <li key={c.href}><a className="chip press" href={c.href}>{c.label}</a></li>)}</ul>
-          </nav>
-        ) : null}
-        {sections.map((x) => (x.id === "s-眠る前に" ? <ListSection key={x.id} id={x.id} title={x.title} items={x.items} /> : <Section key={x.id} id={x.id} title={x.title} items={x.items} />))}
+        {sections.map((x) => <Section key={x.id} id={x.id} title={x.title} items={x.items} />)}
         {casts.length ? (
           <section className="section" aria-labelledby="casts">
             <SectionHead id="casts" title="キャスト" />
             <CastShelf casts={casts} />
           </section>
         ) : null}
+        <MarumieSection />
       </main>
     </>
   );
@@ -81,19 +73,6 @@ function Section({ id, title, items }: { id: string; title: string; items: Items
     <section className="section" aria-labelledby={id}>
       <SectionHead id={id} title={title} />
       <Shelf items={items} label={title} tall={id === "s-写真集"} />
-    </section>
-  );
-}
-
-/** A section as a list of small squares (ADR-0042: 一覧の行 48px). */
-function ListSection({ id, title, items }: { id: string; title: string; items: Items }) {
-  if (!items.length) return null;
-  return (
-    <section className="section" aria-labelledby={id}>
-      <SectionHead id={id} title={title} />
-      <ul className="list-rows" aria-label={title}>
-        {items.map((p) => <li key={p.id}><ProductRow p={p} /></li>)}
-      </ul>
     </section>
   );
 }

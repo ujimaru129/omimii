@@ -1,123 +1,113 @@
 /**
- * Design tokens — A+ 夜×すりガラス (ADR-0042, 2026-12-19; glass unified by ADR-0046, 2026-12-21): one night ground for every screen whatever
- * the device setting, frosted glass where something is framed (cards, tables, chips, round buttons,
- * the floating mini player and tab bar, the player panel), square artwork, and a smaller type scale.
- * No serif, no purple. 8pt grid (UI rule 3), 44pt minimum tap targets (UI rule 6).
- * Text colours are ≥ 4.5:1 on the ground (sub 7:1, muted 6:1).
+ * Design tokens — A 白 (ADR-0048, 2026-12-31; replaces the night ground and glass of ADR-0042 / ADR-0046
+ * in the app). Paper ground on Home and the tab screens, ink text, one face (Noto Sans JP), no accent
+ * colour (a mark that is needed is ink). The work page, the player and the photobook work page take the
+ * colour of the work's image instead (`pageColor`, src/art-color.ts) with white text (`onArt`).
+ * 8pt grid (UI rule 3), 44pt minimum tap targets (UI rule 6). Every text colour is ≥ 4.5:1 on its ground
+ * (sub #6B6B6B on paper is 5.0:1).
  */
 export const theme = {
-  /** the ground: one near-black colour, never a pale one */
-  bg: "#0C0C0E",
-  /** a solid panel where glass cannot be used (and the fallback of glass) */
-  surface: "#17171A",
-  /** inputs and non-glass chips */
-  surface2: "#1C1C20",
+  /** paper: the ground of Home and the tab screens */
+  bg: "#F7F6F3",
+  /** a white board (the chosen side of a segment, the log-out button, sheets, cards) */
+  surface: "#FFFFFF",
+  /** fill: search field, segment ground, secondary buttons */
+  surface2: "#E9E7E2",
+  fill: "#E9E7E2",
   /** a pressed row */
-  hover: "#232327",
-  line: "#26262B",
-  text: "#F2F2F2",
-  /** text on glass that should read a touch softer than `text` (chip labels, descriptions) */
-  soft: "#BDBDC4",
-  sub: "#9A9AA2",
-  muted: "#8D8D95",
-  accent: "#FF6A2B",
-  onAccent: "#140602",
-  error: "#FF5C6C",
-  caution: "#F5C84C",
-  done: "#7FD6B0",
-  /** the second, blue-green glow on the home ground */
-  teal: "#2F7F8F",
+  hover: "#EFEDE8",
+  line: "#E4E2DD",
+  /** ink: text and the primary button */
+  text: "#1A1A1A",
+  /** body text that reads a touch softer than ink (descriptions, profiles): 12:1 */
+  soft: "#333333",
+  /** supporting text: 5.0:1 on paper */
+  sub: "#6B6B6B",
+  muted: "#6B6B6B",
+  /** No accent colour (ADR-0048 §1): a mark that is needed is ink. */
+  accent: "#1A1A1A",
+  onAccent: "#FFFFFF",
+  error: "#B3261E",
+  danger: "#B3261E",
+  /** caution text / marks on paper (≥ 4.5:1) */
+  caution: "#7A5600",
+  done: "#2F6B4F",
   /** behind photos and video only (photobook viewer, bonus video) */
   stage: "#000000",
 
   // Names kept for the screens written against the earlier tokens.
-  card: "#17171A",
-  elevated: "#1C1C20",
-  border: "#26262B",
-  warnBg: "rgba(255,92,108,0.12)",
+  card: "#FFFFFF",
+  elevated: "#FFFFFF",
+  border: "#E4E2DD",
+  warnBg: "rgba(179,38,30,0.08)",
 
-  radius: 12,
-  /** glass cards and tables (ADR-0046 1) */
-  radiusLg: 28,
-  /** the player's control panel (ADR-0046 1) */
-  radiusPanel: 24,
-  /** artwork on cards (ADR-0042 3): large 18, card 12, list 8, player frame 32 */
-  radiusPhoto: 12,
-  radiusArt: { large: 18, card: 12, small: 8, player: 32 },
+  radius: 10,
+  /** cards / white boards */
+  radiusLg: 12,
+  /** the 写真集＋ボイス control panel (ADR-0048 §3) */
+  radiusPanel: 18,
+  /** artwork on shelves and rows (ADR-0048 見本): 4; photobook covers 2; the player 8; full-width none */
+  radiusPhoto: 4,
+  radiusArt: { large: 8, card: 4, small: 4, player: 8 },
   minTap: 44,
   space: (n: number) => n * 8,
-  /** px (ADR-0042 4) */
-  font: { display: 21, h1: 20, h2: 17, card: 14, body: 14, small: 12, tiny: 11, micro: 10 },
+  /** px (ADR-0048 §1): tab screen title 30, work title 22, featured title 19, section 17, body 13–15, sub 12, small 11 */
+  font: { title: 30, display: 22, h1: 20, featured: 19, h2: 17, card: 13, body: 15, small: 12, tiny: 11, micro: 10 },
+} as const;
+
+/** Text on the work's colour (ADR-0048 §2): white, supporting text 72–86%, rules 16%. */
+export const onArt = {
+  text: "#FFFFFF",
+  soft: "rgba(255,255,255,0.86)",
+  sub: "rgba(255,255,255,0.72)",
+  rule: "rgba(255,255,255,0.16)",
+  /** the secondary pill on the work's colour */
+  fill: "rgba(255,255,255,0.18)",
+  /** a round button on the work's colour (the player's Like-sized buttons) */
+  disc: "rgba(255,255,255,0.14)",
 } as const;
 
 /**
- * Glass (ADR-0046 1): one recipe, two strengths, the same values as the Web store.
- * - `glass` (cards, chips, round buttons on a coloured ground): a white top→bottom gradient
- *   0.14→0.05, a 1px border 0.16, an inner 1px top highlight 0.28, blur 30 / saturate 1.3, and a
- *   soft drop shadow.
- * - `glassStrong` (over a clear photo: the player panel, the tab bar, the mini player): a dark base
- *   `rgba(20,18,17,0.50)` under the same white gradient, border, highlight, blur and shadow.
- * `solid` is what each turns into without blur / with "reduce transparency" on.
+ * Glass (ADR-0048 §3): only these places, each with its own fill and blur. `solid` is what it becomes
+ * without blur (Android, and "reduce transparency" on): the same colour, opaque.
  */
-const GLASS_GRADIENT = "linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.05) 100%)";
-const GLASS_SHADOW = "0px 10px 30px rgba(0,0,0,0.25)";
-const GLASS_HIGHLIGHT = "rgba(255,255,255,0.28)";
-export const glass = {
-  /** the white gradient, top and bottom stops */
-  from: "rgba(255,255,255,0.14)",
-  to: "rgba(255,255,255,0.05)",
-  /** the gradient as a CSS value (`backgroundImage`) */
-  gradient: GLASS_GRADIENT,
-  /** a flat colour close to the gradient, for the few places that cannot take one */
-  bg: "rgba(255,255,255,0.09)",
-  line: "rgba(255,255,255,0.16)",
-  /** inner 1px top highlight */
-  highlight: GLASS_HIGHLIGHT,
-  /** drop shadow (`boxShadow`) */
-  shadow: GLASS_SHADOW,
-  /** inner highlight + drop shadow (`boxShadow`) */
-  boxShadow: `inset 0px 1px 0px ${GLASS_HIGHLIGHT}, ${GLASS_SHADOW}`,
-  blur: 30,
-  saturate: 1.3,
-  /** row separators inside a glass table */
-  rule: "rgba(255,255,255,0.08)",
-  solid: "#17171A",
+export const GLASS = {
+  /** the mini player over paper */
+  mini: { fill: "rgba(255,255,255,0.72)", solid: "#FFFFFF", blur: 20, tint: "light", shadow: "0px 1px 0px rgba(0,0,0,0.06), 0px 6px 20px rgba(0,0,0,0.08)" },
+  /** round buttons over a photo or the work's colour (back, close, Like) */
+  photo: { fill: "rgba(0,0,0,0.28)", solid: "#3B3733", blur: 12, tint: "dark", shadow: "" },
+  /** the same over a bright photo */
+  photoBright: { fill: "rgba(0,0,0,0.5)", solid: "#2B2824", blur: 12, tint: "dark", shadow: "" },
+  /** the 写真集＋ボイス control panel */
+  panel: { fill: "rgba(30,26,22,0.66)", solid: "#1E1A16", blur: 24, tint: "dark", shadow: "" },
 } as const;
-export const glassStrong = {
-  /** dark base under the white gradient */
-  base: "rgba(20,18,17,0.50)",
-  gradient: GLASS_GRADIENT,
-  line: glass.line,
-  highlight: GLASS_HIGHLIGHT,
-  shadow: GLASS_SHADOW,
-  boxShadow: glass.boxShadow,
-  blur: 30,
-  saturate: 1.3,
-  solid: "rgba(22,22,26,0.94)",
-} as const;
+export type GlassKind = keyof typeof GLASS;
 
-/** The light pill / disc of the main actions (ADR-0046 1: 購入・再生・聴きながら見る): `light` ground, `onLight` text. */
-export const LIGHT = "#F5F2EE";
-export const ON_LIGHT = "#141210";
+/** Kept for older call sites: the line between rows. */
+export const glass = { line: theme.line, rule: theme.line } as const;
+
+/** White and ink: the light disc / pill and what is written on it. */
+export const LIGHT = "#FFFFFF";
+export const ON_LIGHT = "#1A1A1A";
 
 /**
- * Bundled faces (OFL, @expo-google-fonts): Noto Sans JP 400 / 500 / 700 for all Japanese text and
- * Inter for numbers (prices, times, counts) with tabular figures. React Native picks a face by family
- * name, so the weight is chosen with the family, never with fontWeight.
+ * Bundled faces (OFL, @expo-google-fonts): Noto Sans JP 400 / 500 / 700 only (ADR-0048 §1: one face,
+ * English tab names included). React Native picks a face by family name, so the weight is chosen with
+ * the family, never with fontWeight. The FONT_NUM names stay for numbers (with tabular figures).
  */
 export const FONT_JP = "NotoSansJP_400Regular";
 export const FONT_JP_MEDIUM = "NotoSansJP_500Medium";
 export const FONT_JP_BOLD = "NotoSansJP_700Bold";
-export const FONT_NUM = "Inter_400Regular";
-export const FONT_NUM_MEDIUM = "Inter_500Medium";
-export const FONT_NUM_SEMIBOLD = "Inter_600SemiBold";
-export const FONT_NUM_BOLD = "Inter_700Bold";
+export const FONT_NUM = FONT_JP;
+export const FONT_NUM_MEDIUM = FONT_JP_MEDIUM;
+export const FONT_NUM_SEMIBOLD = FONT_JP_BOLD;
+export const FONT_NUM_BOLD = FONT_JP_BOLD;
 
-/** Floating tab bar (ADR-0046 2): 64 high, radius 32, 18 above the bottom edge (plus the home indicator). */
-export const TAB_BAR_H = 64;
-export const TAB_BAR_GAP = 18;
-/** Floating mini player: 56 high, 8 above the tab bar. */
+/** Tab bar (ADR-0048 §5): paper with a rule on top, text labels; this high above the home indicator. */
+export const TAB_BAR_H = 50;
+/** Mini player: 56 high, 12 from the sides and above the tab bar. */
 export const MINI_PLAYER_H = 56;
+export const MINI_PLAYER_GAP = 12;
 
-/** Tab screens scroll under the floating mini player + tab bar; pad their content by this much. */
-export const TAB_SCREEN_BOTTOM = TAB_BAR_H + TAB_BAR_GAP + MINI_PLAYER_H + 8 + 24;
+/** Tab screens scroll under the mini player + tab bar; pad their content by this much (plus the home indicator). */
+export const TAB_SCREEN_BOTTOM = TAB_BAR_H + MINI_PLAYER_H + MINI_PLAYER_GAP * 2 + 40;

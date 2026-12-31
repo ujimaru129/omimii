@@ -1,5 +1,5 @@
 # Phase2 長尺（睡眠）作品（ADR-0015）。180 分の作品を購入済みのアカウント。未実行（README.md）
-# 実機で確認すること（verification.md C23）：背景再生・ロック画面の操作、スリープタイマーでの停止
+# 実機で確認すること（verification.md C23）：背景再生・ロック画面の操作、おやすみタイマーでの停止
 appId: ${APP_ID}
 ---
 - launchApp

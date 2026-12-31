@@ -99,7 +99,7 @@ export default function PurchaseScreen() {
 
   function listenNow() {
     if (!product) return;
-    player.playQueue(product.tracks.map((t) => ({ trackId: t.id, title: t.title, castName: product.cast.name, artworkUrl: product.artworkUrl, durationMs: t.durationMs, chapters: t.chapters })), 0);
+    player.playQueue(product.tracks.map((t) => ({ trackId: t.id, title: t.title, castName: product.cast.name, artworkUrl: product.artworkUrl, artColor: (product as { artColor?: string | null }).artColor ?? null, durationMs: t.durationMs, chapters: t.chapters })), 0);
     router.dismissAll();
     router.push("/player");
   }

@@ -10,7 +10,7 @@ import { HDR_IMAGE_PROPS, useHdrWindow } from "./hdr-window";
 import { useReduceMotion } from "./motion";
 import { usePhotobookOffline } from "./photobook-offline";
 import { useConnectivity } from "./prefs";
-import { FONT_JP_MEDIUM, FONT_NUM_MEDIUM, theme } from "./theme";
+import { FONT_JP_MEDIUM, onArt, theme } from "./theme";
 import { Artwork } from "./ui";
 
 /**
@@ -231,7 +231,7 @@ let layerSeq = 0;
 /**
  * The player's full-screen picture for a track with scenes (ADR-0046 3): the scene photo of
  * `positionMs` (or the cover before the first scene), crossfading on change. A horizontal swipe goes
- * through the work's photos by hand and stops following the scenes until 「シーンに合わせる」 is tapped.
+ * through the work's photos by hand and stops following the scenes until 「場面に合わせる」 is tapped.
  * Screen readers use the adjustable actions (swipe up / down) instead. With "reduce motion" on, nothing
  * moves. `zoom`: the player's slow zoom, applied to the pictures only (not to the pill).
  * `topInset` / `bottomInset`: how much of the frame's top is under the buttons and of its bottom under
@@ -388,11 +388,11 @@ function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
   // HDR photos (B53): the Android window shows gain maps while a scene photo is shown.
   useHdrWindow(Boolean(photo && src));
   if (!photo) return null;
-  if (local === undefined) return <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={theme.sub} /></View>;
+  if (local === undefined) return <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={onArt.sub} /></View>;
   if (!src) {
     return (
       <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", padding: theme.space(4) }]}>
-        <Text style={{ color: theme.sub, fontFamily: FONT_JP_MEDIUM, fontSize: 12, textAlign: "center" }}>この写真はオンラインのときに表示できます。</Text>
+        <Text style={{ color: onArt.sub, fontFamily: FONT_JP_MEDIUM, fontSize: 12, textAlign: "center" }}>この写真はオンラインのときに表示できます。</Text>
       </View>
     );
   }
@@ -416,7 +416,7 @@ function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
   );
 }
 
-/** 「シーンに合わせる」: a glass pill with the position, shown over the photo while the buyer browses by hand (ADR-0045, ADR-0046 3). */
+/** 「場面に合わせる」: a glass pill with the position, shown over the photo while the buyer browses by hand (ADR-0045, ADR-0046 3). */
 function FollowPill({ reduce, position, count, index, onPress }: { reduce: boolean; position: string | null; count: number; index: number; onPress: () => void }) {
   const op = useRef(new Animated.Value(reduce ? 1 : 0)).current;
   useEffect(() => {
@@ -425,22 +425,22 @@ function FollowPill({ reduce, position, count, index, onPress }: { reduce: boole
   }, [op, reduce]);
   return (
     <Animated.View style={{ opacity: op, transform: [{ translateY: op.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }}>
-      <Glass radius={22} style={{ flexDirection: "row", alignItems: "center" }}>
+      <Glass kind="photoBright" radius={22} style={{ flexDirection: "row", alignItems: "center" }}>
         {position ? (
           <View style={{ paddingLeft: 14, paddingRight: 10, height: 44, justifyContent: "center", borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: "rgba(255,255,255,0.18)" }} accessible accessibilityLabel={position}>
-            <Text style={{ color: theme.soft, fontFamily: FONT_NUM_MEDIUM, fontSize: 11, fontVariant: ["tabular-nums"] }} accessibilityElementsHidden importantForAccessibility="no">{`${index + 1} / ${count}`}</Text>
+            <Text style={{ color: onArt.soft, fontFamily: FONT_JP_MEDIUM, fontSize: 11, fontVariant: ["tabular-nums"] }} accessibilityElementsHidden importantForAccessibility="no">{`${index + 1} / ${count}`}</Text>
           </View>
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="シーンに合わせる"
+          accessibilityLabel="場面に合わせる"
           accessibilityHint="再生位置に合わせて写真が自動で切り替わるように戻します"
           onPress={onPress}
           hitSlop={4}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingLeft: position ? 10 : 14, paddingRight: 16, opacity: pressed ? 0.7 : 1 })}
         >
-          <Ionicons name="sync-outline" size={15} color={theme.text} accessibilityElementsHidden importantForAccessibility="no" />
-          <Text style={{ color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 12 }} numberOfLines={1}>シーンに合わせる</Text>
+          <Ionicons name="sync-outline" size={15} color="#FFFFFF" accessibilityElementsHidden importantForAccessibility="no" />
+          <Text style={{ color: "#FFFFFF", fontFamily: FONT_JP_MEDIUM, fontSize: 12 }} numberOfLines={1}>場面に合わせる</Text>
         </Pressable>
       </Glass>
     </Animated.View>

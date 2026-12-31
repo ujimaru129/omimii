@@ -1,6 +1,6 @@
 "use client";
 import { pageForPhoto, pagePositionLabel, type PhotobookDetail, type PhotobookPage, photobookPages, type PhotobookPhoto, type PhotobookSummary, photobookPageCount, photoPositionLabel, type PhotoSource, spreadHalfFraction } from "@mimii/domain";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "./api";
 import { useAuth } from "./auth";
 import { Ja } from "./Ja";
@@ -21,7 +21,7 @@ const FAILED_RETRY_MS = 60_000;
  * W02 ライブラリ「写真集」: the account's PREMIUM photobooks (FEATURE_PHOTOBOOK_VIEWER, ADR-0018).
  * Renders nothing while the feature is off (the API answers 404 feature_disabled).
  */
-export function LibraryPhotobooks() {
+export function LibraryPhotobooks({ empty = null }: { empty?: ReactNode } = {}) {
   const { signedIn } = useAuth();
   const [items, setItems] = useState<PhotobookSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +38,12 @@ export function LibraryPhotobooks() {
     return () => { live = false; };
   }, [signedIn]);
   if (error) return <p className="note warn" role="alert">{`写真集を読み込めませんでした：${error}`}</p>;
-  if (!items?.length) return null;
+  if (!items) return null;
+  if (!items.length) return <>{empty}</>;
   return (
     <section className="section" aria-labelledby="lib-photobooks">
-      <h2 id="lib-photobooks">写真集</h2>
+      {/* the segment above already says 写真集 (ADR-0048 §5) */}
+      <h2 id="lib-photobooks" className="visually-hidden">写真集</h2>
       <ul className="photobooks">
         {items.map((b) => (
           <li key={b.productId}>
@@ -301,12 +303,16 @@ export function PhotobookViewer({ id }: { id: string }) {
   const halfFrac = current ? spreadHalfFraction(current.width, current.height) : 0.5;
   const halfAlt = current && half ? `${current.alt}（見開きの${half === "left" ? "左" : "右"}）` : current?.alt ?? "";
   return (
-    <main className="wrap viewer-page" style={{ paddingTop: 16, maxWidth: 1080 }}>
-      <a href="/library" className="back-link">‹ ライブラリ</a>
-      <h1 className="viewer-title">{book.title}</h1>
-      <p className="sub viewer-links" style={{ margin: "0 0 12px" }}><a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{`・${photobookPageCount(photos)}ページ・`}<a href={`/products/${book.slug}`}>作品ページ</a></p>
+    <main className="wrap viewer-page" style={{ maxWidth: 1080 }}>
+      <h1 className="visually-hidden">{book.title}</h1>
       {error ? <p className="note warn" role="alert">{error}</p> : null}
       <section className={full ? "viewer full" : "viewer"} aria-label="写真集ビューア" aria-roledescription="スライド">
+        {/* ADR-0048 §5: black, ✕ at the top left, 「12 / 48」 in the middle */}
+        <div className="viewer-top">
+          <a href="/library" className="viewer-close" aria-label="閉じる（ライブラリに戻る）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg></a>
+          <p className="pos" aria-hidden="true">{position}</p>
+          <span />
+        </div>
         {/* W50: a tap on the left / right part of the photo goes back / forward (the buttons and arrow keys do the same) */}
         <div className="viewer-stage" ref={stageRef} {...zoom.handlers} style={{ touchAction: zoom.zoomed ? "none" : "pan-y", cursor: zoom.zoomed ? "grab" : undefined }} onTouchStart={(e) => {
           const t = e.touches[0];
@@ -366,12 +372,13 @@ export function PhotobookViewer({ id }: { id: string }) {
             return (
               <li key={ph.id}>
                 <button type="button" aria-current={i === index ? "true" : undefined} aria-label={`${photoPositionLabel(i, photos)}：${ph.alt}`} onClick={() => { setImgError(false); setPageIndex(pageForPhoto(pages, i)); }}>
-                  {t ? <img src={t} alt="" draggable={false} /> : <span className="sub" style={{ display: "grid", placeItems: "center", height: "100%" }} aria-hidden="true">{i + 1}</span>}
+                  <span className="th">{t ? <img src={t} alt="" draggable={false} /> : <span aria-hidden="true">{i + 1}</span>}</span>
                 </button>
               </li>
             );
           })}
         </ol>
+        <p className="viewer-title viewer-links"><a href={`/products/${book.slug}`}>{book.title}</a>{` ・ `}<a href={`/casts/${book.cast.slug}`}>{book.cast.name}</a>{` ・ ${photobookPageCount(photos)}ページ`}</p>
         <p className="sub"><span className="key-hint">← → キーでも移動できます。</span><span className="swipe-hint">左右にスワイプしてもめくれます。</span>2 回タップ（ダブルクリック）か 2 本指で広げると、画面いっぱいまで拡大できます。写真はオンラインで表示します。無断転載・複製・AI 学習への利用は禁止されています。</p>
       </section>
     </main>

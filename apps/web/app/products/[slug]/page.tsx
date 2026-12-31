@@ -1,10 +1,11 @@
-import { brandFromEnv, formatDuration, KIND_LABEL } from "@mimii/domain";
-import { isCardOnlySlug, loadProduct } from "@mimii/server";
+import { brandFromEnv, featureFlagsFromEnv, formatDuration, KIND_LABEL } from "@mimii/domain";
+import { isCardOnlySlug, loadCast, loadProduct } from "@mimii/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { OwnedProduct } from "../../../src/client/OwnedProduct";
 import { ProductBody } from "../../../src/client/ProductBody";
+import { SectionHead, Shelf } from "../../../src/components";
 import { readDeps } from "../../../src/deps";
 
 export const dynamic = "force-dynamic";
@@ -53,10 +54,21 @@ export default async function ProductPage({ params }: Props) {
       : {}),
   };
 
+  // 「見本キャストの作品 ›」: the cast's other works under the page (ADR-0048 §5)
+  const { db, previewBaseUrl } = readDeps();
+  const cast = await loadCast(db, p.cast.slug, null, { premium: featureFlagsFromEnv(process.env).photobookViewer, sampleBaseUrl: previewBaseUrl }).catch(() => null);
+  const others = (cast?.products ?? []).filter((x) => x.id !== p.id);
+  const more = others.length ? (
+    <section className="section" aria-labelledby="cast-works">
+      <SectionHead id="cast-works" title={`${p.cast.name}の作品`} link={{ href: `/casts/${p.cast.slug}`, label: "すべて見る" }} />
+      <Shelf items={others} label={`${p.cast.name}の作品`} />
+    </section>
+  ) : null;
+
   return (
     <div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <ProductBody p={p} gift={readDeps().giftsEnabled === true} />
+      <ProductBody p={p} gift={readDeps().giftsEnabled === true} more={more} />
     </div>
   );
 }

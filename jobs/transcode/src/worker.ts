@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ObjectStore } from "@mimii/server";
 import type pg from "pg";
+import { artColorOfImage, fillArtColors } from "./art-color";
 import { BonusError, processBonusAudio, processBonusVideo, processWallpaper, type BonusOutput } from "./bonus";
 import { makePreview, qcMaster, sha256File, transcodeDelivery, type MasterFormat } from "./media";
 import { PhotoError, processPhoto } from "./photo";
@@ -24,6 +25,8 @@ import { watermarkPhoto } from "./watermark";
  *   shop_mark          a lottery order's code marked into each wallpaper prize it won (ADR-0031)
  *                      → private bonuses/<product>/<bonus>/s/<shop order>.jpg
  *   shop_mark_purge    deletes those copies (refund, revocation, account deletion, blocked prize)
+ * photo_process also reports the photo's artwork colour (ADR-0048 §2, from the thumbnail). When the queue
+ * is empty the worker fills missing artwork colours (new track artwork, older photos): fillArtColors.
  * The worker reports through finish_media_job(); it never writes catalog tables itself.
  */
 export interface WorkerDeps {
@@ -74,14 +77,23 @@ export async function runOnce(deps: WorkerDeps): Promise<boolean> {
   return true;
 }
 
-/** Drains the queue, then polls. */
-export async function runWorker(deps: WorkerDeps, opts: { pollMs?: number; signal?: AbortSignal } = {}): Promise<void> {
+/**
+ * Drains the queue, then polls. While idle it fills missing artwork colours at most every
+ * `artColorEveryMs` (default 30 s), so a new track artwork has its colour shortly after the upload.
+ */
+export async function runWorker(deps: WorkerDeps, opts: { pollMs?: number; signal?: AbortSignal; artColorEveryMs?: number } = {}): Promise<void> {
+  let lastArtColor = 0;
   while (!opts.signal?.aborted) {
     const worked = await runOnce(deps).catch((e: Error) => {
       deps.log?.("worker loop error", { error: e.message });
       return false;
     });
-    if (!worked) await new Promise((r) => setTimeout(r, opts.pollMs ?? 5000));
+    if (worked) continue;
+    if (Date.now() - lastArtColor >= (opts.artColorEveryMs ?? 30_000)) {
+      lastArtColor = Date.now();
+      await fillArtColors(deps).catch((e: Error) => deps.log?.("art colour sweep error", { error: e.message }));
+    }
+    await new Promise((r) => setTimeout(r, opts.pollMs ?? 5000));
   }
 }
 
@@ -158,6 +170,11 @@ async function processPhotoJob(deps: WorkerDeps, job: ClaimedJob, dir: string): 
   }
   const prefix = `photos/${ph.product_id}/${ph.id}`;
   const keys = { view: `${prefix}/view.jpg`, sample: `${prefix}/sample.jpg`, thumb: `${prefix}/thumb.jpg` };
+  // The photo as a 2:3 cover (ADR-0048 §2). Not essential: without it the backfill tries again.
+  const artColor = await artColorOfImage(out.outputs.thumb.file, "cover").catch((e: Error) => {
+    deps.log?.("art colour failed", { photoId: ph.id, error: e.message });
+    return null;
+  });
   for (const name of ["view", "sample", "thumb"] as const) {
     await deps.store.upload("private", keys[name], out.outputs[name].file, "image/jpeg");
   }
@@ -165,7 +182,7 @@ async function processPhotoJob(deps: WorkerDeps, job: ClaimedJob, dir: string): 
     viewKey: keys.view, sampleKey: keys.sample, thumbKey: keys.thumb,
     width: out.outputs.view.width, height: out.outputs.view.height, viewBytes: out.outputs.view.bytes,
     viewSha256: out.outputs.view.sha256,
-    source: out.source, hdr: out.hdr, warnings: out.warnings,
+    source: out.source, hdr: out.hdr, warnings: out.warnings, artColor,
   };
 }
 

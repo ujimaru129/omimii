@@ -5,15 +5,16 @@ import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Glass, glassStyle, Glow } from "./glass";
+import { Glass } from "./glass";
 import { PressScale } from "./motion";
-import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, glass, glassStrong, LIGHT, ON_LIGHT, theme } from "./theme";
+import { FONT_JP, FONT_JP_BOLD, FONT_JP_MEDIUM, FONT_NUM_MEDIUM, type GlassKind, onArt, theme } from "./theme";
 
 /**
- * Shared UI (SPEC 3) in A+ 夜×すりガラス (ADR-0042): night ground, frosted glass where something is
- * framed, square artwork, Noto Sans JP 400/500/700 (+ Inter for numbers). Text scales with the OS
- * setting (allowFontScaling is left on); every pressable is at least 44 high (or has hitSlop to 44)
- * and has an accessibility role/label (T28).
+ * Shared UI (SPEC 3) in A 白 (ADR-0048): paper ground, ink text, Noto Sans JP 400/500/700 only, images
+ * at full width or on shelves with small corners, no accent colour. Pages in the work's colour (work
+ * page, player, photobook work page) pass `art` (the colour) to the buttons and cards that sit on it.
+ * Text scales with the OS setting (allowFontScaling is left on); every pressable is at least 44 high (or
+ * has hitSlop to 44) and has an accessibility role/label (T28).
  */
 
 /**
@@ -54,20 +55,25 @@ export function Sub({ children, numberOfLines, style }: { children: ReactNode; n
 }
 
 /**
- * Buttons (UI rule 2, ADR-0042 5): primary = accent pill (onAccent text; one per screen),
- * `kind="secondary"` = glass pill, `kind="light"` = white pill (「試聴する」), `danger` = red outline and
- * red text (delete, stop, refund — place it apart, below, and confirm after the tap). Purchase / play
- * flows use `PrimaryCta`; small actions (再送, メールアドレスを変更) use `TextButton`.
+ * Buttons (UI rule 2, ADR-0048 §4), a pill 46–48 high:
+ * - primary: ink with white text on paper; on the work's colour (`art`), white with text in that colour.
+ *   One per screen. Purchase / play flows use `PrimaryCta` (the same shape).
+ * - `kind="secondary"`: fill (#E9E7E2) with ink text on paper; on the work's colour, white 18% with white text.
+ * - `kind="light"`: a white pill with ink text.
+ * - `danger`: white with red text and a hairline (delete, stop, refund — place it apart, below, and
+ *   confirm after the tap). Small actions (再送, メールアドレスを変更) use `TextButton`.
  * A disabled button dims as a whole.
  */
 export function Button(props: {
   label: string;
   onPress: () => void;
   kind?: "primary" | "secondary" | "light";
-  /** destructive action (削除・退会など): red outline and red text */
+  /** destructive action (削除・退会など): red text on white, with a hairline */
   danger?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  /** the work's colour, when the button sits on it */
+  art?: string;
   /** small glyph before the label (e.g. the check on a state that is on) */
   icon?: keyof typeof Ionicons.glyphMap;
   /** quieter text after the label (「約1分」) */
@@ -78,7 +84,7 @@ export function Button(props: {
   style?: StyleProp<ViewStyle>;
 }) {
   const kind = props.kind ?? "primary";
-  const fg = props.danger ? theme.error : kind === "primary" ? theme.onAccent : kind === "light" ? ON_LIGHT : theme.text;
+  const { bg, fg, border } = buttonColors(kind, props.danger, props.art);
   const disabled = props.disabled || props.busy;
   return (
     <PressScale
@@ -90,8 +96,9 @@ export function Button(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         s.btn,
-        props.danger ? s.btnDanger : kind === "primary" ? s.btnPrimary : kind === "light" ? s.btnLight : s.btnSecondary,
-        disabled ? { opacity: 0.45 } : pressed ? { opacity: 0.88 } : null,
+        { backgroundColor: bg },
+        border ? { borderWidth: 1, borderColor: border } : null,
+        disabled ? { opacity: 0.45 } : pressed ? { opacity: 0.85 } : null,
         props.style,
       ]}
     >
@@ -101,14 +108,21 @@ export function Button(props: {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           {props.icon ? <Ionicons name={props.icon} size={16} color={fg} accessibilityElementsHidden importantForAccessibility="no" /> : null}
           <Text style={[s.btnText, { color: fg }]} numberOfLines={1}>{props.label}</Text>
-          {props.detail ? <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: fg, opacity: 0.72 }} numberOfLines={1}>{props.detail}</Text> : null}
+          {props.detail ? <Text style={{ fontFamily: FONT_JP, fontSize: 12, color: fg, opacity: 0.78 }} numberOfLines={1}>{props.detail}</Text> : null}
         </View>
       )}
     </PressScale>
   );
 }
 
-/** Small action as accent text (「再送」「メールアドレスを変更」). 44pt tall hit area. Disabled text stays readable (sub grey). */
+function buttonColors(kind: "primary" | "secondary" | "light", danger: boolean | undefined, art: string | undefined): { bg: string; fg: string; border?: string } {
+  if (danger) return { bg: theme.surface, fg: theme.danger, border: theme.line };
+  if (kind === "light") return { bg: "#FFFFFF", fg: art ?? theme.text };
+  if (art) return kind === "primary" ? { bg: "#FFFFFF", fg: art } : { bg: onArt.fill, fg: onArt.text };
+  return kind === "primary" ? { bg: theme.text, fg: "#FFFFFF" } : { bg: theme.fill, fg: theme.text };
+}
+
+/** Small action as ink text (「再送」「メールアドレスを変更」), underlined. 44pt tall hit area. */
 export function TextButton({ label, onPress, disabled, danger, accessibilityLabel, accessibilityHint, style }: {
   label: string;
   onPress: () => void;
@@ -129,12 +143,12 @@ export function TextButton({ label, onPress, disabled, danger, accessibilityLabe
       hitSlop={4}
       style={({ pressed }) => [{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 }, style]}
     >
-      <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 13, lineHeight: 20, color: disabled ? theme.sub : danger ? theme.error : theme.accent }}>{label}</Text>
+      <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 13, lineHeight: 20, color: disabled ? theme.sub : danger ? theme.danger : theme.text, textDecorationLine: disabled ? "none" : "underline" }}>{label}</Text>
     </Pressable>
   );
 }
 
-/** Pill for small choices (ADR-0042 5 / ADR-0046 1): 32 high (44 to touch), glass; the selected one is the light pill with dark text. */
+/** Pill for small choices: 32 high (44 to touch), fill; the selected one is ink with white text. */
 export function Chip({ label, selected, onPress, a11yLabel }: { label: string; selected: boolean; onPress: () => void; a11yLabel?: string }) {
   return (
     <PressScale
@@ -145,12 +159,39 @@ export function Chip({ label, selected, onPress, a11yLabel }: { label: string; s
       hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
       style={({ pressed }) => [selected ? s.chipOn : s.chip, pressed && { opacity: 0.85 }]}
     >
-      <Text style={[s.chipText, selected && { color: ON_LIGHT, fontFamily: FONT_JP_BOLD }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.chipText, selected && { color: "#FFFFFF", fontFamily: FONT_JP_BOLD }]} numberOfLines={1}>{label}</Text>
     </PressScale>
   );
 }
 
-/** Text tabs with an accent underline (H01 種類). Sits on a hairline that runs the full width. */
+/**
+ * Segment (ADR-0048 §5 タブの画面): a fill ground (radius 9, 2 inside); the chosen side is a white board
+ * with a small shadow. Each side is 32 high and 44 to touch.
+ */
+export function Segment<T>({ items, value, onChange, label, style }: { items: readonly { label: string; value: T }[]; value: T; onChange: (v: T) => void; label: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ flexDirection: "row", gap: 2, padding: 2, borderRadius: 9, backgroundColor: theme.fill }, style]} accessibilityRole="tablist" accessibilityLabel={label}>
+      {items.map((it) => {
+        const on = it.value === value;
+        return (
+          <Pressable
+            key={it.label}
+            accessibilityRole="tab"
+            accessibilityLabel={it.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(it.value)}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={{ flex: 1, height: 32, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: on ? theme.surface : "transparent", boxShadow: on ? "0px 1px 3px rgba(0,0,0,0.12)" : undefined }}
+          >
+            <Text style={{ fontFamily: on ? FONT_JP_BOLD : FONT_JP_MEDIUM, fontSize: 13, color: theme.text }} numberOfLines={1}>{it.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Text tabs with an ink underline. Sits on a hairline that runs the full width. */
 export function TabStrip<T>({ items, value, onChange, label }: { items: readonly { label: string; value: T }[]; value: T; onChange: (v: T) => void; label: string }) {
   return (
     <View style={{ borderBottomWidth: 1, borderBottomColor: theme.line }}>
@@ -164,9 +205,9 @@ export function TabStrip<T>({ items, value, onChange, label }: { items: readonly
               accessibilityLabel={it.label}
               accessibilityState={{ selected: on }}
               onPress={() => onChange(it.value)}
-              style={{ minHeight: 44, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: on ? theme.accent : "transparent", marginBottom: -1 }}
+              style={{ minHeight: 44, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: on ? theme.text : "transparent", marginBottom: -1 }}
             >
-              <Text style={{ fontFamily: on ? FONT_JP_BOLD : FONT_JP_MEDIUM, fontSize: 13, color: on ? theme.text : theme.muted }}>{it.label}</Text>
+              <Text style={{ fontFamily: on ? FONT_JP_BOLD : FONT_JP_MEDIUM, fontSize: 13, color: on ? theme.text : theme.sub }}>{it.label}</Text>
             </Pressable>
           );
         })}
@@ -175,21 +216,24 @@ export function TabStrip<T>({ items, value, onChange, label }: { items: readonly
   );
 }
 
-/** Small accent label above a title (「キャスト」「今夜のおすすめ」). Japanese only (UI rule 5). */
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return <Text style={s.eyebrow}>{children}</Text>;
+/** Small quiet label above a title. Japanese only (UI rule 5). */
+export function Eyebrow({ children, color }: { children: ReactNode; color?: string }) {
+  return <Text style={[s.eyebrow, color ? { color } : null]}>{children}</Text>;
 }
 
-/** Section heading (17 / 700) with an optional accent link on the right. Japanese only (ADR-0042 4). */
-export function SectionHead({ title, more, onMore, inset = true }: { title: string; more?: string; onMore?: () => void; inset?: boolean }) {
+/**
+ * Section heading (17 / 700, ADR-0048 §5). With `onPress` the heading itself is the link to the list,
+ * written 「見出し ›」. `color`: on the work's colour, white.
+ */
+export function SectionHead({ title, onPress, inset = true, color }: { title: string; onPress?: () => void; inset?: boolean; color?: string }) {
+  const text = <Text style={[s.h2, { flexShrink: 1 }, color ? { color } : null]} accessibilityRole="header">{`${ja(title)}${onPress ? " ›" : ""}`}</Text>;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.space(1), paddingHorizontal: inset ? theme.space(2.5) : 0 }}>
-      <Text style={[s.h2, { flexShrink: 1 }]} accessibilityRole="header">{ja(title)}</Text>
-      {more && onMore ? (
-        <Pressable onPress={onMore} accessibilityRole="button" accessibilityLabel={`${title}を${more}`} hitSlop={12} style={{ minHeight: 44, justifyContent: "center" }}>
-          <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 12, color: theme.accent }}>{more}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: inset ? theme.space(2.5) : 0 }}>
+      {onPress ? (
+        <Pressable onPress={onPress} accessibilityRole="link" accessibilityLabel={`${title}の一覧`} hitSlop={{ top: 8, bottom: 8, right: 16 }} style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+          {text}
         </Pressable>
-      ) : null}
+      ) : text}
     </View>
   );
 }
@@ -200,39 +244,44 @@ export function goBack() {
   else router.replace("/");
 }
 
-/** Height of the floating header row (glass round buttons) over the work and cast pages, without the status bar. */
-export const FROSTED_HEADER_H = 56;
+/** Height of the floating header row (round buttons) over the work and cast pages, without the status bar. */
+export const FROSTED_HEADER_H = 52;
 
-/** Round glass icon button (ADR-0046 1: a 44 glass circle). 44 to touch. */
-export function GlassIconButton({ icon, label, onPress, size = 44, iconSize = 18, strong, accessibilityHint }: {
+/**
+ * Round button over a photo or the work's colour (ADR-0048 §3): a 44 circle of `rgba(0,0,0,0.28)` (0.5
+ * over a bright photo) with blur 12 and a white glyph; opaque without blur.
+ */
+export function GlassIconButton({ icon, label, onPress, size = 44, iconSize = 20, bright, accessibilityHint }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
   size?: number;
   iconSize?: number;
-  strong?: boolean;
+  /** over a bright photo: the darker glass */
+  bright?: boolean;
   accessibilityHint?: string;
 }) {
+  const kind: GlassKind = bright ? "photoBright" : "photo";
   return (
     <PressScale accessibilityRole="button" accessibilityLabel={label} accessibilityHint={accessibilityHint} onPress={onPress} hitSlop={Math.max(0, (44 - size) / 2)} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-      <Glass strong={strong} radius={size / 2} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name={icon} size={iconSize} color={theme.text} accessibilityElementsHidden importantForAccessibility="no" />
+      <Glass kind={kind} radius={size / 2} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+        <Ionicons name={icon} size={iconSize} color="#FFFFFF" accessibilityElementsHidden importantForAccessibility="no" />
       </Glass>
     </PressScale>
   );
 }
 
 /**
- * The work and cast pages have no navigation bar: a glass round back button floats over the glow
- * (ADR-0042 見本), with a strip of strong glass behind the status bar so the clock stays readable when
- * the page scrolls under it.
+ * The work and cast pages have no navigation bar: a round back button floats over the full-width
+ * image. Once the image has scrolled away (`solid`), a band of the page's colour sits behind the
+ * status bar so the clock stays readable.
  */
-export function FloatingHeader({ right }: { right?: ReactNode }) {
+export function FloatingHeader({ right, solid, color = theme.bg }: { right?: ReactNode; solid?: boolean; color?: string }) {
   const insets = useSafeAreaInsets();
   return (
     <>
-      {insets.top ? <Glass strong flat radius={0} pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top }} /> : null}
-      <View pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 8, left: theme.space(2), right: theme.space(2), flexDirection: "row", justifyContent: "space-between" }}>
+      {insets.top && solid ? <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: color }} /> : null}
+      <View pointerEvents="box-none" style={{ position: "absolute", top: insets.top + 4, left: theme.space(1.5), right: theme.space(1.5), flexDirection: "row", justifyContent: "space-between" }}>
         <GlassIconButton icon="chevron-back" label="戻る" onPress={goBack} />
         {right ?? null}
       </View>
@@ -242,22 +291,23 @@ export function FloatingHeader({ right }: { right?: ReactNode }) {
 
 /**
  * Loading / error / empty. An empty state says what is missing in one line and, with `action`,
- * offers the one next step (「キャストを探す」「作品を探す」).
+ * offers the one next step (「キャストを探す」「作品を探す」). `color`: text colour on the work's colour.
  */
-export function StateView({ loading, error, empty, onRetry, onHome, action }: {
+export function StateView({ loading, error, empty, onRetry, onHome, action, color }: {
   loading?: boolean;
   error?: string | null;
   empty?: string;
   onRetry?: () => void;
   onHome?: () => void;
   action?: { label: string; onPress: () => void };
+  color?: string;
 }) {
   if (error) {
     return (
       <View style={s.state} accessibilityLiveRegion="polite">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Ionicons name="alert-circle-outline" size={16} color={theme.error} accessibilityElementsHidden importantForAccessibility="no" />
-          <Text style={[s.body, { color: theme.error, textAlign: "center", flexShrink: 1 }]}>{ja(error)}</Text>
+          <Ionicons name="alert-circle-outline" size={16} color={color ?? theme.error} accessibilityElementsHidden importantForAccessibility="no" />
+          <Text style={[s.body, { color: color ?? theme.error, textAlign: "center", flexShrink: 1, fontSize: 14 }]}>{ja(error)}</Text>
         </View>
         {onRetry ? <Button label="再試行" kind="secondary" onPress={onRetry} /> : null}
         {onHome ? <Button label="ホームへ" kind="secondary" onPress={onHome} /> : null}
@@ -267,14 +317,14 @@ export function StateView({ loading, error, empty, onRetry, onHome, action }: {
   if (loading) {
     return (
       <View style={s.state}>
-        <ActivityIndicator color={theme.accent} accessibilityLabel="読み込み中" />
+        <ActivityIndicator color={color ?? theme.sub} accessibilityLabel="読み込み中" />
       </View>
     );
   }
   if (empty) {
     return (
       <View style={s.state}>
-        <Text style={[s.sub, { textAlign: "center" }]}>{ja(empty)}</Text>
+        <Text style={[s.sub, { textAlign: "center", fontSize: 14, lineHeight: 22 }, color ? { color } : null]}>{ja(empty)}</Text>
         {action ? <Button label={action.label} kind="secondary" onPress={action.onPress} style={{ alignSelf: "stretch" }} /> : null}
       </View>
     );
@@ -282,22 +332,22 @@ export function StateView({ loading, error, empty, onRetry, onHome, action }: {
   return null;
 }
 
-/** Corner radius of square artwork by size (ADR-0042 3): large 18, card 12, list 8. */
+/** Corner radius of artwork by size (ADR-0048 見本): shelves and rows 4, the player 8. */
 export function artRadius(size: number): number {
-  return size >= 200 ? theme.radiusArt.large : size >= 72 ? theme.radiusArt.card : theme.radiusArt.small;
+  return size >= 200 ? theme.radiusArt.large : theme.radiusArt.card;
 }
 
 /**
- * Artwork: always a 1:1 square (ADR-0042 3). Without an approved image, the night ground with a glow of
- * the work's jacketTone colour and a small kind icon — never the title in type. Casts (round) without a
- * photo show a person silhouette (`NoImage kind="cast"`), never the first letter. Labelled as a whole
+ * Artwork: a 1:1 square for audio, or the given `height` (2:3 photobook covers). Without an approved
+ * image, the work's paper tone with a small kind icon — never the title in type. Casts (round) without
+ * a photo show a person silhouette (`NoImage kind="cast"`), never the first letter. Labelled as a whole
  * (or hidden when label is empty).
  */
 export function Artwork({ uri, size, height, label, seed, round, style, kind = "voice" }: {
   uri: string | null;
   /** width (and height, unless `height` is given) */
   size: number;
-  /** for a non-square frame, e.g. 2:3 photobook covers in the library */
+  /** for a non-square frame, e.g. 2:3 photobook covers */
   height?: number;
   label: string;
   seed?: string;
@@ -309,7 +359,7 @@ export function Artwork({ uri, size, height, label, seed, round, style, kind = "
   const h = height ?? size;
   const radius = round ? size / 2 : artRadius(Math.min(size, h));
   if (uri) {
-    return <Image source={{ uri }} style={[{ width: size, height: h, borderRadius: radius, backgroundColor: theme.surface }, style as object]} accessibilityLabel={label} accessible={Boolean(label)} contentFit="cover" />;
+    return <Image source={{ uri }} style={[{ width: size, height: h, borderRadius: radius, backgroundColor: theme.fill }, style as object]} accessibilityLabel={label} accessible={Boolean(label)} contentFit="cover" />;
   }
   if (round) return <NoImage kind="cast" size={size} round label={label} style={style} />;
   return <NoImage kind={kind} width={size} height={h} label={label} seed={seed ?? label} style={[{ borderRadius: radius }, style]} />;
@@ -321,50 +371,54 @@ export function productA11y(p: CatalogItem) {
   return `${p.title}、${p.cast.name}、${KIND_LABEL[p.kind]}、${p.trackCount}本、${formatDuration(p.durationMs)}`;
 }
 
-const noImageKindOf = (item: CatalogItem): NoImageKind => (item.kind === "photobook" ? "photobook" : "voice");
+/** 「ロング 2時間」「写真集 ・ 48ページ」「写真集＋ボイス」: what kind of work and how long (shelves, rows). */
+export function kindLine(item: CatalogItem): string {
+  if (item.kind === "photobook") return `${KIND_LABEL.photobook} ・ ${itemLengthLabel(item)}`;
+  if (item.kind === "premium") return KIND_LABEL.premium;
+  return `${KIND_LABEL[item.kind]} ${itemLengthLabel(item)}`;
+}
+
+const noImageKindOf = (item: CatalogItem): NoImageKind => (item.kind === "photobook" || item.kind === "premium" ? "photobook" : "voice");
+const uprightOf = (item: CatalogItem) => item.kind === "photobook" || item.kind === "premium";
 
 /**
- * Square card for horizontal shelves and grids (ADR-0042 3: 新着 140): the artwork (radius 12), then
- * the title (13 / 500, up to two lines) and 「キャスト ・ 長さ」. One button with a spoken summary.
- * Store prices are not shown here: they come from the SDK on P01.
+ * Card for shelves (ADR-0048 §5): audio as a 156 square (radius 4), photobooks upright 2:3 at 124×186
+ * (radius 2), then the title (13) and 「種類 長さ」 (12, sub). One button with a spoken summary.
+ * `color`: the title colour on the work's colour (the sub line follows at 72%).
  */
-export function PhotoCard({ item, width, onPress, badge, a11yPrefix, tall }: {
+export function PhotoCard({ item, width, onPress, a11yPrefix, tall, color, sub }: {
   item: CatalogItem;
   width: number;
   onPress: () => void;
-  badge?: "new" | "photobook" | null;
   a11yPrefix?: string;
-  /** 2:3 upright frame (the home 写真集 shelf, ADR-0042 §3 例外) instead of the square. */
+  /** 2:3 upright frame (photobook covers) instead of the square */
   tall?: boolean;
+  color?: string;
+  /** the line under the title; default 「種類 長さ」 */
+  sub?: string | null;
 }) {
+  const subText = sub === undefined ? kindLine(item) : sub;
   return (
     <PressScale
       accessibilityRole="button"
-      accessibilityLabel={`${a11yPrefix ? `${a11yPrefix}、` : ""}${badge === "new" ? "新着、" : ""}${productA11y(item)}`}
+      accessibilityLabel={`${a11yPrefix ? `${a11yPrefix}、` : ""}${productA11y(item)}`}
       onPress={onPress}
-      style={({ pressed }) => ({ width, gap: 6, opacity: pressed ? 0.9 : 1 })}
+      style={({ pressed }) => ({ width, opacity: pressed ? 0.88 : 1 })}
     >
-      <View>
-        <Artwork uri={item.artworkUrl} size={width} {...(tall ? { height: Math.round(width * 1.5) } : {})} label="" seed={item.title} kind={noImageKindOf(item)} style={{ borderRadius: theme.radiusArt.card }} />
-        {badge === "photobook" ? (
-          <View style={{ position: "absolute", left: 8, top: 8, height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: "center", backgroundColor: glassStrong.solid, borderWidth: 1, borderColor: glass.line }} accessibilityElementsHidden importantForAccessibility="no">
-            <Text style={{ fontFamily: FONT_JP_MEDIUM, fontSize: 10, color: theme.text }}>写真集</Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={{ gap: 2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text style={s.tileTitle} numberOfLines={2}>{ja(item.title)}</Text>
-        <Text style={s.meta} numberOfLines={1}>{`${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
+      <Artwork uri={item.artworkUrl} size={width} {...(tall ? { height: Math.round(width * 1.5) } : {})} label="" seed={item.title} kind={noImageKindOf(item)} style={{ borderRadius: tall ? 2 : theme.radiusArt.card }} />
+      <View style={{ marginTop: 8 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={[s.tileTitle, color ? { color } : null]} numberOfLines={2}>{ja(item.title)}</Text>
+        {subText ? <Text style={[s.sub, color ? { color: onArt.sub } : null]} numberOfLines={1}>{subText}</Text> : null}
       </View>
     </PressScale>
   );
 }
 
 /**
- * Primary action of the purchase / play flows (ADR-0042 5): the accent pill, 48 high, onAccent text.
- * `sub` is a quieter second line inside the pill (「買い切り · ¥480（税込）」).
+ * Primary action of the purchase / play flows (ADR-0048 §4): the primary pill, 48 high. On the work's
+ * colour (`art`): white with text in that colour. `sub` is a quieter second line inside the pill.
  */
-export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityHint, icon, style }: {
+export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityHint, icon, style, art }: {
   label: string;
   sub?: string;
   onPress: () => void;
@@ -373,8 +427,11 @@ export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityH
   accessibilityHint?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   style?: StyleProp<ViewStyle>;
+  art?: string;
 }) {
   const off = Boolean(disabled || busy);
+  const bg = art ? "#FFFFFF" : theme.text;
+  const fg = art ?? "#FFFFFF";
   return (
     <PressScale
       accessibilityRole="button"
@@ -383,55 +440,63 @@ export function PrimaryCta({ label, sub, onPress, disabled, busy, accessibilityH
       accessibilityState={{ disabled: off, busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
-      style={({ pressed }) => [{ minHeight: sub ? 56 : 48, borderRadius: 999, backgroundColor: theme.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.space(3), paddingVertical: 6, opacity: disabled ? 0.45 : pressed ? 0.88 : 1 }, style]}
+      style={({ pressed }) => [{ minHeight: sub ? 56 : 46, borderRadius: 999, backgroundColor: bg, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.space(2), paddingVertical: 6, opacity: disabled ? 0.5 : pressed ? 0.88 : 1 }, style]}
     >
       {busy ? (
-        <ActivityIndicator color={theme.onAccent} />
+        <ActivityIndicator color={fg} />
       ) : (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            {icon ? <Ionicons name={icon} size={16} color={theme.onAccent} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-            <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 14, lineHeight: 20, color: theme.onAccent }} numberOfLines={1}>{label}</Text>
+            {icon ? <Ionicons name={icon} size={16} color={fg} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+            <Text style={{ fontFamily: FONT_JP_BOLD, fontSize: 14, lineHeight: 20, color: fg }} numberOfLines={1}>{label}</Text>
           </View>
-          {sub ? <Text style={{ fontFamily: FONT_JP, fontSize: 11, lineHeight: 15, color: "rgba(20,6,2,0.78)" }} numberOfLines={1}>{sub}</Text> : null}
+          {sub ? <Text style={{ fontFamily: FONT_JP, fontSize: 11, lineHeight: 15, color: fg, opacity: 0.8 }} numberOfLines={1}>{sub}</Text> : null}
         </>
       )}
     </PressScale>
   );
 }
 
-/** Card for horizontal shelves (H01): a 140 square card. */
-export function ProductTile({ item, onPress, width = 140, tall }: { item: CatalogItem; onPress: () => void; width?: number; tall?: boolean }) {
-  return <PhotoCard item={item} width={width} tall={tall} onPress={onPress} badge={item.kind === "photobook" || item.kind === "premium" ? "photobook" : null} />;
+/** Card for horizontal shelves: a 156 square, or a 124 wide upright 2:3 cover for photobooks. */
+export function ProductTile({ item, onPress, width, tall, color }: { item: CatalogItem; onPress: () => void; width?: number; tall?: boolean; color?: string }) {
+  const upright = tall ?? uprightOf(item);
+  return <PhotoCard item={item} width={width ?? (upright ? 124 : 156)} tall={upright} onPress={onPress} {...(color ? { color } : {})} />;
 }
 
-/** Row for lists (H02, C01): a 48 square (radius 8), title 13 / 500 and 「種類・キャスト・長さ」. */
-export function ProductRow({ item, onPress, leading }: { item: CatalogItem; onPress: () => void; leading?: ReactNode }) {
+/** Row for lists (ADR-0048 §5): the image 56 (radius 4), the title 15, 「種類 ・ キャスト」 12, a rule below. */
+export function ProductRow({ item, onPress, leading, trailing }: { item: CatalogItem; onPress: () => void; leading?: ReactNode; trailing?: ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-      {leading}
-      <Artwork uri={item.artworkUrl} size={48} label="" seed={item.title} kind={noImageKindOf(item)} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
-        <Text style={s.meta} numberOfLines={1}>{`${KIND_LABEL[item.kind]} ・ ${ja(item.cast.name)} ・ ${itemLengthLabel(item)}`}</Text>
-      </View>
-    </Pressable>
+    <View style={s.listRow}>
+      <Pressable accessibilityRole="button" accessibilityLabel={productA11y(item)} onPress={onPress} style={({ pressed }) => [{ flex: 1, flexDirection: "row", alignItems: "center", gap: 14, minHeight: 56 }, pressed && { opacity: 0.7 }]}>
+        {leading}
+        <Artwork uri={item.artworkUrl} size={56} label="" seed={item.title} kind={noImageKindOf(item)} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={s.rowTitle} numberOfLines={2}>{ja(item.title)}</Text>
+          <Text style={s.sub} numberOfLines={1}>{`${KIND_LABEL[item.kind]} ・ ${ja(item.cast.name)}`}</Text>
+        </View>
+      </Pressable>
+      {trailing}
+    </View>
   );
 }
 
-/** Glass card (ADR-0046 1): radius 28, padding 16. */
+/** A white board with a hairline (radius 12, padding 16). */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-/** Key / value table on a glass panel (ADR-0042 5 表). */
-export function KeyValueTable({ rows, style }: { rows: readonly { k: string; v: string }[]; style?: StyleProp<ViewStyle> }) {
+/**
+ * Key / value rows between hairlines (the photobook work page's 「ページ」「端末に保存」…). `art`: on the
+ * work's colour (white text, white 16% rules).
+ */
+export function KeyValueTable({ rows, style, art }: { rows: readonly { k: string; v: string }[]; style?: StyleProp<ViewStyle>; art?: boolean }) {
+  const rule = art ? onArt.rule : theme.line;
   return (
-    <View style={[s.card, { paddingVertical: 2, gap: 0 }, style]}>
-      {rows.map((r, i) => (
-        <View key={r.k} accessible accessibilityLabel={`${r.k}、${r.v}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.space(2), minHeight: 42, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: glass.rule }}>
-          <Text style={[s.sub, { color: theme.muted, fontSize: 13 }]}>{r.k}</Text>
-          <Text style={[s.body, { fontSize: 13, flexShrink: 1, textAlign: "right" }]}>{ja(r.v)}</Text>
+    <View style={[{ borderTopWidth: 1, borderTopColor: rule }, style]}>
+      {rows.map((r) => (
+        <View key={r.k} accessible accessibilityLabel={`${r.k}、${r.v}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: theme.space(2), minHeight: 46, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: rule }}>
+          <Text style={{ fontFamily: FONT_JP, fontSize: 13, lineHeight: 20, color: art ? onArt.sub : theme.sub, flexShrink: 0 }}>{r.k}</Text>
+          <Text style={{ fontFamily: FONT_JP, fontSize: 13, lineHeight: 20, color: art ? onArt.text : theme.text, flexShrink: 1, textAlign: "right" }}>{ja(r.v)}</Text>
         </View>
       ))}
     </View>
@@ -441,37 +506,38 @@ export function KeyValueTable({ rows, style }: { rows: readonly { k: string; v: 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.bg },
   pad: { padding: theme.space(2.5), gap: theme.space(2) },
-  display: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.display, lineHeight: 28 },
-  h1: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.h1, lineHeight: 27 },
+  /** the work's title (22 / 700) */
+  display: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.display, lineHeight: 30 },
+  /** the tab screen title (30 / 700) */
+  title: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.title, lineHeight: 40 },
+  h1: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.h1, lineHeight: 28 },
   h2: { color: theme.text, fontFamily: FONT_JP_BOLD, fontSize: theme.font.h2, lineHeight: 24 },
-  body: { color: theme.text, fontFamily: FONT_JP, fontSize: theme.font.body, lineHeight: 22 },
+  body: { color: theme.text, fontFamily: FONT_JP, fontSize: 14, lineHeight: 22 },
   sub: { color: theme.sub, fontFamily: FONT_JP, fontSize: theme.font.small, lineHeight: 18 },
-  /** times, counts (11, muted) */
-  meta: { color: theme.muted, fontFamily: FONT_JP, fontSize: theme.font.tiny, lineHeight: 16 },
-  /** numbers set in Inter with tabular figures */
+  /** times, counts (11, sub) */
+  meta: { color: theme.sub, fontFamily: FONT_JP, fontSize: theme.font.tiny, lineHeight: 16 },
+  /** numbers with tabular figures */
   num: { fontFamily: FONT_NUM_MEDIUM, fontVariant: ["tabular-nums"] },
-  eyebrow: { color: theme.accent, fontFamily: FONT_JP_BOLD, fontSize: theme.font.tiny, lineHeight: 16 },
-  tileTitle: { color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 13, lineHeight: 18 },
-  rowTitle: { color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 13, lineHeight: 19 },
-  btn: { minHeight: 48, borderRadius: 999, paddingHorizontal: theme.space(3), alignItems: "center", justifyContent: "center" },
-  btnPrimary: { backgroundColor: theme.accent },
-  btnLight: { backgroundColor: LIGHT },
-  btnSecondary: { ...glassStyle },
-  btnDanger: { backgroundColor: "transparent", borderWidth: 1, borderColor: theme.error },
+  eyebrow: { color: theme.sub, fontFamily: FONT_JP, fontSize: theme.font.tiny, lineHeight: 16 },
+  tileTitle: { color: theme.text, fontFamily: FONT_JP, fontSize: 13, lineHeight: 18 },
+  rowTitle: { color: theme.text, fontFamily: FONT_JP, fontSize: 15, lineHeight: 21 },
+  btn: { minHeight: 46, borderRadius: 999, paddingHorizontal: theme.space(2.5), alignItems: "center", justifyContent: "center" },
   btnText: { fontFamily: FONT_JP_BOLD, fontSize: 14, lineHeight: 20 },
-  chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, ...glassStyle, justifyContent: "center" },
-  chipOn: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, justifyContent: "center", backgroundColor: LIGHT, borderWidth: 1, borderColor: LIGHT },
-  chipText: { color: "#E6E6EA", fontFamily: FONT_JP_MEDIUM, fontSize: 12 },
+  chip: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, backgroundColor: theme.fill, justifyContent: "center" },
+  chipOn: { minHeight: 32, paddingHorizontal: 14, borderRadius: 999, justifyContent: "center", backgroundColor: theme.text },
+  chipText: { color: theme.text, fontFamily: FONT_JP_MEDIUM, fontSize: 12 },
   state: { padding: theme.space(4), alignItems: "center", gap: theme.space(2) },
   row: { flexDirection: "row", gap: theme.space(1.5), alignItems: "center", paddingVertical: 6, minHeight: 60 },
-  card: { ...glassStyle, borderRadius: theme.radiusLg, padding: theme.space(2), gap: theme.space(1) },
-  /** kept for call sites; A+ has no drop shadows on cards */
+  /** a list row: 10 above and below, a rule under it */
+  listRow: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.line },
+  card: { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: theme.radiusLg, padding: theme.space(2), gap: theme.space(1) },
+  /** kept for call sites; A has no drop shadows on cards */
   shadow: {},
   input: {
-    minHeight: 48, borderRadius: theme.radius, backgroundColor: theme.surface2, color: theme.text, paddingHorizontal: theme.space(2),
-    fontFamily: FONT_JP, fontSize: 15, borderWidth: 1, borderColor: theme.line,
+    minHeight: 46, borderRadius: theme.radius, backgroundColor: theme.fill, color: theme.text, paddingHorizontal: 12,
+    fontFamily: FONT_JP, fontSize: 15,
   },
-  rule: { height: 1, backgroundColor: glass.rule },
+  rule: { height: 1, backgroundColor: theme.line },
 });
 
 /**
@@ -491,8 +557,8 @@ export function LoginPrompt({ message, onLogin, style }: { message: string; onLo
 export type NoImageKind = "voice" | "photobook" | "cast" | "playlist" | "goods" | "video" | "wallpaper";
 
 /**
- * Placeholder where there is no photo (UI rule 4, ADR-0042 3): the night ground with a glow of the
- * jacketTone colour (from `seed`) and one small kind icon, no text.
+ * Placeholder where there is no photo (UI rule 4): the work's paper tone (`jacketTone` of `seed`) with
+ * one small kind icon, no text. A cast is a person silhouette on a warm grey.
  */
 export function NoImage({ kind, size, width, height, round, label, seed, style }: {
   kind: NoImageKind;
@@ -502,7 +568,7 @@ export function NoImage({ kind, size, width, height, round, label, seed, style }
   round?: boolean;
   /** spoken label; empty = decorative */
   label?: string;
-  /** what the glow colour is derived from (a title or name) */
+  /** what the tone is derived from (a title or name) */
   seed?: string;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -510,17 +576,16 @@ export function NoImage({ kind, size, width, height, round, label, seed, style }
   const h = height ?? size ?? 56;
   const side = Math.min(w, h);
   const cast = kind === "cast";
-  // The silhouette fills more of the circle; kind icons stay small.
-  const glyph = Math.max(14, Math.min(cast ? 120 : 36, Math.round(side * (cast ? 0.56 : 0.22))));
-  const color = cast ? "#5C5C64" : "rgba(242,242,242,0.55)";
+  // The silhouette fills more of the frame; kind icons stay small.
+  const glyph = Math.max(14, Math.min(cast ? 160 : 36, Math.round(side * (cast ? 0.56 : 0.22))));
   const tone = jacketTone(seed ?? kind);
+  const color = cast ? "#F2F0EC" : tone.sub;
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: label } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   return (
     <View
-      style={[{ width: w, height: h, borderRadius: round ? side / 2 : artRadius(side), backgroundColor: cast ? theme.surface2 : theme.surface, borderWidth: 1, borderColor: glass.line, alignItems: "center", justifyContent: cast ? "flex-end" : "center", overflow: "hidden" }, style]}
+      style={[{ width: w, height: h, borderRadius: round ? side / 2 : artRadius(side), backgroundColor: cast ? "#DAD6CF" : tone.bg, alignItems: "center", justifyContent: cast ? "flex-end" : "center", overflow: "hidden" }, style]}
       {...a11y}
     >
-      {cast ? null : <Glow color={tone.glow} x={-w * 0.35} y={-h * 0.45} width={w * 1.5} height={h * 1.5} opacity={0.34} />}
       {kind === "voice" ? (
         <MaterialCommunityIcons name="waveform" size={glyph} color={color} />
       ) : kind === "playlist" ? (
@@ -549,12 +614,12 @@ export function PlaylistArt({ urls, size, label = "" }: { urls: readonly string[
   if (!list.length) return <NoImage kind="playlist" size={size} label={label} seed="playlist" />;
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: label } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   if (list.length === 1) {
-    return <Image source={{ uri: list[0] }} style={{ width: size, height: size, borderRadius: radius, backgroundColor: theme.surface }} contentFit="cover" {...a11y} />;
+    return <Image source={{ uri: list[0] }} style={{ width: size, height: size, borderRadius: radius, backgroundColor: theme.fill }} contentFit="cover" {...a11y} />;
   }
   const cells = list.length === 2 ? [0, 1, 1, 0] : list.length === 3 ? [0, 1, 2, 0] : [0, 1, 2, 3];
   const half = size / 2;
   return (
-    <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", backgroundColor: theme.surface }} {...a11y}>
+    <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", backgroundColor: theme.fill }} {...a11y}>
       {cells.map((i, k) => <Image key={k} source={{ uri: list[i] }} style={{ width: half, height: half }} contentFit="cover" />)}
     </View>
   );
@@ -562,13 +627,13 @@ export function PlaylistArt({ urls, size, label = "" }: { urls: readonly string[
 
 export type TagTone = "neutral" | "done" | "caution" | "error";
 const TAG_TONE: Record<TagTone, { bg: string; fg: string; line: string }> = {
-  neutral: { bg: "rgba(255,255,255,0.08)", fg: "#D2D2D8", line: "rgba(255,255,255,0.13)" },
-  done: { bg: "rgba(127,214,176,0.12)", fg: theme.done, line: "rgba(127,214,176,0.3)" },
-  caution: { bg: "rgba(245,200,76,0.12)", fg: theme.caution, line: "rgba(245,200,76,0.3)" },
-  error: { bg: "rgba(255,92,108,0.12)", fg: theme.error, line: "rgba(255,92,108,0.32)" },
+  neutral: { bg: theme.fill, fg: "#4A4A4A", line: theme.fill },
+  done: { bg: "rgba(47,107,79,0.10)", fg: theme.done, line: "rgba(47,107,79,0.28)" },
+  caution: { bg: "rgba(122,86,0,0.08)", fg: theme.caution, line: "rgba(122,86,0,0.28)" },
+  error: { bg: "rgba(179,38,30,0.07)", fg: theme.danger, line: "rgba(179,38,30,0.28)" },
 };
 
-/** Status as a small coloured tag, kept apart from dates (UI rule 4): neutral grey / done mint (check) / caution yellow / error red. */
+/** Status as a small coloured tag, kept apart from dates (UI rule 4): neutral grey / done green (check) / caution / error red. */
 export function Tag({ label, tone = "neutral", style }: { label: string; tone?: TagTone; style?: StyleProp<ViewStyle> }) {
   const c = TAG_TONE[tone];
   return (

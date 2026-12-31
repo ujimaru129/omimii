@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ArtColor } from "./art-color";
 
 // Same shape as api.ts CastRef (not imported: api.ts imports this module for ProductDetail).
 const CastRef = z.object({ slug: z.string(), name: z.string() });
@@ -159,6 +160,8 @@ export const PhotobookSummary = z.object({
   pageCount: z.int().nonnegative(),
   /** First public sample (cover). */
   coverUrl: z.url().nullable(),
+  /** The cover's artwork colour `#RRGGBB` (ADR-0048 §2); null until computed or without a cover. */
+  artColor: ArtColor.nullable().default(null),
   purchasedAt: z.iso.datetime(),
 });
 export type PhotobookSummary = z.infer<typeof PhotobookSummary>;
@@ -200,6 +203,8 @@ export const PhotobookDetail = z.object({
   slug: z.string(),
   title: z.string(),
   cast: CastRef,
+  /** Artwork colour `#RRGGBB` of the cover (first public sample, ADR-0048 §2); null until computed. */
+  artColor: ArtColor.nullable().default(null),
   photos: z.array(PhotobookPhoto),
   /**
    * The buyer's own watermarked copies (ADR-0021): "preparing" the first time after a purchase (views

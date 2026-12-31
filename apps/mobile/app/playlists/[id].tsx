@@ -17,7 +17,7 @@ import { Artwork, Button, ja, PlaylistArt, s, StateView, Sub } from "../../src/u
  * from another device answers 409 and the screen reloads. Offline: the cached copy is shown and only
  * downloaded tracks play; editing waits for a connection.
  */
-const toQueue = (i: LibraryItem): QueueItem => ({ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, durationMs: i.durationMs, chapters: i.chapters });
+const toQueue = (i: LibraryItem): QueueItem => ({ trackId: i.trackId, title: i.title, castName: i.cast.name, artworkUrl: i.artworkUrl, artColor: (i as { artColor?: string | null }).artColor ?? null, durationMs: i.durationMs, chapters: i.chapters });
 
 export default function PlaylistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

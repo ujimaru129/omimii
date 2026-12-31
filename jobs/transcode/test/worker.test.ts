@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { contrastRatio, darkenForWhiteText } from "@mimii/domain";
 import { createDb, createFileStore } from "@mimii/server";
 import sharp from "sharp";
 import { afterAll, describe, expect, it } from "vitest";
+import { backfillArtColors, fillArtColors } from "../src/art-color";
 import { generateTestVideo } from "../src/bonus";
 import { generateTestTone, probe, sha256File, sideChannelPeakDb, topLevelBoxes } from "../src/media";
 import { runOnce } from "../src/worker";
@@ -183,6 +185,10 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
       await store.download("private", k, local);
       expect((await sharp(local).metadata()).exif).toBeUndefined();
     }
+    // The artwork colour (ADR-0048 §2) comes with the processed photo: #446688 already passes for white text.
+    const color = (await db.query("select art_color, art_color_source from photos where id = $1", [ok])).rows[0];
+    expect(color.art_color_source).toBe(rows[0].thumb_key);
+    expect(contrastRatio(color.art_color, "#446688")).toBeLessThan(1.05);
     expect(rows[1]).toMatchObject({ id: bad, state: "failed", view_key: null });
     const job = (await db.query("select state, last_error from media_jobs where photo_id = $1", [bad])).rows[0];
     expect(job).toMatchObject({ state: "failed" });
@@ -198,6 +204,68 @@ describe("media worker against the queue (ffmpeg + DB + storage)", () => {
     const gone = await upload(jpg);
     await db.query("select * from admin_delete_photo($1,$2)", [editor, gone]);
     expect(await drain()).toBe(0);
+  });
+
+  it("artwork colours (ADR-0048 §2): track artwork from our storage, older photos; idempotent; never a foreign URL", async () => {
+    const { editor } = await editorAndTrack();
+    const cast = (await db.query("select id from casts limit 1")).rows[0].id;
+    const newTrack = async () => (await db.query("insert into tracks(cast_id, title) values ($1, 'art colour') returning id", [cast])).rows[0].id as string;
+    const art = join(dir, "art.png");
+    await sharp({ create: { width: 600, height: 600, channels: 3, background: "#FFD400" } }).png().toFile(art);
+    const upload = async (track: string, file: string) => {
+      const key = `artwork/tracks/${track}/${randomUUID()}.png`;
+      await store.upload("public", key, file, "image/png");
+      const url = `https://storage.test/public/${key}`;
+      await db.query("update tracks set artwork_url = $2 where id = $1", [track, url]);
+      return url;
+    };
+    const good = await newTrack();
+    const goodUrl = await upload(good, art);
+    const broken = await newTrack();
+    const notImage = join(dir, "not-an-image.png");
+    writeFileSync(notImage, "<html></html>");
+    const brokenUrl = await upload(broken, notImage);
+    const missing = await newTrack();
+    await db.query("update tracks set artwork_url = $2 where id = $1", [missing, `https://storage.test/public/artwork/tracks/${missing}/${randomUUID()}.png`]);
+    const foreign = await newTrack();
+    await db.query("update tracks set artwork_url = 'https://images.example.com/cover.png' where id = $1", [foreign]);
+    // A photo processed before colours existed.
+    const product = (await db.query(
+      "insert into products(slug, title, cast_id, kind, price_jpy) values ($1, 'art photobook', $2, 'photobook', 1980) returning id",
+      [`ap-${randomUUID().slice(0, 8)}`, cast],
+    )).rows[0].id as string;
+    const jpg = join(dir, "cover.jpg");
+    await sharp({ create: { width: 1600, height: 2400, channels: 3, background: "#8FD3FF" } }).jpeg().toFile(jpg);
+    const { size } = await stat(jpg);
+    const ph = (await db.query("select * from admin_begin_photo_upload($1,$2,$3,$4,'jpg')", [editor, product, size, await sha256File(jpg)])).rows[0];
+    await store.upload("private", ph.photo_key, jpg, "image/jpeg");
+    await db.query("select admin_complete_photo_upload($1,$2,$3)", [editor, ph.photo_id, size]);
+    await drain();
+    await db.query("update photos set art_color = null, art_color_source = null where id = $1", [ph.photo_id]);
+
+    const logs: string[] = [];
+    const r = await backfillArtColors({ ...deps, log: (msg) => logs.push(msg) }, 2);
+    expect(r.failed).toEqual([]);
+    const tracks = async () => Object.fromEntries((await db.query(
+      "select id, art_color, art_color_source from tracks where id = any($1)", [[good, broken, missing, foreign]],
+    )).rows.map((t) => [t.id, { color: t.art_color, source: t.art_color_source }]));
+    const t1 = await tracks();
+    expect(t1[good]).toEqual({ color: darkenForWhiteText("#FFD400"), source: goodUrl });
+    expect(contrastRatio(t1[good]!.color, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    expect(t1[broken]).toEqual({ color: null, source: brokenUrl }); // unreadable: recorded, not retried
+    expect(t1[missing]!.color).toBeNull();
+    expect(t1[foreign]).toEqual({ color: null, source: null }); // never fetched
+    const photo = (await db.query("select art_color from photos where id = $1", [ph.photo_id])).rows[0].art_color as string;
+    expect(contrastRatio(photo, darkenForWhiteText("#8FD3FF"))).toBeLessThan(1.05);
+    expect(logs.filter((m) => m === "art colour: unreadable image")).toHaveLength(2);
+
+    // Idempotent: nothing left to do; a new artwork clears the colour and the sweep fills it again.
+    expect(await backfillArtColors(deps)).toMatchObject({ filled: 0, unreadable: 0, failed: [] });
+    await sharp({ create: { width: 300, height: 300, channels: 3, background: "#1A1A1A" } }).png().toFile(art);
+    const nextUrl = await upload(good, art);
+    expect((await tracks())[good]).toEqual({ color: null, source: null });
+    expect(await fillArtColors(deps)).toMatchObject({ filled: 1, unreadable: 0 });
+    expect((await tracks())[good]).toEqual({ color: "#1A1A1A", source: nextUrl });
   });
 
   it("buyer copies (ADR-0021): a paid order gets its own marked copies; refund and account deletion remove them", async () => {

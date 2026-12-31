@@ -1482,3 +1482,6 @@ F01 推しの「通知 ON/OFF」を実際の配信までつないだ。SPEC の�
 - 透かしは SDR の画素に書いた後で、閲覧用のゲインマップを付け直す。sharp にその機能がないので、JPEG を組み直す小さな処理を書いた（`jobs/transcode/src/gainmap.ts`。MPF・ISO 21496-1・hdrgm XMP）。購入コードの読み取りは変わらない。
 - 表示：iPhone は expo-image の `preferHighDynamicRange`。Android は写真集のビューアとシーン写真を出しているあいだだけ画面を HDR の色モードにする（ローカルモジュール `modules/hdr-window`）。Web は `<img>` のままブラウザに任せ、一覧の表紙は CSS で SDR に抑える。管理画面に書き出し方の説明を足した。保存容量の見積もりは 1 枚 4.5MB に。
 - テストは合成の HDR 画像（libvips に作らせる）で、ゲインマップが残ること、HDR に戻すと SDR の白を超えること、透かし入りでも購入コードが読めることを確認。実機の表示は未確認（verification.md C70）。Android の expo-image がゲインマップを残すかは分からない。ADR-0047、open-questions B53。
+
+## 2026-12-31 作品の色（artColor、ADR-0048 §2）
+- 作品ページ・プレーヤー・写真集の作品ページの地に使う色を、サーバー側で画像から計算して保存し、カタログの API が `artColor`（`#RRGGBB`、まだないときは `null`）で返す。一覧・作品ページ・キャスト・ライブラリ・プレイリスト・写真集の一覧と中身。計算は domain、画像の読み取りはメディアワーカー（音声の表紙は手すきのときに、写真集は写真の処理のときに）。前からある行は `pnpm --filter @mimii/transcode art-colors` で埋める。migration `20261231002200_art_color.sql`。テスト追加（domain・server・transcode）。実際の作品の画像での色の見え方は未確認。

@@ -68,7 +68,9 @@ interface CatalogRow {
   duration_ms: string;
   tags: string[];
   artwork_url: string | null;
+  art_color: string | null;
   sample_key: string | null;
+  sample_art_color: string | null;
   photo_count: number | null;
   page_count: number | null;
 }
@@ -79,8 +81,8 @@ const CATALOG_SQL = `
   select * from (
     select p.id, p.slug, p.title, p.kind, p.price_jpy, p.published_at,
            c.slug as cast_slug, c.name as cast_name,
-           agg.track_count, agg.duration_ms, agg.tags, agg.artwork_url,
-           ph.sample_key, ph.photo_count, ph.page_count
+           agg.track_count, agg.duration_ms, agg.tags, agg.artwork_url, agg.art_color,
+           ph.sample_key, ph.sample_art_color, ph.photo_count, ph.page_count
       from public.products p
       join public.casts c on c.id = p.cast_id and c.published
       cross join lateral (
@@ -90,7 +92,9 @@ const CATALOG_SQL = `
                            from public.product_tracks pt2 join public.tracks t2 on t2.id = pt2.track_id
                            cross join unnest(t2.tags) as tag
                           where pt2.product_id = p.id), '{}') as tags,
-               (array_agg(t.artwork_url order by pt.position) filter (where t.artwork_approved))[1] as artwork_url
+               (array_agg(t.artwork_url order by pt.position) filter (where t.artwork_approved))[1] as artwork_url,
+               -- The colour of that same artwork (ADR-0048 §2).
+               (array_agg(t.art_color order by pt.position) filter (where t.artwork_approved))[1] as art_color
           from public.product_tracks pt join public.tracks t on t.id = pt.track_id
          where pt.product_id = p.id
       ) agg
@@ -100,7 +104,9 @@ const CATALOG_SQL = `
         select count(*) filter (where ph1.state = 'ready' and ph1.approved)::int as photo_count,
                coalesce(sum(case when ph1.spread then 2 else 1 end) filter (where ph1.state = 'ready' and ph1.approved), 0)::int as page_count,
                (array_agg(ph1.sample_key order by ph1.position)
-                  filter (where ph1.sample_key is not null and ph1.approved and not ph1.blocked))[1] as sample_key
+                  filter (where ph1.sample_key is not null and ph1.approved and not ph1.blocked))[1] as sample_key,
+               (array_agg(ph1.art_color order by ph1.position)
+                  filter (where ph1.sample_key is not null and ph1.approved and not ph1.blocked))[1] as sample_art_color
           from public.photos ph1 where ph1.product_id = p.id and p.kind in ('premium','photobook')
       ) ph on true
      where p.status = 'published' and p.published_at is not null
@@ -143,6 +149,8 @@ function toCatalogItem(r: CatalogRow, sampleBaseUrl: string | undefined): Catalo
     durationMs: Number(r.duration_ms),
     tags: r.tags,
     artworkUrl: r.artwork_url ?? sampleUrl,
+    // The colour of the image in artworkUrl: the track artwork, else the cover photo (ADR-0048 §2).
+    artColor: r.artwork_url ? r.art_color : sampleUrl ? r.sample_art_color : null,
     webPriceJpy: r.price_jpy,
     publishedAt: r.published_at.toISOString(),
     ...(r.photo_count != null && (r.kind === "premium" || r.kind === "photobook") ? { photoCount: r.photo_count, pageCount: r.page_count ?? r.photo_count } : {}),
@@ -241,6 +249,7 @@ interface LibraryRow {
   cast_name: string;
   duration_ms: number;
   artwork_url: string | null;
+  art_color: string | null;
   asset_version: number | null;
   position_ms: number | null;
   chapters: Chapter[] | null;
@@ -263,6 +272,7 @@ const LIBRARY_SQL = `
   ), rows as (
     select t.id as track_id, t.title, c.slug as cast_slug, c.name as cast_name, t.duration_ms, t.chapters,
            case when t.artwork_approved then t.artwork_url end as artwork_url,
+           case when t.artwork_approved then t.art_color end as art_color,
            case when g.active and not t.playback_blocked then
              (select max(a.version) from public.assets a
                where a.track_id = t.id and a.kind = 'delivery' and a.bucket = 'private' and a.state = 'ready' and a.qc_passed)
@@ -295,6 +305,7 @@ export function getLibrary(deps: Pick<ApiDeps, "db" | "log" | "verifyJwt" | "env
       cast: { slug: x.cast_slug, name: x.cast_name },
       durationMs: x.duration_ms,
       artworkUrl: x.artwork_url,
+      artColor: x.art_color,
       assetVersion: x.asset_version,
       positionMs: x.position_ms,
       chapters: x.chapters ?? null,

@@ -8,10 +8,11 @@ import { errorMessage, useAsync } from "../../src/hooks";
 import { useNotificationSettings } from "../../src/notifications";
 import { TabHeader } from "../../src/components";
 import { TAB_SCREEN_BOTTOM, theme } from "../../src/theme";
-import { Artwork, Button, ja, LoginPrompt, s, StateView, Sub } from "../../src/ui";
+import { Artwork, Button, ja, LoginPrompt, s, StateView } from "../../src/ui";
 
 /**
- * F01 Like: followed casts with a per-cast notify switch. Notifications go out only when the account
+ * F01 Like (ADR-0048 §5): the big title, a line on what Like does, then each cast as a row (photo 56,
+ * name 15, works 12, a rule) with its own notify switch. Notifications go out only when the account
  * switch in お知らせ設定 is on as well (Phase2 P2-3, ADR-0019). While the server flag is off the
  * switch only stores the preference, and the header says so.
  */
@@ -38,7 +39,7 @@ export default function Follows() {
   if (!ready) return <StateView loading />;
   if (!signedIn) {
     return (
-      <View style={[s.screen, { paddingHorizontal: theme.space(2) }]}>
+      <View style={[s.screen, { paddingHorizontal: theme.space(2.5) }]}>
         <TabHeader title="Like" />
         <LoginPrompt message="ログインすると、好きなキャストを Like できます。" onLogin={() => router.push("/login")} />
       </View>
@@ -60,24 +61,25 @@ export default function Follows() {
   return (
     <FlatList
       style={s.screen}
-      contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM, gap: theme.space(0.5) }}
+      contentContainerStyle={{ paddingHorizontal: theme.space(2.5), paddingBottom: TAB_SCREEN_BOTTOM }}
       data={list}
       keyExtractor={(f) => f.castId}
       ListHeaderComponent={
         <TabHeader title="Like">
-          {notifications.available === false ? (
-            <Sub>新作のお知らせ配信は準備中です。設定だけ先に保存できます。</Sub>
-          ) : notifications.available ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/notifications")} style={{ minHeight: theme.minTap, justifyContent: "center" }}>
-              <Sub>
-                {notifications.settings?.enabled
-                  ? `お知らせはオンです（おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}）。お知らせ設定を開く ›`
-                  : "お知らせはオフです。届けるには「お知らせ設定」でオンにしてください ›"}
-              </Sub>
-            </Pressable>
-          ) : null}
-          {error ? <Text style={[s.sub, { color: theme.error }]} accessibilityLiveRegion="polite">{error}</Text> : null}
-          <View style={{ height: theme.space(1) }} />
+          <View style={{ gap: 4, marginBottom: theme.space(1) }}>
+            {notifications.available === false ? (
+              <Text style={s.sub}>Like したキャストの新作のお知らせは準備中です。設定だけ先に保存できます。</Text>
+            ) : notifications.available ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push("/notifications")} style={({ pressed }) => ({ minHeight: theme.minTap, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
+                <Text style={s.sub}>
+                  {notifications.settings?.enabled
+                    ? `Like したキャストの新作が出たら、お知らせします（おやすみ時間 ${notifications.settings.quietStart}〜${notifications.settings.quietEnd}）。お知らせ設定 ›`
+                    : "お知らせはオフです。新作を知らせるには「お知らせ設定」でオンにしてください ›"}
+                </Text>
+              </Pressable>
+            ) : null}
+            {error ? <Text style={[s.sub, { color: theme.error }]} accessibilityLiveRegion="polite">{error}</Text> : null}
+          </View>
         </TabHeader>
       }
       ListEmptyComponent={
@@ -90,28 +92,28 @@ export default function Follows() {
         />
       }
       ListFooterComponent={
-        list.length ? <Button label="キャストを探す" kind="secondary" onPress={() => router.navigate("/search")} style={{ marginTop: theme.space(3) }} /> : undefined
+        list.length ? <Button label="キャストを探す" kind="secondary" onPress={() => router.navigate("/search")} style={{ marginTop: theme.space(4) }} /> : undefined
       }
       renderItem={({ item }) => {
         const count = workCount.get(item.slug);
-        const works = count === undefined ? "" : `作品${count}件`;
+        const works = count === undefined ? "" : `作品 ${count}`;
         return (
-          <View style={s.row}>
-            <Pressable accessibilityRole="button" accessibilityLabel={works ? `${item.name}、${works}` : item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={{ flexDirection: "row", gap: theme.space(2), alignItems: "center", flex: 1, minHeight: theme.minTap }}>
-              <Artwork uri={item.imageUrl} size={52} label="" seed={item.name} round />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[s.rowTitle, { fontSize: 14 }]} numberOfLines={2}>{ja(item.name)}</Text>
+          <View style={[s.listRow, { gap: theme.space(1.5) }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={works ? `${item.name}、${works}` : item.name} onPress={() => router.push(`/cast/${item.slug}`)} style={({ pressed }) => ({ flexDirection: "row", gap: 14, alignItems: "center", flex: 1, minHeight: theme.minTap, opacity: pressed ? 0.7 : 1 })}>
+              <Artwork uri={item.imageUrl} size={56} label="" seed={item.name} round />
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={s.rowTitle} numberOfLines={2}>{ja(item.name)}</Text>
                 {/* A11: what the row holds, and what the switch on the right does, in one line. */}
-                <Text style={s.meta}>{works ? `${works}・新作のお知らせ` : "新作のお知らせ"}</Text>
+                <Text style={s.sub}>{works ? `${works} ・ 新作のお知らせ` : "新作のお知らせ"}</Text>
               </View>
             </Pressable>
             <Switch
               value={item.notify}
               onValueChange={(v) => void setNotify(item, v)}
               accessibilityLabel={`${item.name}の新作のお知らせ`}
-              trackColor={{ true: theme.accent, false: "#3A3A40" }}
-              thumbColor={theme.text}
-              {...({ activeThumbColor: theme.text } as object)}
+              trackColor={{ true: theme.text, false: "#D6D3CD" }}
+              thumbColor="#FFFFFF"
+              {...({ activeThumbColor: "#FFFFFF" } as object)}
             />
           </View>
         );

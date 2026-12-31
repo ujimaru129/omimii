@@ -3,7 +3,7 @@ import { type CastDetail, isPhotobookKind, type EmailSettings, type CatalogItem,
   type BonusLicenseResponse, type BonusListResponse, type PhotobookListResponse, photobookPageCount, PLAYLIST_MAX, PlaylistCreate, type PlaylistDetail, type PlaylistSummary, PlaylistUpdate, type ProductDetail } from "@mimii/domain";
 import { ApiError } from "../api-error";
 import type { CatalogParams } from "../api";
-import { casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleBookScenes, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
+import { artColorOf, casts, castSummaries, previewDeliveryUrl, products, SAMPLE_BOOK_VOICE_ID, sampleBookPages, sampleBookScenes, sampleMediaReady, toCatalogItem, toDetail, tracks } from "./data";
 import type { SampleMedia } from "./sample-media";
 import { previewShopApi } from "./shop";
 import { emitPreview, previewState } from "./state";
@@ -110,7 +110,7 @@ function libraryItem(id: string): LibraryItem {
   if (!t || !c) throw new Error("bad fixture");
   const pr = previewState.progress.get(id);
   return {
-    trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: t.art ?? null,
+    trackId: id, title: t.title, cast: { slug: c.slug, name: c.name }, durationMs: t.durationMs, artworkUrl: t.art ?? null, ...artColorOf(t),
     assetVersion: g?.active ? 1 : null, positionMs: pr?.positionMs ?? null, chapters: t.chapters ?? null, grant: g?.active ? "active" : "revoked",
     purchasedAt: new Date(g?.purchasedAt ?? 0).toISOString(), lastPlayedAt: pr ? new Date(pr.at).toISOString() : null,
   };
@@ -277,7 +277,7 @@ export const previewApi = {
         const cast = casts[p.castIndex];
         return {
           productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
-          photoCount: sampleBookPages(p.id, m).length, pageCount: photobookPageCount(sampleBookPages(p.id, m)), coverUrl: p.art || null,
+          photoCount: sampleBookPages(p.id, m).length, pageCount: photobookPageCount(sampleBookPages(p.id, m)), coverUrl: p.art || null, ...artColorOf(p),
           purchasedAt: new Date(previewState.photobooks.get(p.id) ?? 0).toISOString(),
         };
       })
@@ -299,7 +299,7 @@ export const previewApi = {
       return photo ? [{ trackId: x.trackId, startMs: x.startMs, photoId: photo.id }] : [];
     });
     return {
-      productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" },
+      productId: p.id, slug: p.slug, title: p.title, cast: { slug: cast?.slug ?? "sample", name: cast?.name ?? "見本" }, ...artColorOf(p),
       status: "ready", expiresAt: new Date(Date.now() + 3_600_000).toISOString(), photos, scenes,
     };
   },

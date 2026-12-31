@@ -1,23 +1,18 @@
 import { BlurView } from "expo-blur";
 import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, Image, Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import GLOW from "../assets/glow/glow.png";
-import { glass, glassStrong, theme } from "./theme";
+import { AccessibilityInfo, Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { GLASS, type GlassKind, theme } from "./theme";
 
 /**
- * Glass (ADR-0046 1, one recipe for every framed surface): `Glass` for cards, chips and round buttons on
- * a coloured ground; `strong` for what floats over a clear photo (the player panel, the tab bar, the
- * mini player, the header over the work page). Both: a white top→bottom gradient (0.14→0.05), a 1px
- * border (0.16), an inner 1px top highlight (0.28), blur 30 and a soft drop shadow; `strong` adds a dark
- * base `rgba(20,18,17,0.50)` under the gradient. `glassStyle` is the same look as a plain style (no live
- * blur), for Pressables that are themselves the glass (chips, pills, small round buttons).
+ * Glass (ADR-0048 §3), only where the A design uses it: the mini player (`mini`), round buttons over a
+ * photo or the work's colour (`photo`, `photoBright`) and the 写真集＋ボイス control panel (`panel`). Each
+ * has its own fill and blur; there is no white gradient or top highlight any more (ADR-0046's recipe is
+ * gone). `color` makes a glass of any colour (the work's colour at 85%, with `solid` as its fallback).
  *
- * Blur: on the web preview `backdrop-filter: blur(30px) saturate(130%)`, on iOS expo-blur's BlurView.
- * Android gets no live blur (expo-blur needs a blur target there, which these floating surfaces cannot
- * have), so it uses the solid fallback of the same shape — as does any device with "reduce
- * transparency" on (iOS). The gradient and shadows use React Native's `backgroundImage` / `boxShadow`.
- * Unverified on real devices: how heavy the blur is and how it looks (ADR-0042 / ADR-0046 未確認);
- * native BlurView has no saturation setting.
+ * Blur: on the web preview `backdrop-filter`, on iOS expo-blur's BlurView. Android gets no live blur
+ * (expo-blur needs a blur target there, which these floating surfaces cannot have), so it uses the solid
+ * fill of the same colour — as does any device with "reduce transparency" on (iOS).
+ * Unverified on real devices: how heavy the blur looks (ADR-0048 未確認).
  */
 
 let reduceTransparency = false;
@@ -48,69 +43,41 @@ export function useGlassBlur(): boolean {
   return Platform.OS !== "android" && !reduce;
 }
 
-/** The glass look as a style (no live blur): gradient, border, inner top highlight and drop shadow. */
-export const glassStyle: ViewStyle = { backgroundImage: glass.gradient, borderWidth: 1, borderColor: glass.line, boxShadow: glass.boxShadow };
+/** The fill of the secondary buttons, the search field and the segment ground on paper (no blur). */
+export const fillStyle: ViewStyle = { backgroundColor: theme.fill };
 
-const webBlur = `blur(${glass.blur}px) saturate(${Math.round(glass.saturate * 100)}%)`;
-
-export function Glass({ strong, radius = theme.radiusLg, flat, style, children, pointerEvents }: {
-  strong?: boolean;
+export function Glass({ kind = "photo", color, radius = 12, style, children, pointerEvents }: {
+  kind?: GlassKind;
+  /** a glass of this colour instead of a named one: `{ fill, solid }` */
+  color?: { fill: string; solid: string; blur?: number };
   radius?: number;
-  /** no border, highlight or shadow (the strip behind the status bar) */
-  flat?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
   pointerEvents?: "auto" | "none" | "box-none" | "box-only";
 }) {
-  const blur = useGlassBlur();
-  const g = strong ? glassStrong : glass;
-  // With blur: the (strong) dark base under the white gradient. Without: the solid fill alone.
-  const base = blur ? (strong ? glassStrong.base : "transparent") : g.solid;
-  const fill: ViewStyle = {
-    backgroundColor: base,
-    ...(blur ? { backgroundImage: g.gradient } : null),
-    ...(flat ? null : { borderWidth: 1, borderColor: g.line }),
-  };
+  const live = useGlassBlur();
+  const g = GLASS[kind];
+  const fill = color?.fill ?? g.fill;
+  const solid = color?.solid ?? g.solid;
+  const blur = color?.blur ?? g.blur;
+  const shadow = color ? "" : g.shadow;
   if (Platform.OS === "web") {
     return (
       <View
         pointerEvents={pointerEvents}
-        style={[{ borderRadius: radius }, fill, flat ? null : { boxShadow: g.boxShadow }, blur ? ({ backdropFilter: webBlur } as ViewStyle) : null, style]}
+        style={[{ borderRadius: radius, backgroundColor: live ? fill : solid }, shadow ? { boxShadow: shadow } : null, live ? ({ backdropFilter: `blur(${blur}px)`, WebkitBackdropFilter: `blur(${blur}px)` } as ViewStyle) : null, style]}
       >
         {children}
       </View>
     );
   }
   return (
-    <View pointerEvents={pointerEvents} style={[{ borderRadius: radius }, flat ? null : { boxShadow: g.shadow }, style]}>
+    <View pointerEvents={pointerEvents} style={[{ borderRadius: radius }, shadow ? { boxShadow: shadow } : null, style]}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}>
-        {blur ? <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} /> : null}
-        <View style={[StyleSheet.absoluteFill, { borderRadius: radius }, fill, flat ? null : { boxShadow: `inset 0px 1px 0px ${g.highlight}` }]} />
+        {live ? <BlurView intensity={Math.round(blur * 2.5)} tint={color ? "dark" : g.tint} style={StyleSheet.absoluteFill} /> : null}
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: live ? fill : solid }]} />
       </View>
       {children}
     </View>
   );
-}
-
-/**
- * A soft radial glow of colour on the ground (ADR-0042 2: 表紙の色のにじみ), under the text. A white
- * radial-gradient image tinted with the colour, so it needs no SVG or gradient library.
- */
-export function Glow({ color, x, y, width, height, opacity = 0.42 }: { color: string; x: number; y: number; width: number; height?: number; opacity?: number }) {
-  return (
-    <Image
-      source={GLOW}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      resizeMode="stretch"
-      tintColor={color}
-      style={{ position: "absolute", left: x, top: y, width, height: height ?? width, opacity, tintColor: color }}
-    />
-  );
-}
-
-/** Glow colour of a work page / the player: accent when the work has an image, else its jacketTone colour. */
-export function glowColorFor(hasImage: boolean, toneBg: string): string {
-  return hasImage ? theme.accent : toneBg;
 }

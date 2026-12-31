@@ -11,13 +11,16 @@ type Props = {
   product: { id: string; slug: string; title: string; kind: string; previewUrl: string | null; purchasable: boolean; price: number | null; trackIds: string[] };
   /** FEATURE_GIFTS (ADR-0032): show "プレゼントする". Owners can give it too. */
   gift?: boolean;
+  /** A photobook without a preview: 「サンプルを見る」 jumps to the samples on the page. */
+  samplesHref?: string | null;
 };
 
 /**
- * P01/W01 action row: preview button (independent short file) and the purchase entry.
+ * P01/W01 action row (ADR-0048 §5): 「試聴する」 (the independent short file; secondary, white 18%) and
+ * 「¥550 で購入」 (primary, white with the work's colour) side by side, then gifts and small notes.
  * Ownership comes from GET /v1/products/:id with the user's token; the price shown is the server's.
  */
-export function ProductActions({ product: p, gift = false }: Props) {
+export function ProductActions({ product: p, gift = false, samplesHref = null }: Props) {
   const { ready, signedIn } = useAuth();
   const [owned, setOwned] = useState<{ tracks: Set<string>; photobook: boolean } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -50,17 +53,17 @@ export function ProductActions({ product: p, gift = false }: Props) {
   }
 
   const previewing = p.previewUrl && !allOwned;
-  const status = previewError ? "試聴を再生できませんでした。もう一度お試しください" : playing ? `試聴中・残り${left ?? "–"}秒` : "無料で試聴";
+  const status = previewError ? "試聴を再生できませんでした。もう一度お試しください" : playing ? `試聴中・残り${left ?? "–"}秒` : "試聴する";
 
   return (
     <div className="actions">
       <div className="act-row">
         {previewing ? (
           <>
-            {/* the preview as a white pill (A+); W22: after a failed preview it says "try again" */}
-            <button className="btn light" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴（約1分）"}>
+            {/* W22: after a failed preview it says "try again" */}
+            <button className="btn ghost" type="button" onClick={togglePreview} aria-label={playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "試聴する（無料・約1分）"}>
               <Icon name={playing ? "pause" : previewError ? "retry" : "play"} size={18} />
-              {playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "無料で試聴"}
+              {playing ? "試聴を停止" : previewError ? "もう一度試聴する" : "試聴する"}
             </button>
             <audio
               ref={audio}
@@ -76,7 +79,7 @@ export function ProductActions({ product: p, gift = false }: Props) {
               onTimeUpdate={(e) => setLeft(Math.max(0, Math.ceil(e.currentTarget.duration - e.currentTarget.currentTime)) || null)}
             />
           </>
-        ) : null}
+        ) : samplesHref && !allOwned ? <a className="btn ghost" href={samplesHref}>サンプルを見る</a> : null}
         {allOwned ? (
           premium ? (
             <>
@@ -87,11 +90,11 @@ export function ProductActions({ product: p, gift = false }: Props) {
         ) : !p.purchasable || p.price == null ? (
           <span className="btn" role="button" aria-disabled="true">現在販売していません</span>
         ) : !ready ? (
-          <span className="btn" aria-disabled="true">{`${formatYen(p.price)}で購入`}</span>
+          <span className="btn" aria-disabled="true">{`${formatYen(p.price)} で購入`}</span>
         ) : signedIn ? (
-          <a className="btn" href={`/purchase/${p.slug}`}>{`${formatYen(p.price)}で購入`}<span className="visually-hidden">（税込）</span></a>
+          <a className="btn" href={`/purchase/${p.slug}`}>{`${formatYen(p.price)} で購入`}<span className="visually-hidden">（税込）</span></a>
         ) : (
-          <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/${p.slug}`)}`}>{`ログインして購入・${formatYen(p.price)}`}</a>
+          <a className="btn" href={`/login?next=${encodeURIComponent(`/purchase/${p.slug}`)}`}>{`${formatYen(p.price)} で購入`}<span className="visually-hidden">（ログインが必要です）</span></a>
         )}
       </div>
       {gift && p.purchasable && p.price != null ? (

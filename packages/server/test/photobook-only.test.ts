@@ -207,6 +207,50 @@ describe("photobook-only products: storefront", () => {
   });
 });
 
+describe("photobook-only products: artwork colour (ADR-0048 §2)", () => {
+  it("the cover photo's colour is the work's artColor in the catalog, product page and the buyer's photobook", async () => {
+    const p = await publishedPhotobook();
+    const thumb = (ph: string) => `photos/${p.id}/${ph}/thumb.jpg`;
+    const set = async (ph: string, source: string, color: string | null) =>
+      (await db.query<{ ok: boolean }>("select set_photo_art_color($1,$2,$3) as ok", [ph, source, color])).rows[0]!.ok;
+    const item = async () => (await get(listCatalog(deps), `/v1/catalog?cast=${CAST_SLUG}&kind=photobook`)).body.items.find((x: { id: string }) => x.id === p.id);
+    expect((await item()).artColor).toBeNull(); // not computed yet
+    expect(await set(p.photos[0]!, `photos/${p.id}/${p.photos[0]}/view.jpg`, "#223344")).toBe(false); // only from the thumbnail
+    expect(await set(p.photos[1]!, thumb(p.photos[1]!), "#554433")).toBe(true); // not the cover: no effect
+    expect((await item()).artColor).toBeNull();
+    expect(await set(p.photos[0]!, thumb(p.photos[0]!), "#223344")).toBe(true);
+    expect((await item()).artColor).toBe("#223344");
+    expect((await loadProduct(deps, p.id, null))?.artColor).toBe("#223344");
+
+    const u = await newUser();
+    await buy(u, p.slug);
+    const list = await get(listPhotobooks(deps), "/v1/photobooks", u);
+    expect(list.body.items).toEqual([expect.objectContaining({ productId: p.id, artColor: "#223344" })]);
+    const book = await openBook(u, p.id);
+    expect(book.body.artColor).toBe("#223344");
+  });
+
+  it("photo_process results store the colour of the photo they made", async () => {
+    const p = await product();
+    const ph = await processedPhoto(p.id);
+    await db.query("update photos set state = 'queued', view_key = null, thumb_key = null, sample_staging_key = null where id = $1", [ph]);
+    const job = (await db.query<{ id: string }>(
+      "insert into media_jobs(kind, photo_id, state, attempts, locked_at) values ('photo_process', $1, 'processing', 1, now()) returning id", [ph],
+    )).rows[0]!.id;
+    const prefix = `photos/${p.id}/${ph}`;
+    const result = {
+      viewKey: `${prefix}/view.jpg`, sampleKey: `${prefix}/sample.jpg`, thumbKey: `${prefix}/thumb.jpg`, width: 1600, height: 2400, viewBytes: 500,
+      viewSha256: "c".repeat(64), source: { format: "jpeg", width: 1600, height: 2400 }, hdr: false, warnings: [], artColor: "#3A2B1C",
+    };
+    // A stale attempt changes nothing.
+    await db.query("select finish_media_job($1, 7, true, null, $2)", [job, JSON.stringify(result)]);
+    expect((await db.query("select state, art_color from photos where id = $1", [ph])).rows[0]).toEqual({ state: "queued", art_color: null });
+    await db.query("select finish_media_job($1, 1, true, null, $2)", [job, JSON.stringify(result)]);
+    expect((await db.query("select state, art_color, art_color_source from photos where id = $1", [ph])).rows[0])
+      .toEqual({ state: "ready", art_color: "#3A2B1C", art_color_source: `${prefix}/thumb.jpg` });
+  });
+});
+
 describe("photobook-only products: buying and viewing (only apply_verified_purchase opens it)", () => {
   it("an unpaid web order opens nothing; the verified purchase does; it is then owned", async () => {
     const p = await publishedPhotobook();

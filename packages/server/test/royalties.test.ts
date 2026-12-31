@@ -160,11 +160,13 @@ describe("monthly statement", () => {
     const sandboxMonths = (await cms("GET", "royalties/months", fin, undefined, sandboxAdmin)).body as { firstOpenMonth: string; currentMonth: string };
     const current = sandboxMonths.currentMonth;
     // Closings are global per environment, so this needs every other test file to leave sandbox closings alone.
-    expect(sandboxMonths.firstOpenMonth, "another test left a sandbox royalty month closed").toBe(current);
+    // Other test files may have booked sandbox events in the previous month (near a month boundary in JST),
+    // so the first open month can be earlier than the current one; it can never be later.
+    expect(sandboxMonths.firstOpenMonth <= current, "a sandbox royalty month after the current one is open").toBe(true);
     await db.query("insert into orders(product_id, provider, external_tx_id, state, amount_minor, environment, paid_at) values ($1,'apple',$2,'paid',100,'sandbox',now())", [prodA, `roy-sb-${tag}`]);
     const notEnded = await cms("POST", "royalties/close", fin, { month: current }, sandboxAdmin);
     expect(notEnded.status).toBe(409);
-    expect(notEnded.body.error.message).toMatch(/month_not_ended/);
+    expect(notEnded.body.error.message).toMatch(sandboxMonths.firstOpenMonth === current ? /month_not_ended/ : /not_next_month/);
 
     const before = await statement("2020-01");
     const closed = await cms("POST", "royalties/close", fin, { month: "2020-01" });

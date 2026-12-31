@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ArtColor } from "./art-color";
 import { Chapter } from "./chapters";
 import { MediaPurpose } from "./media-ticket";
 import { BonusTeaser } from "./bonuses";
@@ -87,6 +88,8 @@ export const CatalogItem = z.object({
   durationMs: z.int().nonnegative(),
   tags: z.array(z.string()),
   artworkUrl: z.string().nullable(),
+  /** Artwork colour `#RRGGBB` for the page ground (ADR-0048 §2); null until computed. */
+  artColor: ArtColor.nullable().default(null),
   /** Web price for display on the storefront. Apps show the store SDK price instead. */
   webPriceJpy: z.int().nonnegative(),
   publishedAt: z.iso.datetime(),
@@ -141,6 +144,8 @@ export const ProductDetail = z.object({
   description: z.string().nullable(),
   kind: ProductKind,
   artworkUrl: z.string().nullable(),
+  /** Artwork colour `#RRGGBB` for the page ground (ADR-0048 §2); null until computed. */
+  artColor: ArtColor.nullable().default(null),
   cast: CastRef,
   tracks: z.array(TrackSummary),
   durationMs: z.int().nonnegative(),
@@ -224,6 +229,8 @@ export const LibraryItem = z.object({
   cast: CastRef,
   durationMs: z.int().positive(),
   artworkUrl: z.string().nullable(),
+  /** Artwork colour `#RRGGBB` for the page ground (ADR-0048 §2); null until computed. */
+  artColor: ArtColor.nullable().default(null),
   assetVersion: z.int().positive().nullable(),
   positionMs: z.int().nonnegative().nullable(),
   /** Jump points for the player (ADR-0015). */

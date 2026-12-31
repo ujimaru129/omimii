@@ -38,7 +38,6 @@ export default async function ShopItemPage({ params }: Props) {
   const physical = i.kind === "goods" || i.lotteryMode === "physical";
   return (
     <div>
-      <div className="page-glow" aria-hidden="true" />
       <section className="hero">
         <div className="hero-in">
           <div className="hero-art"><Art src={i.imageUrl} alt={`${i.title}の画像`} seed={i.title} /></div>

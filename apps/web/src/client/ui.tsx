@@ -48,7 +48,12 @@ export function markFor(kind: string | null | undefined): Exclude<NoImageKind, "
 export function NoImage({ kind = "logo", className, style }: { kind?: NoImageKind; className?: string; style?: CSSProperties }) {
   return (
     <span className={className ? `noimg ${className}` : "noimg"} style={style} aria-hidden="true">
-      {kind === "logo" ? <img src="/brand/wordmark.svg" alt="" width={83} height={22} /> : <KindMark kind={kind} />}
+      {kind === "logo" ? (
+        <>
+          <img className="wm-ink" src="/brand/wordmark-ink.svg" alt="" width={83} height={22} />
+          <img className="wm-light" src="/brand/wordmark.svg" alt="" width={83} height={22} />
+        </>
+      ) : <KindMark kind={kind} />}
     </span>
   );
 }

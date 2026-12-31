@@ -42,6 +42,7 @@ const ITEMS_SQL = `
   select i.playlist_id, i.position, i.added_at,
          t.id as track_id, t.title, c.slug as cast_slug, c.name as cast_name, t.duration_ms, t.chapters,
          case when t.artwork_approved then t.artwork_url end as artwork_url,
+         case when t.artwork_approved then t.art_color end as art_color,
          case when coalesce(g.active, false) and not t.playback_blocked then
            (select max(a.version) from public.assets a
              where a.track_id = t.id and a.kind = 'delivery' and a.bucket = 'private' and a.state = 'ready' and a.qc_passed)
@@ -70,6 +71,7 @@ interface ItemRow {
   duration_ms: number;
   chapters: Chapter[] | null;
   artwork_url: string | null;
+  art_color: string | null;
   asset_version: number | null;
   grant_state: LibraryItem["grant"];
   purchased_at: Date;
@@ -90,6 +92,7 @@ const toItem = (x: ItemRow): LibraryItem => ({
   cast: { slug: x.cast_slug, name: x.cast_name },
   durationMs: x.duration_ms,
   artworkUrl: x.artwork_url,
+  artColor: x.art_color,
   assetVersion: x.asset_version,
   positionMs: x.position_ms,
   chapters: x.chapters ?? null,

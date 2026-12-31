@@ -1,6 +1,7 @@
 "use client";
 import { chapterIndexAt, formatClock, formatDuration, type LibraryItem, type LibraryResponse, type MediaTicketResponse } from "@mimii/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { pageColor } from "../art-color";
 import { Art } from "../components";
 import { Icon } from "../icons";
 import { api, ApiError, errorText } from "./api";
@@ -31,7 +32,8 @@ export function LibraryView() {
   const [error, setError] = useState<string | null>(null);
   const player = usePlayer();
   const playlists = usePlaylists(signedIn);
-  const [tab, setTab] = useState<"tracks" | "playlists">("tracks");
+  // the segment (ADR-0048 §5): 音声 / 写真集 / プレイリスト
+  const [tab, setTab] = useState<"tracks" | "photobooks" | "playlists">("tracks");
   const [adding, setAdding] = useState<LibraryItem | null>(null);
   // the player stage at the top ("night window", ADR-0046 §3); closed, only the mini player bar is left
   const [stageOpen, setStageOpen] = useState(true);
@@ -58,8 +60,8 @@ export function LibraryView() {
   if (!ready) return <main className="wrap"><div className="center"><div className="spinner" aria-label="読み込み中" /></div></main>;
   if (!signedIn) {
     return (
-      <main className="wrap narrow proc" style={{ paddingTop: 48 }}>
-        <h1 className="page-title">ライブラリ</h1>
+      <main className="wrap narrow proc lib-signed-out">
+        <h1 className="screen-title">Library</h1>
         <LoginPrompt next="/library" reason="購入した作品は、ログインすると表示されます。アプリで購入した作品も同じアカウントで表示されます。" />
       </main>
     );
@@ -72,24 +74,29 @@ export function LibraryView() {
     if (idx >= 0) player.playQueue(q, idx);
   };
 
+  const tabs: { key: typeof tab; label: string }[] = [
+    { key: "tracks", label: "音声" },
+    { key: "photobooks", label: "写真集" },
+    ...(playlists.enabled ? [{ key: "playlists" as const, label: `プレイリスト${playlists.items.length ? `（${playlists.items.length}）` : ""}` }] : []),
+  ];
+  const count = loading && !items.length ? "読み込み中…" : `${items.length}${cursor ? "以上" : ""} 本`;
+
   return (
     <>
-      <section className="hero lib-hero">
-        <div className="hero-in" style={{ display: "grid", gap: 8 }}>
-          <p className="eyebrow">ライブラリ</p>
-          <h1>購入した作品</h1>
-          <p className="sub">{loading && !items.length ? "読み込み中…" : `${items.length}本${cursor ? "以上" : ""}`}</p>
-          {playlists.enabled ? (
-            <nav className="lib-tabs" aria-label="ライブラリの表示">
-              <button type="button" className="chip" aria-pressed={tab === "tracks"} onClick={() => setTab("tracks")}>作品</button>
-              <button type="button" className="chip" aria-pressed={tab === "playlists"} onClick={() => setTab("playlists")}>プレイリスト{playlists.items.length ? `（${playlists.items.length}）` : ""}</button>
-            </nav>
-          ) : null}
+      {/* ADR-0048 §5: 「Library」 30px, the segment, then the list */}
+      <div className="wrap lib-top-wrap">
+        <div className="lib-head">
+          <h1 className="screen-title">Library</h1>
+          <div className="segment-wrap">
+            <div className="segment" role="group" aria-label="ライブラリの表示">
+              {tabs.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</button>)}
+            </div>
+          </div>
         </div>
-      </section>
-      {/* ADR-0046 §3: the playing work full bleed (ADR-0045: the photo of the scene for 写真集＋ボイス) and the controls */}
+      </div>
+      {/* the playing work on its colour (ADR-0048 §5; ADR-0045: the photo of the scene for 写真集＋ボイス) and the controls */}
       {stageOpen ? <NowPlaying player={player} onClose={() => setStageOpen(false)} onInView={setStageInView} /> : null}
-      <main className="wrap" style={{ paddingTop: 8 }}>
+      <main className="wrap lib-main">
         {tab === "playlists" && playlists.enabled ? (
           <PlaylistsTab
             state={playlists}
@@ -99,22 +106,23 @@ export function LibraryView() {
             onToggle={player.toggle}
           />
         ) : null}
-        {/* W39: the photobooks, the files and the tracks are separate blocks with the large gap between them */}
-        <div className="stack-lg" hidden={tab === "playlists" && !!playlists.enabled}>
-        <LibraryPhotobooks />
-        <LibraryFiles />
+        {tab === "photobooks" ? <LibraryPhotobooks empty={<EmptyState text="購入した写真集はまだありません。" href="/" action="作品を探す" />} /> : null}
+        {/* W39: the tracks and the files are separate blocks with the large gap between them */}
+        <div className="stack-lg" hidden={tab !== "tracks"}>
         <div className="stack">
         {/* W41: no sorting while there is nothing to sort */}
-        {items.length ? (
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            {playable.length ? (
-              <button className="round" type="button" aria-label="すべて再生" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={26} /></button>
-            ) : null}
-            <span style={{ width: 8 }} />
-            <button className="chip" type="button" aria-pressed={sort === "purchased"} onClick={() => setSort("purchased")}>購入順</button>
-            <button className="chip" type="button" aria-pressed={sort === "played"} onClick={() => setSort("played")}>最近再生</button>
-          </div>
-        ) : null}
+        <div className="lib-meta">
+          <span>{count}</span>
+          {items.length ? (
+            <span className="lib-sort">
+              {playable.length ? (
+                <button type="button" className="lib-play" onClick={() => playable[0] && play(playable[0])}><Icon name="play" size={14} />すべて再生</button>
+              ) : null}
+              <button type="button" aria-pressed={sort === "purchased"} onClick={() => setSort("purchased")}>最近買った順</button>
+              <button type="button" aria-pressed={sort === "played"} onClick={() => setSort("played")}>最近再生した順</button>
+            </span>
+          ) : null}
+        </div>
         {error ? <p className="note warn" role="alert">{error}</p> : null}
         {player.current?.chapters ? (
           <section className="panel" aria-labelledby="now-chapters">
@@ -161,6 +169,7 @@ export function LibraryView() {
         </ul> : null}
         {cursor ? <div className="cta"><button className="btn ghost" type="button" disabled={loading} onClick={() => void load(cursor)}>もっと見る</button></div> : null}
         </div>
+        <LibraryFiles />
         </div>
       </main>
       {playlists.enabled ? <AddToPlaylistDialog item={adding} state={playlists} onClose={() => setAdding(null)} /> : null}
@@ -345,28 +354,32 @@ function NowPlaying({ player: p, onClose, onInView }: { player: Player; onClose:
   const pct = durSec ? Math.min(100, (p.time / durSec) * 100) : 0;
   const marks = (scene.active ? scene.scenes.map((s) => s.startMs) : (c.chapters ?? []).map((x) => x.startMs)).filter((ms) => ms > 0 && ms < durSec * 1000);
   const where = scene.active
-    ? scene.following ? (scene.sceneNo ? `シーン ${scene.sceneNo} / ${scene.scenes.length}` : "表紙") : `写真 ${scene.shownIndex + 1} / ${scene.photos.length}`
+    ? scene.following ? "" : `写真 ${scene.shownIndex + 1} / ${scene.photos.length}`
     : p.count > 1 ? `${p.index + 1}曲目／${p.count}曲` : "再生中";
-  const eyebrow = scene.active ? "写真集＋ボイス" : chapter ? chapter.label : "再生中";
+  const eyebrow = scene.active ? `写真集＋ボイス${scene.sceneNo ? ` ・ 場面 ${scene.sceneNo} / ${scene.scenes.length}` : ""}` : chapter ? chapter.label : null;
 
+  // ADR-0048 §5: the stage takes the work's colour; 写真集＋ボイス shows the photo of the scene over it
+  const ground = { "--work": pageColor(c) } as CSSProperties;
   return (
-    <section id="now-playing" ref={setStage} className={`np${photoOnly ? " photo-only" : ""}`} aria-label={`再生中：${c.title}`}>
-      <div className="np-media" onTouchStart={scene.swipe.onTouchStart} onTouchEnd={scene.swipe.onTouchEnd}>
-        {scene.active ? (
+    <section id="now-playing" ref={setStage} style={ground} className={`np${scene.active ? " is-scene" : ""}${photoOnly ? " photo-only" : ""}`} aria-label={`再生中：${c.title}`}>
+      {scene.active ? (
+        <div className="np-media" onTouchStart={scene.swipe.onTouchStart} onTouchEnd={scene.swipe.onTouchEnd}>
           <SceneLayers layers={scene.layers} seed={c.title} />
-        ) : (
-          <div key={c.trackId} className="np-layer is-cover">
-            {c.artworkUrl ? <div className="np-amb" aria-hidden="true" style={{ backgroundImage: `url("${c.artworkUrl}")` }} /> : null}
-            <div className="np-zoom"><Art src={c.artworkUrl} alt="" seed={c.title} className="np-img" /></div>
-          </div>
-        )}
-        <div className="np-shade" aria-hidden="true" />
-      </div>
+          <div className="np-shade" aria-hidden="true" />
+        </div>
+      ) : null}
       <div className="np-top">
         <button type="button" className="np-round press" aria-label="プレイヤーを閉じる" onClick={onClose}><Icon name="down" size={22} /></button>
         <p className="np-where">{where}</p>
-        <button type="button" className="np-round press" aria-pressed={photoOnly} aria-label={photoOnly ? "操作を表示" : "写真だけを見る"} onClick={() => setPhotoOnly((v) => !v)}><Icon name="fullscreen" size={20} /></button>
+        {scene.active ? (
+          <button type="button" className="np-round np-pill press" aria-pressed={photoOnly} onClick={() => setPhotoOnly((v) => !v)}>{photoOnly ? "操作を表示" : "写真だけを見る"}</button>
+        ) : (
+          <button type="button" className="np-round press" aria-pressed={photoOnly} aria-label={photoOnly ? "操作を表示" : "ジャケットだけを見る"} onClick={() => setPhotoOnly((v) => !v)}><Icon name="fullscreen" size={20} /></button>
+        )}
       </div>
+      {scene.active ? null : (
+        <div key={c.trackId} className="np-cover"><Art src={c.artworkUrl} alt="" seed={c.title} /></div>
+      )}
       {scene.active ? (
         <>
           <button type="button" className="np-round np-side prev press" aria-label="前の写真" disabled={!scene.canPrev} onClick={() => scene.go(-1)}><Icon name="left" size={22} /></button>
@@ -381,7 +394,7 @@ function NowPlaying({ player: p, onClose, onInView }: { player: Player; onClose:
           <button type="button" className="np-follow press" onClick={scene.follow}><Icon name="retry" size={14} />シーンに合わせる</button>
         ) : null}
         <div className="np-panel" role="group" aria-label="再生の操作" hidden={photoOnly}>
-          <p className="np-eyebrow">{eyebrow}</p>
+          {eyebrow ? <p className="np-eyebrow">{eyebrow}</p> : null}
           <h2 className="np-title" title={c.title}>{c.title}</h2>
           <p className={p.error ? "np-cast error" : "np-cast"} role={p.error ? "alert" : undefined}>{p.error ?? (chapter && scene.active ? `${c.cast.name}・${chapter.label}` : c.cast.name)}</p>
           <div className="np-seek">
@@ -395,7 +408,7 @@ function NowPlaying({ player: p, onClose, onInView }: { player: Player; onClose:
           <div className="np-ctl">
             <button className="np-btn press" type="button" aria-label="15秒戻る" onClick={() => p.skip(-15)}><Icon name="back15" size={26} /></button>
             <button className="np-btn press" type="button" aria-label="前の曲・先頭へ" onClick={p.prev}><Icon name="prev" size={22} /></button>
-            <button className="np-play press" type="button" aria-label={p.playing ? "一時停止" : "再生"} onClick={p.toggle}><Icon name={p.playing ? "pause" : "play"} size={26} /></button>
+            <button className="np-play press" type="button" aria-label={p.playing ? "一時停止" : "再生"} onClick={p.toggle}><Icon name={p.playing ? "pause" : "play"} size={40} /></button>
             <button className="np-btn press" type="button" aria-label="次の曲" onClick={p.next} disabled={!p.hasNext}><Icon name="next" size={22} /></button>
             <button className="np-btn press" type="button" aria-label="15秒進む" onClick={() => p.skip(15)}><Icon name="fwd15" size={26} /></button>
           </div>

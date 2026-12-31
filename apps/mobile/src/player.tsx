@@ -20,6 +20,8 @@ export interface QueueItem {
   title: string;
   castName: string;
   artworkUrl: string | null;
+  /** The work's colour (ADR-0048 §2), the player's ground; null/absent = derived from the title. */
+  artColor?: string | null;
   durationMs: number;
   /** Long-form breakdown / jump points (ADR-0015). */
   chapters?: Chapter[] | null;

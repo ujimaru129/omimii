@@ -205,6 +205,9 @@ importers:
 
   jobs/transcode:
     dependencies:
+      '@mimii/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@mimii/server':
         specifier: workspace:*
         version: link:../../packages/server

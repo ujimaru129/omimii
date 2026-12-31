@@ -5,6 +5,8 @@
  *   pnpm worker                                    media_jobs queue worker (DATABASE_URL + STORAGE_* env)
  *   pnpm mark-read <photo.jpg> [reveal.png]        purchase code in a (leaked) photobook photo (ADR-0021);
  *                                                  look the code up in the CMS order search (XXXX-XXXX)
+ *   pnpm art-colors                                fills missing artwork colours (ADR-0048 §2) of track artwork and
+ *                                                  photobook photos (DATABASE_URL + STORAGE_* env); idempotent
  * Output goes under jobs/transcode/out/{delivery,previews}/<trackId>/v<version>/ (git-ignored).
  * In production this runs as a queue worker (media_jobs) against R2; uploading is out of scope here.
  */
@@ -65,6 +67,20 @@ if (cmd === "tone") {
   console.info(JSON.stringify(r
     ? { found: true, code: `${r.code.slice(0, 4)}-${r.code.slice(4)}`, confidence: r.confidence, levels: r.levels, corner: r.corner, withOriginal: Boolean(reference), reveal: reveal ?? null }
     : { found: false, note: reference ? "no readable purchase code (cropped, heavily resized, or not this photo)" : "no readable purchase code; try again with --original <view.jpg> (the unmarked viewing copy of the same photo, or the bonus wallpaper.jpg)", reveal: reveal ?? null }));
+} else if (cmd === "art-colors") {
+  const { createDb, objectStoreFromEnv } = await import("@mimii/server");
+  const { backfillArtColors } = await import("./art-color");
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("missing env DATABASE_URL");
+  const db = createDb(url, 2);
+  const log = (msg: string, fields: Record<string, unknown>) => console.error(JSON.stringify({ msg, ...fields }));
+  try {
+    const r = await backfillArtColors({ db, store: objectStoreFromEnv(process.env), workDir: join(OUT, "work"), log });
+    console.info(JSON.stringify(r));
+    if (r.failed.length > 0) process.exitCode = 1;
+  } finally {
+    await db.end();
+  }
 } else {
-  throw new Error("unknown command; use tone | process | worker | mark-read");
+  throw new Error("unknown command; use tone | process | worker | mark-read | art-colors");
 }

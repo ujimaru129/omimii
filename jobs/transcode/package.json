@@ -9,13 +9,15 @@
     "tone": "tsx src/cli.ts tone",
     "process": "tsx src/cli.ts process",
     "worker": "tsx src/cli.ts worker",
-    "mark-read": "tsx src/cli.ts mark-read"
+    "mark-read": "tsx src/cli.ts mark-read",
+    "art-colors": "tsx src/cli.ts art-colors"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
     "tsx": "4.23.15"
   },
   "dependencies": {
+    "@mimii/domain": "workspace:*",
     "@mimii/server": "workspace:*",
     "pg": "8.23.1",
     "sharp": "0.35.6"
