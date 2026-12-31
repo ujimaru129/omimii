@@ -13,9 +13,10 @@ import { watermarkPhoto } from "./watermark";
  *   transcode_delivery AAC-LC 256k faststart → private delivery/<track>/v<n>/audio.m4a
  *   make_preview       30–90 s independent file → private previews-staging/... (public only after review)
  *   photo_process      photobook photo: orientation applied, metadata (EXIF/GPS) stripped, view / sample /
- *                      thumb JPEGs → private photos/<product>/<photo>/ (samples go public only via the CMS)
+ *                      thumb JPEGs → private photos/<product>/<photo>/ (samples go public only via the CMS);
+ *                      an HDR master's gain map is kept in view and sample (B53, ADR-0047)
  *   photo_mark         one buyer's copies (ADR-0021): the purchase code marked into each viewing copy →
- *                      private photos/<product>/<photo>/m/<order>.jpg, and into each wallpaper bonus
+ *                      private photos/<product>/<photo>/m/<order>.jpg (an HDR view copy stays HDR), and into each wallpaper bonus
  *                      (ADR-0022) → bonuses/<product>/<bonus>/m/<order>.jpg. Only missing copies are made.
  *   photo_mark_purge   deletes those copies (refund, revocation, account deletion)
  *   bonus_process      purchase bonus (ADR-0022): wallpaper JPEG + thumb, voice AAC, or video MP4 + poster
@@ -164,7 +165,7 @@ async function processPhotoJob(deps: WorkerDeps, job: ClaimedJob, dir: string): 
     viewKey: keys.view, sampleKey: keys.sample, thumbKey: keys.thumb,
     width: out.outputs.view.width, height: out.outputs.view.height, viewBytes: out.outputs.view.bytes,
     viewSha256: out.outputs.view.sha256,
-    source: out.source, warnings: out.warnings,
+    source: out.source, hdr: out.hdr, warnings: out.warnings,
   };
 }
 

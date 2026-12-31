@@ -1,10 +1,12 @@
 import { mkdtempSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { splitGainMapJpeg } from "../src/gainmap";
 import { PhotoError, processPhoto } from "../src/photo";
+import { hdrJpeg, hdrPixels } from "./hdr-fixture";
 
 // Synthetic images only (no real people, CLAUDE.md).
 const dir = mkdtempSync(join(tmpdir(), "photo-"));
@@ -60,6 +62,64 @@ describe("photobook photo processing (ADR-0018)", () => {
     expect(r.warnings[0]).toMatch(/解像度が低い（長辺 900px/);
     const { data } = await sharp(r.outputs.thumb.file).raw().toBuffer({ resolveWithObject: true });
     expect(data[0]).toBeGreaterThan(245); // white, not black
+  });
+
+  it("an HDR master (JPEG with a gain map) keeps it in view and sample, turned with the picture; the thumbnail is SDR (B53)", async () => {
+    // Stored 1800 × 1200 with a bright (4× SDR white) window top right, orientation 6: shown 1200 × 1800.
+    const hdr = await hdrJpeg(dir, "hdr-stored.jpg", 1800, 1200, (x, y) => {
+      const v = x > 1100 && y < 450 ? 4 : 0.03 + 0.5 * (y / 1200);
+      return [v, v * 0.92, v * 0.85];
+    });
+    const src = join(dir, "hdr-master.jpg");
+    await sharp(hdr).keepGainMap()
+      .withExif({ IFD0: { Make: "TestCam", Copyright: "TEST-ONLY" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "35/1 40/1 0/1" } })
+      .withMetadata({ orientation: 6 })
+      .jpeg({ quality: 92 })
+      .toFile(src);
+    const before = await sharp(src).metadata();
+    expect([before.orientation, Boolean(before.exif), Boolean(before.gainMap)]).toEqual([6, true, true]);
+
+    const r = await processPhoto(src, out("hdr"));
+    expect(r.hdr).toBe(true);
+    expect(r.source).toEqual({ format: "jpeg", width: 1200, height: 1800 });
+    const sizes = { view: [1200, 1800], sample: [800, 1200], thumb: [320, 480] } as const;
+    for (const name of ["view", "sample", "thumb"] as const) {
+      const o = r.outputs[name];
+      const m = await sharp(o.file).metadata();
+      expect([m.width, m.height]).toEqual(sizes[name]);
+      expect(m.exif).toBeUndefined(); // no GPS / camera EXIF, as for SDR photos
+      expect(m.orientation).toBeUndefined();
+      expect(Boolean(m.gainMap)).toBe(name !== "thumb");
+      if (name === "thumb") continue;
+      expect(splitGainMapJpeg(await readFile(o.file))).not.toBeNull();
+      const h = await hdrPixels(o.file);
+      expect([h.width, h.height]).toEqual(sizes[name]);
+      expect(h.max).toBeGreaterThan(2);
+      // The gain map turned with the picture: everything brighter than SDR white is where the SDR
+      // picture is bright (after orientation 6 the window is at the bottom right).
+      const { data, info } = await sharp(o.file).raw().toBuffer({ resolveWithObject: true });
+      let boosted = 0;
+      let misplaced = 0;
+      for (let p = 0; p < info.width * info.height; p++) {
+        if (h.px[p * 3]! <= 1.5) continue;
+        boosted++;
+        if (data[p * info.channels]! < 200) misplaced++;
+      }
+      expect(boosted).toBeGreaterThan(info.width * info.height * 0.05);
+      expect(misplaced).toBeLessThan(boosted * 0.01);
+    }
+  });
+
+  it("an SDR master stays SDR", async () => {
+    const src = join(dir, "sdr.jpg");
+    await sharp({ create: { width: 1500, height: 1000, channels: 3, background: "#7a5" } }).jpeg().toFile(src);
+    const r = await processPhoto(src, out("sdr"));
+    expect(r.hdr).toBe(false);
+    for (const o of Object.values(r.outputs)) {
+      const m = await sharp(o.file).metadata();
+      expect(m.gainMap).toBeUndefined();
+      expect(m.isProgressive).toBe(true); // the usual settings, unchanged
+    }
   });
 
   it("refuses files that are not images, and other formats", async () => {

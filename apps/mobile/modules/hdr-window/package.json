@@ -1,0 +1,7 @@
+{
+  "name": "hdr-window",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Turns the Android window's HDR colour mode on while photobook photos are shown (B53, ADR-0047)",
+  "license": "UNLICENSED"
+}

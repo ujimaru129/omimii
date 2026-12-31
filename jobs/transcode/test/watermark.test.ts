@@ -1,8 +1,12 @@
 import { mkdtempSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { hdrJpeg, hdrPixels, linear } from "./hdr-fixture";
+import { hasGainMap, splitGainMapJpeg } from "../src/gainmap";
+import { processPhoto } from "../src/photo";
 import { MARK_ALPHABET, MARK_MIN_CONFIDENCE, markCheckChar, markLayout, markNoiseFloor, readMark, revealMark, watermarkPhoto } from "../src/watermark";
 
 // Synthetic images only (no real people, CLAUDE.md): gradients with sensor-like noise.
@@ -183,6 +187,47 @@ describe("purchase-code watermark (ADR-0021)", () => {
     expect(await readMark(plain)).toBeNull();
     const floor = await markNoiseFloor(plain);
     expect(floor).toBeLessThan(MARK_MIN_CONFIDENCE);
+  });
+
+  it("an HDR viewing copy stays HDR: the mark is in the SDR picture, the gain map is attached again (B53)", async () => {
+    // A 2000 × 3000 HDR page (master → processPhoto, as in the worker): the same noisy gradient as
+    // the SDR tests, in linear light, with a window up to 4× SDR white in the middle.
+    const w = 2000;
+    const h = 3000;
+    const r = rand(99);
+    const master = await hdrJpeg(dir, "hdr-master.jpg", w, h, (x, y) => {
+      const v = 40 + 170 * (y / h) + 30 * Math.sin(x / 90) + (r() + r() + r() - 1.5) * 8;
+      const boost = x > 600 && x < 1400 && y > 1000 && y < 1800 ? 4 / linear(Math.max(60, v)) : 1;
+      return [linear(v + 12) * boost, linear(v) * boost, linear(v - 10) * boost];
+    });
+    const processed = await processPhoto(master, (name) => join(dir, `hdr-${name}.jpg`));
+    expect(processed.hdr).toBe(true);
+    const view = processed.outputs.view.file;
+    const out = join(dir, "hdr-marked.jpg");
+    const res = await watermarkPhoto(view, out, "K7Q2M9XD");
+    expect(res).toEqual({ width: 2000, height: 3000, hdr: true });
+
+    const buf = await readFile(out);
+    expect(hasGainMap(buf)).toBe(true);
+    const m = await sharp(out).metadata();
+    expect([m.width, m.height, Boolean(m.gainMap), m.exif]).toEqual([2000, 3000, true, undefined]);
+    const before = await hdrPixels(view);
+    const after = await hdrPixels(out);
+    expect(after.max).toBeGreaterThan(2);
+    expect(after.max).toBeCloseTo(before.max, 0);
+    // The gain map is the view copy's, unchanged.
+    expect(splitGainMapJpeg(buf)!.gainMap.equals(splitGainMapJpeg(await readFile(view))!.gainMap)).toBe(true);
+    // The SDR picture is exactly the marked JPEG (decoding the primary alone gives the same pixels).
+    const a = await sharp(buf).raw().toBuffer();
+    const b = await sharp(splitGainMapJpeg(buf)!.primary).raw().toBuffer();
+    expect(a.equals(b)).toBe(true);
+
+    const read = await readMark(out);
+    expect(read?.code).toBe("K7Q2M9XD");
+    expect(read!.confidence).toBeGreaterThan(0.6);
+    // With the unmarked view copy as the reference, as the CMS reads it.
+    expect((await readMark(out, { reference: view }))?.code).toBe("K7Q2M9XD");
+    expect(await readMark(view)).toBeNull();
   });
 
   it("refuses an invalid code; reveal renders both corners for a person", async () => {

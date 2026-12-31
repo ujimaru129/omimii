@@ -1,6 +1,6 @@
 import { pageForPhoto, pagePositionLabel, PHOTOBOOK_PREPARING_POLL_MS, type PhotobookDetail, type PhotobookPage, photobookPages, spreadHalfFraction } from "@mimii/domain";
 import { Image } from "expo-image";
-import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -9,6 +9,7 @@ import { api, ApiError } from "../../src/api";
 import { useAuth } from "../../src/auth";
 import { Banner, confirmDestructive, formatBytes, formatRemaining, IconButton, ProgressBar } from "../../src/components";
 import type { LicenseState } from "../../src/downloads";
+import { HDR_IMAGE_PROPS, useHdrWindow } from "../../src/hdr-window";
 import { errorMessage } from "../../src/hooks";
 import { usePhotobookOffline } from "../../src/photobook-offline";
 import { useRotationWhileFocused } from "../../src/orientation";
@@ -43,6 +44,8 @@ export default function PhotobookViewer() {
   const productId = String(id);
   const { width, height } = useWindowDimensions();
   useRotationWhileFocused();
+  // HDR photos (B53): the Android window shows gain maps only while this screen is in front.
+  useHdrWindow(useIsFocused());
   const sideways = width > height;
   const { userId } = useAuth();
   const insets = useSafeAreaInsets();
@@ -254,7 +257,7 @@ function PhotoImage({ source, item, width, height, label }: {
   item: Page; width: number; height: number; label: string;
 }) {
   if (!item.half) {
-    return <Image source={source} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible />;
+    return <Image source={source} cachePolicy="memory" style={{ width, height }} contentFit="contain" accessibilityLabel={label} accessible {...HDR_IMAGE_PROPS} />;
   }
   const frac = spreadHalfFraction(item.width, item.height);
   const ar = (item.width * frac) / item.height;
@@ -263,7 +266,7 @@ function PhotoImage({ source, item, width, height, label }: {
   const iw = fw / frac;
   return (
     <View style={{ width: fw, height: fh, overflow: "hidden" }} accessible accessibilityRole="image" accessibilityLabel={`${label}（見開きの${item.half === "left" ? "左" : "右"}）`}>
-      <Image source={source} cachePolicy="memory" style={{ width: iw, height: fh, marginLeft: item.half === "right" ? -iw / 2 : fw - iw / 2 }} contentFit="fill" />
+      <Image source={source} cachePolicy="memory" style={{ width: iw, height: fh, marginLeft: item.half === "right" ? -iw / 2 : fw - iw / 2 }} contentFit="fill" {...HDR_IMAGE_PROPS} />
     </View>
   );
 }

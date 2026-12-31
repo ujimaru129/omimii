@@ -92,6 +92,7 @@ function Photos({ book, productId, refresh }: { book: AdminPhotobook; productId:
       ) : (
         <div className={`drop${phase ? " busy" : ""}`}>
           <p className="sub">JPEG / PNG / WebP、1 枚 {fmtBytes(PHOTO_MASTER_MAX_BYTES)} まで・最大 {PHOTOS_MAX} 枚。縦長 2:3・2000×3000px 以上を推奨します（見る用に長辺 3000px まで縮めます。小さい画像は拡大しません。作品ページの見本とライブラリは 2:3 の枠で表示します）。見開きの写真は横長 4:3〜3:2 の 1 枚（4000×3000・4500×3000 など、高さをページと同じに）で登録し、「見開き」に印を付けてください（縦向きの画面では左右 2 ページに分けて表示します。4:3 より横長だと、2:3 のページにそろえるため左右の端を少し切ります。横向きでは全体を表示します）。</p>
+          <p className="sub">HDR で仕上げた写真は、ゲインマップ付きの JPEG で登録してください。HDR に対応した画面（iPhone・Android・Chrome など）では、明るいところを HDR のまま表示します（実機での確認はこれからです）。Lightroom・Lightroom Classic・Camera Raw なら、書き出しの形式を JPEG にして「HDR 出力」と「互換性を最大化」をオンにします。AVIF・JPEG XL・HEIC の HDR は登録できません。HDR に対応していない画面では、ふつうの写真として表示されます。一覧の小さな画像はいつもふつうの写真です。</p>
           <input
             ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" className="visually-hidden" aria-label="写真を選ぶ（複数可）"
             onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) void upload(fs); }}

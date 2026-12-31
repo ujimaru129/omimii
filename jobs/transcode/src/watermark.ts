@@ -1,4 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
+import { attachGainMap, splitGainMapJpeg } from "./gainmap";
 
 /**
  * Per-buyer photobook watermark (ADR-0021). The buyer's purchase code (8 characters, Crockford
@@ -161,11 +163,17 @@ function random(): number {
   return seed / 0x80000000;
 }
 
-/** Writes `output` (JPEG, no metadata) = `input` with the purchase code marked in two corners. */
-export async function watermarkPhoto(input: string, output: string, code: string): Promise<{ width: number; height: number }> {
+/**
+ * Writes `output` (JPEG, no metadata) = `input` with the purchase code marked in two corners.
+ * An HDR input (a JPEG with a gain map, B53) gives an HDR output: the mark is written into the SDR
+ * picture as for any photo, then the input's gain map is attached again (`attachGainMap`).
+ */
+export async function watermarkPhoto(input: string, output: string, code: string): Promise<{ width: number; height: number; hdr: boolean }> {
   if (!MARK_CODE.test(code)) throw new Error("invalid purchase code");
   const text = code + markCheckChar(code);
-  const { data, info } = await sharp(input).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+  const original = await readFile(input);
+  const hdr = splitGainMapJpeg(original) !== null;
+  const { data, info } = await sharp(original).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
   seed = 1; // after the await: the marking below runs without interruption, even with parallel calls
   const { width, height, channels } = info;
   const L = markLayout(width, height);
@@ -228,10 +236,11 @@ export async function watermarkPhoto(input: string, output: string, code: string
   }
   // Plain libjpeg settings on purpose: mozjpeg's trellis quantisation drops exactly the kind of
   // faint, low-energy change the mark is made of.
-  await sharp(data, { raw: { width, height, channels } })
-    .jpeg({ quality: 90, progressive: true, chromaSubsampling: "4:4:4" })
-    .toFile(output);
-  return { width, height };
+  const marked = sharp(data, { raw: { width, height, channels } })
+    .jpeg({ quality: 90, progressive: true, chromaSubsampling: "4:4:4" });
+  if (hdr) await writeFile(output, attachGainMap(await marked.toBuffer(), original));
+  else await marked.toFile(output);
+  return { width, height, hdr };
 }
 
 interface Luma { w: number; h: number; px: Float32Array }

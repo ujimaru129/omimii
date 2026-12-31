@@ -6,6 +6,7 @@ import { ActivityIndicator, Animated, Easing, PanResponder, Platform, Pressable,
 import { api, ApiError } from "./api";
 import { onSignOut, useAuth } from "./auth";
 import { Glass } from "./glass";
+import { HDR_IMAGE_PROPS, useHdrWindow } from "./hdr-window";
 import { useReduceMotion } from "./motion";
 import { usePhotobookOffline } from "./photobook-offline";
 import { useConnectivity } from "./prefs";
@@ -384,6 +385,8 @@ function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
   const src: Src | null = local ? { uri: local, cacheKey: `${photoId ?? ""}:local:${userId ?? ""}` } : local === null ? online : null;
   const nothing = Boolean(photo) && local === null && !online;
   useEffect(() => { if (nothing) onReady(); }, [nothing, onReady]);
+  // HDR photos (B53): the Android window shows gain maps while a scene photo is shown.
+  useHdrWindow(Boolean(photo && src));
   if (!photo) return null;
   if (local === undefined) return <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={theme.sub} /></View>;
   if (!src) {
@@ -394,7 +397,7 @@ function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
     );
   }
   const wide = photo.spread || photo.width > photo.height;
-  if (!wide) return <Image source={src} cachePolicy="memory" style={{ width, height }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />;
+  if (!wide) return <Image source={src} cachePolicy="memory" style={{ width, height }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} {...HDR_IMAGE_PROPS} />;
   const boxW = width - theme.space(3);
   const boxH = Math.max(80, area.bottom - area.top);
   const ar = photo.width / photo.height;
@@ -406,7 +409,7 @@ function ScenePicture({ book, photo, width, height, area, userId, onReady }: {
       <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(12,12,14,0.5)" }]} />
       <View style={{ position: "absolute", left: 0, right: 0, top: area.top, height: boxH, alignItems: "center", justifyContent: "center" }}>
         <View style={{ width: w, height: h, borderRadius: theme.radiusArt.card, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(255,255,255,0.16)" }}>
-          <Image source={src} cachePolicy="memory" style={{ width: w, height: h }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} />
+          <Image source={src} cachePolicy="memory" style={{ width: w, height: h }} contentFit="cover" onLoad={onReady} onError={onReady} accessible={false} {...HDR_IMAGE_PROPS} />
         </View>
       </View>
     </View>

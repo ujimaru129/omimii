@@ -5,8 +5,13 @@
 export const DOWNLOAD_BYTES_PER_MS = 32; // 256 kbps ≈ 32 bytes / ms
 export const DOWNLOAD_SPACE_MARGIN = 200 * 1024 * 1024;
 
-/** A saved photobook photo (a 2000 × 3000 page or a 4500 × 3000 spread, JPEG, encrypted): a generous estimate. */
-export const PHOTOBOOK_SAVE_BYTES_PER_PHOTO = 3.5 * 1024 * 1024;
+/**
+ * A saved photobook photo (a 2000 × 3000 page or a 4500 × 3000 spread, JPEG, encrypted): a generous
+ * estimate. 3.5 MB until 2026-12-31; +1 MB for the gain map of an HDR photo (B53, ADR-0047: a
+ * synthetic 2000 × 3000 page added under 0.1 MB, a detailed full-size gain map may add up to about
+ * 1 MB; not yet measured with real HDR exports).
+ */
+export const PHOTOBOOK_SAVE_BYTES_PER_PHOTO = 4.5 * 1024 * 1024;
 export const photobookSaveBytes = (photos: number) => Math.max(0, photos) * PHOTOBOOK_SAVE_BYTES_PER_PHOTO;
 
 export interface DownloadPreflightInput {

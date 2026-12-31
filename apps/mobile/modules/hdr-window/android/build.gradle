@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+// Local Expo module of this app (ADR-0047): the window's HDR colour mode for photobook photos.
+group = 'app.local'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.hdrwindow"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
